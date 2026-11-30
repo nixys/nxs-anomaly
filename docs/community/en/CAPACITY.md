@@ -33,12 +33,12 @@ overridable through `LOADTEST_ALERTS`/`LOADTEST_RATE`):
 | baseline-4 | 4 | 1 | baseline | scaling by replicas |
 | baseline-multi | 2 | 8 | baseline | ingest spread across sources, so per-integration serialisation is no longer shared |
 | slow-provider | 2 | 1 | `provider_timeout` | ~20% of deliveries are slow (2s) |
-| worker-kill | 2 | 1 | `worker_kill` | a replica is killed mid-run — nothing is lost |
+| worker-kill | 2 | 1 | `worker_kill` | the first worker stops after the provider accepts a delivery, and a second reclaims its work |
 | retry-storm | 2 | 1 | `retry_storm` | the provider returns 500 for the first third — everything still arrives |
 
 Each profile carries its own drain budget: it is a property of the scenario, not
 of the suite. All profiles are declared in one list in
-`tests/run_load_test.sh`; every profile notifies three recipients.
+`tests/run_load_test.sh`; every profile notifies three recipients. The gate checks each expected group and recipient against provider requests and checks the delivered total in PostgreSQL.
 
 ## Acceptance rules (the harness exits 1)
 

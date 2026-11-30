@@ -28,6 +28,7 @@ ALERTS="${LOADTEST_ALERTS:-1500}"
 RATE="${LOADTEST_RATE:-150}"
 
 run_profiles() {
+  go test -tags loadtest ./tests/loadtest || return 1
   # profile: "<workers> <recipients> <scenario>"
   # profile: "<workers> <recipients> <scenario> <integrations> <drain-timeout>"
   #

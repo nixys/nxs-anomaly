@@ -68,6 +68,15 @@ digest=${image##*@}
 [[ $digest =~ ^sha256:[a-f0-9]{64}$ ]]
 docker run -d --name "$mirror" --network kind \
   -e REGISTRY_PROXY_REMOTEURL=https://registry-1.docker.io registry:2 >/dev/null
+for attempt in $(seq 1 60); do
+  if docker exec "$mirror" wget -q -T 2 -O /dev/null http://127.0.0.1:5000/v2/ 2>/dev/null; then break; fi
+  if [[ $attempt == 60 ]] || [[ $(docker inspect -f '{{.State.Running}}' "$mirror") != true ]]; then
+    docker logs "$mirror" >&2
+    echo "Registry mirror did not become ready" >&2
+    exit 1
+  fi
+  sleep 2
+done
 mirror_ip=$(docker inspect -f '{{(index .NetworkSettings.Networks "kind").IPAddress}}' "$mirror")
 ref="$mirror_ip:5000/${image%%:*}@$digest"
 for attempt in 1 2 3; do

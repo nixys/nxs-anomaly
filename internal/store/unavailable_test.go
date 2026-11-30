@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -19,6 +20,9 @@ func TestIsUnavailable(t *testing.T) {
 		{"dial refused", errors.New("failed to connect to `user=x database=y`: dial error: dial tcp 10.0.0.1:5432: connect: connection refused"), true},
 		{"admin shutdown", &pgconn.PgError{Code: "57P01", Message: "terminating connection due to administrator command"}, true},
 
+		{"truncated database reply", fmt.Errorf("lookup integration: %w", io.ErrUnexpectedEOF), true},
+		{"database disconnected", io.EOF, true},
+		{"closed connection", fmt.Errorf("ingest: %w", pgconn.ErrConnClosed), true},
 		{"crash shutdown", &pgconn.PgError{Code: "57P02"}, true},
 		{"cannot connect now", &pgconn.PgError{Code: "57P03"}, true},
 		{"connection exception", &pgconn.PgError{Code: "08006"}, true},

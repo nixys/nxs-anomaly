@@ -160,12 +160,8 @@ jobs:
             --set serviceMonitor.enabled=true --set prometheusRule.enabled=true >/dev/null
       - name: Unit tests
         run: helm unittest -f 'tests/unit/*_test.yaml' "$CHART"
+      - uses: ./.github/actions/setup-kind
       - name: Upgrade the published chart and verify voice delivery under NetworkPolicy
         env:
           RELEASE_ACCEPTANCE: "1"
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y python3-yaml jq
-          curl -fsSL --retry 3 https://kind.sigs.k8s.io/dl/v0.31.0/kind-linux-amd64 -o "$RUNNER_TEMP/kind"
-          chmod +x "$RUNNER_TEMP/kind"
-          PATH="$RUNNER_TEMP:/usr/bin:$PATH" bash deploy/helm/nxs-anomaly/tests/e2e/kind-networkpolicy.sh
+        run: PATH="$RUNNER_TEMP:/usr/bin:$PATH" bash deploy/helm/nxs-anomaly/tests/e2e/kind-networkpolicy.sh
