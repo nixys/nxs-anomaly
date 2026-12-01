@@ -8,6 +8,7 @@ release=nxs-anomaly
 version=1.11.7
 work=$(mktemp -d)
 mirror="voice-mirror-${cluster}"
+mirror_network=${KIND_EXPERIMENTAL_DOCKER_NETWORK:-kind}
 cleanup() {
   docker rm -f "$mirror" >/dev/null 2>&1 || true
   rm -rf "$work"
@@ -66,9 +67,18 @@ old_group=$(fire before-upgrade)
 image=$(helm show values "$chart" | python3 -c 'import sys,yaml; print(yaml.safe_load(sys.stdin)["asterisk"]["image"])')
 digest=${image##*@}
 [[ $digest =~ ^sha256:[a-f0-9]{64}$ ]]
-docker run -d --name "$mirror" --network kind \
+docker run -d --name "$mirror" --network "$mirror_network" \
   -e REGISTRY_PROXY_REMOTEURL=https://registry-1.docker.io registry:2 >/dev/null
-mirror_ip=$(docker inspect -f '{{(index .NetworkSettings.Networks "kind").IPAddress}}' "$mirror")
+for attempt in $(seq 1 60); do
+  if docker exec "$mirror" wget -q -T 2 -O /dev/null http://127.0.0.1:5000/v2/ 2>/dev/null; then break; fi
+  if [[ $attempt == 60 ]] || [[ $(docker inspect -f '{{.State.Running}}' "$mirror") != true ]]; then
+    docker logs "$mirror" >&2
+    echo "Registry mirror did not become ready" >&2
+    exit 1
+  fi
+  sleep 2
+done
+mirror_ip=$(docker inspect "$mirror" | jq -er --arg network "$mirror_network" '.[0].NetworkSettings.Networks[$network].IPAddress | select(length > 0)')
 ref="$mirror_ip:5000/${image%%:*}@$digest"
 for attempt in 1 2 3; do
   if docker exec "$cluster-control-plane" ctr -n k8s.io images pull --plain-http "$ref"; then break; fi

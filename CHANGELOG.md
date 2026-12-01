@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/), and the project follows
 [semantic versioning](https://semver.org/) since 1.0.0.
 
+## [1.12.1] — 2026-12-01
+
+### Fixed
+
+- Recover interrupted database operations when PostgreSQL closes a connection during failover.
+- Load platform-specific images for the kind NetworkPolicy tests and connect the release upgrade test registry mirror to the selected kind network.
+
 ## [1.12.0] — 2026-11-27
 
 ### Added

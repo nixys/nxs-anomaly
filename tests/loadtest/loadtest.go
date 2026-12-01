@@ -47,11 +47,16 @@ import (
 // latency without a shared map: title is "ls:<unixnano>:<seq>".
 const titlePrefix = "ls:"
 
+type delivery struct {
+	group, path string
+}
+
 type stub struct {
-	mu        sync.Mutex
-	firstSeen map[string]time.Time // alert_group_id → first delivery time
-	count     map[string]int       // alert_group_id → deliveries (for double-delivery detection)
-	latencies []time.Duration
+	onDelivery func()
+	mu         sync.Mutex
+	firstSeen  map[string]time.Time // alert_group_id → first delivery time
+	count      map[delivery]int
+	latencies  []time.Duration
 
 	failUntil atomic.Int64 // unix nanos; deliveries before this return 500 (retry_storm)
 	slowEvery atomic.Int64 // 1-in-N deliveries sleep slowDur (provider_timeout); 0 disables
@@ -59,7 +64,7 @@ type stub struct {
 }
 
 func newStub() *stub {
-	return &stub{firstSeen: map[string]time.Time{}, count: map[string]int{}}
+	return &stub{firstSeen: map[string]time.Time{}, count: map[delivery]int{}}
 }
 
 const slowDur = 2 * time.Second
@@ -86,7 +91,7 @@ func (s *stub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.mu.Lock()
-	s.count[gid]++
+	s.count[delivery{gid, r.URL.Path}]++
 	if _, ok := s.firstSeen[gid]; !ok {
 		s.firstSeen[gid] = now
 		if ingest, ok := parseIngestNanos(title); ok {
@@ -94,6 +99,9 @@ func (s *stub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.mu.Unlock()
+	if s.onDelivery != nil {
+		s.onDelivery()
+	}
 	w.WriteHeader(http.StatusOK)
 }
 
@@ -151,7 +159,15 @@ func main() {
 	}
 	defer st.Close()
 
+	workerCtx, cancelAll := context.WithCancel(ctx)
+	firstCtx, cancelFirst := context.WithCancel(workerCtx)
+	defer cancelFirst()
 	sh := newStub()
+	if *scenario == "worker_kill" {
+		// Cancel after the provider has accepted a POST, before the worker can
+		// record the response. Other workers start once this claim is stranded.
+		sh.onDelivery = sync.OnceFunc(cancelFirst)
+	}
 	srv := httptest.NewServer(sh)
 	defer srv.Close()
 
@@ -173,8 +189,6 @@ func main() {
 	}
 
 	// Start workers.
-	workerCtx, cancelAll := context.WithCancel(ctx)
-	var perWorkerCancel []context.CancelFunc
 	var wg sync.WaitGroup
 	// Every duplicate must be explained by a reclaim: a claim the reaper returned
 	// had already been POSTed by the worker that died holding it, so re-sending it
@@ -183,12 +197,17 @@ func main() {
 	// apart instead of forbidding both or excusing both.
 	var reclaimed atomic.Int64
 	for i := 0; i < *workers; i++ {
-		wctx, wcancel := context.WithCancel(workerCtx)
-		perWorkerCancel = append(perWorkerCancel, wcancel)
+		wctx := workerCtx
+		if i == 0 {
+			wctx = firstCtx
+		}
 		e := engine.New(st)
 		wg.Add(1)
 		go func(e *engine.Engine, c context.Context) {
 			defer wg.Done()
+			if i > 0 && *scenario == "worker_kill" {
+				<-firstCtx.Done()
+			}
 			for c.Err() == nil {
 				res, err := e.RunWorkerCycle(c)
 				if err != nil && c.Err() == nil {
@@ -203,6 +222,7 @@ func main() {
 	}
 
 	// Producer: ingest at the requested rate.
+	expectedGroups := make(map[string]bool)
 	start := time.Now()
 	interval := time.Duration(float64(time.Second) / *rate)
 	var ingestErrors int64
@@ -212,12 +232,11 @@ func main() {
 			"title":  fmt.Sprintf("%s%d:%d", titlePrefix, ts.UnixNano(), i),
 			"labels": map[string]any{"seq": strconv.Itoa(i), "harness": "1"},
 		}
-		if _, err := setupEng.IngestAlert(ctx, integKeys[i%len(integKeys)], payload); err != nil {
+		result, err := setupEng.IngestAlert(ctx, integKeys[i%len(integKeys)], payload)
+		if err != nil {
 			ingestErrors++
-		}
-		// worker_kill: take one worker down a third of the way in.
-		if *scenario == "worker_kill" && i == *alerts/3 && len(perWorkerCancel) > 0 {
-			perWorkerCancel[0]()
+		} else if g, ok := result["group"].(map[string]any); ok {
+			expectedGroups[utils.StrVal(g, "id")] = true
 		}
 		if d := interval - time.Since(ts); d > 0 {
 			time.Sleep(d)
@@ -255,7 +274,7 @@ func main() {
 	cancelAll()
 	wg.Wait()
 
-	report := buildReport(ctx, st, sh, *alerts, *recipients, *scenario, ingestErrors, ingestDone, drained, reclaimed.Load())
+	report := buildReport(ctx, st, sh, expectedGroups, *alerts, *recipients, *scenario, ingestErrors, ingestDone, drained, reclaimed.Load())
 	enc := json.NewEncoder(os.Stdout)
 	enc.SetIndent("", "  ")
 	_ = enc.Encode(report)
@@ -286,7 +305,7 @@ type reportT struct {
 	Failures         []string `json:"failures,omitempty"`
 }
 
-func buildReport(ctx context.Context, st store.PostgreSQLStore, sh *stub, alerts, recipients int, scenario string, ingestErrors int64, ingestDone time.Duration, drained bool, reclaimed int64) reportT {
+func buildReport(ctx context.Context, st store.PostgreSQLStore, sh *stub, expectedGroups map[string]bool, alerts, recipients int, scenario string, ingestErrors int64, ingestDone time.Duration, drained bool, reclaimed int64) reportT {
 	sh.mu.Lock()
 	defer sh.mu.Unlock()
 
@@ -294,11 +313,11 @@ func buildReport(ctx context.Context, st store.PostgreSQLStore, sh *stub, alerts
 	total := 0
 	for _, n := range sh.count {
 		total += n
-		if n > recipients {
-			double += n - recipients
+		if n > 1 {
+			double += n - 1
 		}
 	}
-	deliveredInStore, _ := st.CountCollection(ctx, "notifications", map[string]any{"status": "delivered"})
+	deliveredInStore, countErr := st.CountCollection(ctx, "notifications", map[string]any{"status": "delivered"})
 
 	lat := append([]time.Duration(nil), sh.latencies...)
 	sort.Slice(lat, func(i, j int) bool { return lat[i] < lat[j] })
@@ -342,6 +361,20 @@ func buildReport(ctx context.Context, st store.PostgreSQLStore, sh *stub, alerts
 	// which is the criterion this replaced.
 	if int64(r.DoubleDeliveries) > reclaimed {
 		r.Failures = append(r.Failures, fmt.Sprintf("%d double deliveries, only %d reclaimed claims to account for them", r.DoubleDeliveries, reclaimed))
+	}
+	matched := 0
+	for group := range expectedGroups {
+		for i := range recipients {
+			if sh.count[delivery{group, fmt.Sprintf("/u/%d", i)}] > 0 {
+				matched++
+			}
+		}
+	}
+	if matched != r.ExpectedDeliv || len(sh.count) != matched || countErr != nil || deliveredInStore != r.ExpectedDeliv || ingestErrors != 0 {
+		r.Failures = append(r.Failures, fmt.Sprintf("recipient deliveries: matched=%d distinct=%d stored=%d expected=%d ingest_errors=%d count_error=%v", matched, len(sh.count), deliveredInStore, r.ExpectedDeliv, ingestErrors, countErr))
+	}
+	if scenario == "worker_kill" && reclaimed == 0 {
+		r.Failures = append(r.Failures, "no interrupted claim was reclaimed")
 	}
 	if !drained {
 		r.Failures = append(r.Failures, "backlog did not drain within timeout")

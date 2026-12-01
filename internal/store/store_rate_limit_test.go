@@ -29,22 +29,22 @@ func newRateLimitTestStore(t *testing.T) *pgStore {
 	return st.(*pgStore)
 }
 
+func ageRateBucket(t *testing.T, s *pgStore, key string) {
+	t.Helper()
+	if _, err := s.pool.Exec(context.Background(), "UPDATE nxs_anomaly_rate_buckets SET updated_at = now() - interval '2 seconds' WHERE bucket_key = $1", key); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestConsumeRateTokenExhaustsAndRefills(t *testing.T) {
 	s := newRateLimitTestStore(t)
 	ctx := context.Background()
 	key := "test:exhaust:" + time.Now().Format(time.RFC3339Nano)
 
-	// One token per second. The rate has to be slow relative to a round trip or
-	// the bucket refills as fast as the loop below drains it — at 20/s the three
-	// takes were silently topped up between calls and the fourth was allowed.
-	// 500ms (2/s) turned out not to be enough margin either: on a loaded CI
-	// runner four transactions (three consumes plus the burst check) can
-	// themselves take a few hundred ms, eating into the refill window and
-	// flaking the same way. 1s buys more headroom without the test taking long.
-	const rate, capacity = 1.0, 3.0
+	const capacity = 3.0
 
 	for i := range 3 {
-		ok, err := s.ConsumeRateToken(ctx, key, rate, capacity)
+		ok, err := s.ConsumeRateToken(ctx, key, 0, capacity)
 		if err != nil {
 			t.Fatalf("consume %d: %v", i, err)
 		}
@@ -52,7 +52,7 @@ func TestConsumeRateTokenExhaustsAndRefills(t *testing.T) {
 			t.Fatalf("attempt %d denied within the burst of %v", i+1, capacity)
 		}
 	}
-	ok, err := s.ConsumeRateToken(ctx, key, rate, capacity)
+	ok, err := s.ConsumeRateToken(ctx, key, 0, capacity)
 	if err != nil {
 		t.Fatalf("consume past burst: %v", err)
 	}
@@ -60,9 +60,9 @@ func TestConsumeRateTokenExhaustsAndRefills(t *testing.T) {
 		t.Error("attempt past the burst was allowed")
 	}
 
-	time.Sleep(1200 * time.Millisecond)
+	ageRateBucket(t, s, key)
 
-	ok, err = s.ConsumeRateToken(ctx, key, rate, capacity)
+	ok, err = s.ConsumeRateToken(ctx, key, 1, capacity)
 	if err != nil {
 		t.Fatalf("consume after refill: %v", err)
 	}
@@ -83,13 +83,16 @@ func TestConsumeRateTokenCapsAtCapacity(t *testing.T) {
 	if _, err := s.ConsumeRateToken(ctx, key, rate, capacity); err != nil {
 		t.Fatalf("prime bucket: %v", err)
 	}
-	// Idle for a second: an uncapped refill would have banked five tokens on top
-	// of the one already there.
-	time.Sleep(time.Second)
+	// Give the database clock enough elapsed time to refill beyond capacity.
+	ageRateBucket(t, s, key)
+	ok, err := s.ConsumeRateToken(ctx, key, rate, capacity)
+	if err != nil || !ok {
+		t.Fatalf("refill: allowed=%t err=%v", ok, err)
+	}
 
-	// Drain at rate 0, so what the loop counts is what the sleep accumulated and
+	// Drain at rate 0, so what the loop counts is what the refill accumulated and
 	// not what the loop's own round trips earned back.
-	allowed := 0
+	allowed := 1
 	for range 10 {
 		ok, err := s.ConsumeRateToken(ctx, key, 0, capacity)
 		if err != nil {
@@ -99,7 +102,7 @@ func TestConsumeRateTokenCapsAtCapacity(t *testing.T) {
 			allowed++
 		}
 	}
-	if allowed > int(capacity) {
+	if allowed != int(capacity) {
 		t.Errorf("bucket handed out %d tokens, capacity is %v — refill is not capped", allowed, capacity)
 	}
 }

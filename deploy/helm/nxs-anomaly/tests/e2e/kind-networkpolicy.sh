@@ -162,10 +162,6 @@ kubectl -n attacker wait --for=condition=Ready pod/attacker-probe --timeout=60s
 
 log "helm install (networkPolicy.enabled, extraIngress scoped to the monitoring namespace)"
 kubectl create namespace "${NS}" >/dev/null 2>&1 || true
-if [[ ${RELEASE_ACCEPTANCE:-0} == 1 ]]; then
-  bash "${CHART_DIR}/tests/e2e/release-upgrade.sh" "$CHART_DIR" "$CLUSTER" "$NS"
-  exit 0
-fi
 ANALYTICS_SET=""
 # 20m, not the 10m this used to wait: on a busy shared runner the kind node runs
 # out of memory, the control plane restarts, and helm spends minutes on
@@ -173,8 +169,10 @@ ANALYTICS_SET=""
 # that does converge is then reported as one that never installed. The window is
 # a bound on how long the cluster may be sick, not on how long the install takes;
 # the job's own 45m timeout still caps the run.
+if [[ ${RELEASE_ACCEPTANCE:-0} == 1 ]]; then
+  bash "${CHART_DIR}/tests/e2e/release-upgrade.sh" "$CHART_DIR" "$CLUSTER" "$NS"
 # shellcheck disable=SC2086  # deliberate word splitting: the list may be empty
-if ! helm upgrade --install "${RELEASE}" "${CHART_DIR}" -n "${NS}" -f "${VALUES}" \
+elif ! helm upgrade --install "${RELEASE}" "${CHART_DIR}" -n "${NS}" -f "${VALUES}" \
   --set networkPolicy.enabled=true \
   ${ANALYTICS_SET} \
   --set 'networkPolicy.extraIngress[0].namespaceSelector.matchLabels.kubernetes\.io/metadata\.name=monitoring' \
