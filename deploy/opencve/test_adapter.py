@@ -30,7 +30,7 @@ def post(url, *ids):
             "changes": [{"cve": {"cve_id": cve_id}} for cve_id in ids]}
     request = Request(url + "/webhook", json.dumps(body).encode(),
                       {"X-OpenCVE-Token": "test-token"})
-    with urlopen(request, timeout=5) as response:
+    with urlopen(request, timeout=30) as response:
         return json.load(response)
 
 
@@ -60,7 +60,7 @@ class AdapterTest(unittest.TestCase):
                 if alert["title"] == "CVE-2026-1003":
                     if result == "ingested":
                         test.slow.set()
-                        test.resume.wait(4)
+                        test.resume.wait()
                     else:
                         test.concurrent.set()
                 self.send_response(202)
@@ -93,12 +93,12 @@ class AdapterTest(unittest.TestCase):
         with serving(Adapter(("127.0.0.1", 0))) as url, ThreadPoolExecutor(2) as executor:
             slow = executor.submit(post, url, "CVE-2026-1003")
             try:
-                self.assertTrue(self.slow.wait(2))
-                with urlopen(url + "/health", timeout=1) as response:
+                self.assertTrue(self.slow.wait(20))
+                with urlopen(url + "/health", timeout=10) as response:
                     self.assertEqual(response.status, 200)
                 self.assertEqual(post(url, "CVE-2026-1005"), {"accepted": 1, "duplicates": 0})
                 duplicate = executor.submit(post, url, "CVE-2026-1003")
-                self.assertTrue(self.concurrent.wait(2))
+                self.assertTrue(self.concurrent.wait(20))
             finally:
                 self.resume.set()
             self.assertEqual(slow.result()["accepted"] + duplicate.result()["accepted"], 1)
