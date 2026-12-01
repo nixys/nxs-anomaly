@@ -1,7 +1,7 @@
 # nxs-anomaly
 
 [![GitHub release](https://img.shields.io/github/v/release/nixys/nxs-anomaly)](https://github.com/nixys/nxs-anomaly/releases)
-[![Documentation](https://img.shields.io/badge/docs-latest-blue)](https://nxs-anomaly.io/en/ce/)
+[![Documentation](https://img.shields.io/badge/docs-latest-blue)](https://nxs-anomaly.ru/en/ce/)
 [![Artifact Hub](https://img.shields.io/endpoint?url=https://artifacthub.io/badge/repository/nxs-anomaly)](https://artifacthub.io/packages/helm/nxs-anomaly/nxs-anomaly)
 [![Terraform Registry](https://img.shields.io/badge/Terraform-Registry-7B42BC?logo=terraform&logoColor=white)](https://registry.terraform.io/providers/nixys/nxs-anomaly/latest)
 [![CI](https://github.com/nixys/nxs-anomaly/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/nixys/nxs-anomaly/actions/workflows/ci.yml)
@@ -101,7 +101,7 @@ guides below for a real deployment.
 
 ## Documentation
 
-Documentation website: [English](https://nxs-anomaly.io/en/ce/) · [Русский](https://nxs-anomaly.io/ru/ce/).
+Documentation website: [English](https://nxs-anomaly.ru/en/ce/) · [Русский](https://nxs-anomaly.ru/ru/ce/).
 The complete CE manuals are also available in this repository in both languages.
 
 | I want to… | Read |
@@ -150,7 +150,7 @@ For support and feedback please contact me:
 
 For more information about the product and Enterprise edition:
 
-- Website: [nxs-anomaly.io](https://nxs-anomaly.io/)
+- Website: [nxs-anomaly.ru](https://nxs-anomaly.ru/)
 
 For news and discussions subscribe the channels:
 
