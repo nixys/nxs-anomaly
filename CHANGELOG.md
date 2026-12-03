@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/), and the project follows
 [semantic versioning](https://semver.org/) since 1.0.0.
 
+## [1.12.2] — 2026-12-02
+
+### Changed
+
+- Redesign the English and Russian documentation homepages with an automatically rotating walkthrough of alert grouping, on-call schedules, and escalation. Readers can switch scenarios with the keyboard, arrow buttons, or a swipe.
+- Align article headings, prose, and code blocks on a shared grid and narrow the desktop navigation. Use locally installed Surveyor Fine and Gotham with bundled Latin and Cyrillic fallback fonts.
+
 ## [1.12.1] — 2026-12-01
 
 ### Fixed
