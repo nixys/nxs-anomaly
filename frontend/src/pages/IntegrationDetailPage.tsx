@@ -337,6 +337,7 @@ function RoutesTab({ integration }: { integration: Integration }) {
             )}
             {route.match_type === 'regex' && (
               <TextInput
+                classNames={{ input: 'nxs-code-input' }}
                 label={t('integration.pattern')}
                 description={t('integration.patternDescription')}
                 value={route.pattern}
@@ -573,6 +574,7 @@ function TemplatesTab({ integration }: { integration: Integration }) {
               <Textarea
                 autosize
                 minRows={3}
+                classNames={{ input: 'nxs-code-input' }}
                 value={body}
                 onChange={(event) =>
                   setTemplates({ ...templates, [name]: event.currentTarget.value })
@@ -630,6 +632,7 @@ function DebugTab({ integration }: { integration: Integration }) {
             {t('integration.debugHelp')}
           </Text>
           <JsonInput
+            classNames={{ input: 'nxs-code-input' }}
             label={t('integration.payload')}
             autosize
             minRows={10}

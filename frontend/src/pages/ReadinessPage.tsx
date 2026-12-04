@@ -64,7 +64,7 @@ function CheckCard({ check }: { check: ReadinessCheck }) {
             <Text fw={600}>
               {locale === 'ru-RU' ? (localizedTitles[check.key] ?? check.title) : check.title}
             </Text>
-            <Text size="sm" c="dimmed" mt={2}>
+            <Text size="sm" c="dimmed" mt={4}>
               {check.detail}
             </Text>
             {check.items && check.items.length > 0 && (
@@ -135,7 +135,7 @@ function AcknowledgeBlockers({ readiness }: { readiness: Readiness }) {
             minRows={2}
             required
           />
-          <Group justify="flex-end">
+          <Group justify="flex-end" gap="xs">
             <Button variant="default" onClick={() => setOpened(false)}>
               {t('common.cancel')}
             </Button>

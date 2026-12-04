@@ -1,24 +1,63 @@
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url(./fonts/inter-cyrillic-wght-normal.woff2) format('woff2-variations');
+  unicode-range: U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116;
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url(./fonts/inter-latin-wght-normal.woff2) format('woff2-variations');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+
+@font-face {
+  font-family: 'Roboto Mono';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 700;
+  src: url(./fonts/roboto-mono-cyrillic-wght-normal.woff2) format('woff2-variations');
+  unicode-range: U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116;
+}
+
+@font-face {
+  font-family: 'Roboto Mono';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 700;
+  src: url(./fonts/roboto-mono-latin-wght-normal.woff2) format('woff2-variations');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+
 /* Shared surfaces and responsive controls; tables retain their own scrollers. */
 :root[data-mantine-color-scheme='light'] {
   --nxs-canvas: #f4f6fa;
+  --mantine-color-dimmed: #526174;
+  --mantine-color-anchor: #145da0;
   --nxs-surface: #ffffff;
 }
 :root[data-mantine-color-scheme='dark'] {
   --nxs-canvas: #101419;
+  --mantine-color-dimmed: #a7b3c2;
   --nxs-surface: #191e25;
 }
 .mantine-AppShell-main { background: var(--nxs-canvas); min-width: 0; }
 .mantine-AppShell-header,
 .mantine-AppShell-navbar { background: var(--nxs-surface); }
 .mantine-Paper-root { background-color: var(--nxs-surface); }
-.mantine-NavLink-root { min-height: 40px; margin-block: 2px; }
+.mantine-NavLink-root { min-height: 40px; margin-block: 0; }
 .mantine-NavLink-root[data-active] { box-shadow: inset 3px 0 var(--mantine-primary-color-filled); }
 .nxs-page-header { row-gap: 16px; }
-.nxs-page-header h2 { letter-spacing: -0.025em; overflow-wrap: anywhere; }
+.nxs-page-header h1 { letter-spacing: -0.025em; overflow-wrap: anywhere; }
 .nxs-page-actions { flex-shrink: 0; max-width: 100%; }
 .nxs-brand-name { white-space: nowrap; letter-spacing: -0.025em; }
 @media (max-width: 47.99em) {
-  .nxs-page-header h2 { font-size: 24px; }
+  .nxs-page-header h1 { font-size: 24px; }
   .nxs-page-actions { width: 100%; }
   .nxs-page-actions > * { max-width: 100%; }
   .mantine-AppShell-header .mantine-ActionIcon-root { --ai-size: 40px; }
@@ -29,7 +68,7 @@
 }
 @media (pointer: coarse) {
   .mantine-Button-root { min-height: 44px; }
-  .mantine-ActionIcon-root { min-width: 40px; min-height: 40px; }
+  .mantine-ActionIcon-root { min-width: 44px; min-height: 44px; }
 }
 
 .nxs-overview-incidents { min-width: 0; }
@@ -44,3 +83,75 @@
   .nxs-setup-step { flex-direction: column; }
   .nxs-setup-step-copy { width: 100%; }
 }
+
+.nxs-stat-tile { padding: var(--mantine-spacing-md); }
+.nxs-stat-value { font-size: 30px; }
+
+/* Data views share the same type scale and keyboard focus indicator. */
+.mantine-AppShell-main :focus-visible,
+.mantine-AppShell-navbar :focus-visible {
+  outline: 2px solid var(--mantine-color-anchor);
+  outline-offset: 2px;
+}
+.mantine-Table-td { font-variant-numeric: tabular-nums; }
+.nxs-page-header h1 { line-height: 2rem; }
+:root[data-mantine-color-scheme='light'] .nxs-severity { color: var(--severity-ink); }
+.nxs-severity[data-level='critical'] { --severity-ink: #a52c39; }
+.nxs-severity[data-level='error'] { --severity-ink: #994109; }
+.nxs-severity[data-level='warning'] { --severity-ink: #795300; }
+.nxs-severity[data-level='info'] { --severity-ink: #145da0; }
+.nxs-severity[data-level='debug'] { --severity-ink: #526174; }
+
+@media (max-width: 47.99em) {
+  .nxs-stat-tile { padding: 8px 12px; }
+  .nxs-stat-tile > .mantine-Stack-root {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 4px 8px;
+  }
+  .nxs-stat-hint { grid-column: 1 / -1; line-height: 1.25; }
+  .nxs-stat-value { font-size: 24px; }
+}
+
+/* Match the search field to the first column and reserve space below pagination. */
+.mantine-Paper-root > .nxs-list-search {
+  padding: var(--mantine-spacing-sm);
+  padding-bottom: 0;
+}
+.mantine-Paper-root > .nxs-list-pager { padding-bottom: var(--mantine-spacing-sm); }
+
+/* Use the same inner edge for the title, close control, fields and footer. */
+.mantine-Modal-header, .mantine-Drawer-header {
+  padding-inline-end: var(--mb-padding, var(--mantine-spacing-md));
+  gap: var(--mantine-spacing-sm);
+}
+.mantine-Modal-title, .mantine-Drawer-title { line-height: 1.5rem; overflow-wrap: anywhere; }
+.mantine-Modal-close, .mantine-Drawer-close { flex-shrink: 0; }
+@media (pointer: coarse) {
+  .mantine-Modal-close, .mantine-Drawer-close { min-width: 44px; min-height: 44px; }
+}
+
+/* Native line boxes otherwise add a different gap after each inline label. */
+.mantine-InputWrapper-root:has(> .mantine-Input-wrapper) {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.mantine-InputWrapper-root > .mantine-InputWrapper-label {
+  align-self: flex-start;
+  line-height: 1.25rem;
+}
+.mantine-InputWrapper-root > .mantine-Input-wrapper { margin-block: 0; }
+.mantine-InputWrapper-description,
+.mantine-InputWrapper-error { line-height: 1rem; }
+
+.mantine-Modal-body .mantine-InputWrapper-root { max-width: 100%; }
+@media (max-width: 36em) {
+  .nxs-form-row > .mantine-InputWrapper-root { flex: 1 1 100% !important; }
+}
+@media (pointer: coarse) {
+  .mantine-PasswordInput-wrapper { --input-right-section-width: 44px; }
+}
+
+.nxs-code-input { font-family: var(--mantine-font-family-monospace); }

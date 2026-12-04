@@ -191,7 +191,7 @@ export function NotificationsPage() {
                       </Table.Td>
                       <Table.Td onClick={(event) => event.stopPropagation()}>
                         {notification.alert_group_id ? (
-                          <Stack gap={2}>
+                          <Stack gap={4}>
                             <Anchor
                               component={Link}
                               to={`/alert-groups/${notification.alert_group_id}`}
@@ -344,47 +344,49 @@ function NotificationDrawer({
             emptyLabel={t('notifications.noAttempts')}
           >
             {(data) => (
-              <Table>
-                <Table.Thead>
-                  <Table.Tr>
-                    <Table.Th w={50}>#</Table.Th>
-                    <Table.Th w={110}>{t('common.status')}</Table.Th>
-                    <Table.Th w={150}>{t('notifications.provider')}</Table.Th>
-                    <Table.Th w={70}>{t('notifications.took')}</Table.Th>
-                    <Table.Th>{t('common.error')}</Table.Th>
-                    <Table.Th w={160}>{t('notifications.finished')}</Table.Th>
-                  </Table.Tr>
-                </Table.Thead>
-                <Table.Tbody>
-                  {data.items.map((attempt) => (
-                    <Table.Tr key={attempt.id}>
-                      <Table.Td>{attempt.attempt}</Table.Td>
-                      <Table.Td>
-                        <StatusBadge status={attempt.status} />
-                      </Table.Td>
-                      <Table.Td>
-                        <Text size="xs">
-                          {attempt.provider_status || EMPTY_VALUE}
-                          {attempt.provider_code ? ` (${attempt.provider_code})` : ''}
-                        </Text>
-                      </Table.Td>
-                      <Table.Td>
-                        <Text size="xs">
-                          {attempt.duration_ms != null ? fmt.duration(attempt.duration_ms) : EMPTY_VALUE}
-                        </Text>
-                      </Table.Td>
-                      <Table.Td>
-                        <Text size="xs" c={attempt.error ? 'red' : undefined}>
-                          {attempt.error || EMPTY_VALUE}
-                        </Text>
-                      </Table.Td>
-                      <Table.Td>
-                        <AbsoluteTime value={attempt.finished_at} />
-                      </Table.Td>
+              <Table.ScrollContainer minWidth={640}>
+                <Table>
+                  <Table.Thead>
+                    <Table.Tr>
+                      <Table.Th w={50}>#</Table.Th>
+                      <Table.Th w={110}>{t('common.status')}</Table.Th>
+                      <Table.Th w={150}>{t('notifications.provider')}</Table.Th>
+                      <Table.Th w={70}>{t('notifications.took')}</Table.Th>
+                      <Table.Th>{t('common.error')}</Table.Th>
+                      <Table.Th w={160}>{t('notifications.finished')}</Table.Th>
                     </Table.Tr>
-                  ))}
-                </Table.Tbody>
-              </Table>
+                  </Table.Thead>
+                  <Table.Tbody>
+                    {data.items.map((attempt) => (
+                      <Table.Tr key={attempt.id}>
+                        <Table.Td>{attempt.attempt}</Table.Td>
+                        <Table.Td>
+                          <StatusBadge status={attempt.status} />
+                        </Table.Td>
+                        <Table.Td>
+                          <Text size="xs">
+                            {attempt.provider_status || EMPTY_VALUE}
+                            {attempt.provider_code ? ` (${attempt.provider_code})` : ''}
+                          </Text>
+                        </Table.Td>
+                        <Table.Td>
+                          <Text size="xs">
+                            {attempt.duration_ms != null ? fmt.duration(attempt.duration_ms) : EMPTY_VALUE}
+                          </Text>
+                        </Table.Td>
+                        <Table.Td>
+                          <Text size="xs" c={attempt.error ? 'red' : undefined}>
+                            {attempt.error || EMPTY_VALUE}
+                          </Text>
+                        </Table.Td>
+                        <Table.Td>
+                          <AbsoluteTime value={attempt.finished_at} />
+                        </Table.Td>
+                      </Table.Tr>
+                    ))}
+                  </Table.Tbody>
+                </Table>
+              </Table.ScrollContainer>
             )}
           </QueryState>
 
@@ -401,7 +403,7 @@ function NotificationDrawer({
 function Field({ label, value }: { label: string; value: string }) {
   return (
     <Group gap="xs" wrap="nowrap" align="flex-start">
-      <Text size="xs" c="dimmed" w={130} style={{ flexShrink: 0 }}>
+      <Text size="xs" c="dimmed" w={128} style={{ flexShrink: 0 }}>
         {label}
       </Text>
       <Text size="sm" style={{ wordBreak: 'break-all' }}>

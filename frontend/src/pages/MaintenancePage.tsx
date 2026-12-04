@@ -79,8 +79,8 @@ export function MaintenancePage() {
                         <StateBadge window={window} />
                       </Table.Td>
                       <Table.Td>
-                        <Stack gap={2}>
-                          <Group gap={6}>
+                        <Stack gap={4}>
+                          <Group gap={8}>
                             <Text size="sm" fw={500}>
                               {window.name}
                             </Text>
@@ -236,7 +236,7 @@ function CreateWindowModal({ opened, onClose }: { opened: boolean; onClose: () =
             onChange={(event) => setEndsAt(event.currentTarget.value)}
           />
         </Group>
-        <Group justify="flex-end">
+        <Group justify="flex-end" gap="xs">
           <Button variant="default" onClick={onClose}>
             {t('common.cancel')}
           </Button>

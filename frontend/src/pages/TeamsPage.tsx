@@ -14,10 +14,10 @@ import {
   TextInput,
   Tooltip,
 } from '@mantine/core';
-import { IconPencil, IconUsersPlus } from '@tabler/icons-react';
+import { IconEye, IconPencil, IconUsersPlus } from '@tabler/icons-react';
 import { useCreate, useDelete, useUpdate } from '../api/hooks';
 import type { Team } from '../api/types';
-import { ConfirmDeleteButton, PageHeader, ProvisionedBadge, QueryState } from '../components/common';
+import { ConfirmDeleteButton, PageHeader, ProvisionedBadge, ProvisionedNotice, QueryState } from '../components/common';
 import { ListPager, ListSearch, useReferencePage } from '../components/PagedList';
 import { EMPTY_VALUE } from '../i18n/format';
 import { RoleNotice, useCan } from '../auth/permissions';
@@ -30,7 +30,9 @@ export function TeamsPage() {
   const rows = teams.rows;
   const users = useReferences('users', referenceIds(teams.data, ['member_ids']));
   const remove = useDelete('teams');
-  const [editing, setEditing] = useState<Team | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selected = rows.items.find((team) => team.id === selectedId);
+  const canEditTeam = (team: Team) => canEdit && !team.provisioned_by;
   const [creating, setCreating] = useState(false);
 
   const userName = new Map((users.data ?? []).map((user) => [user.id, user.name]));
@@ -68,7 +70,7 @@ export function TeamsPage() {
                 {rows.items.map((team) => (
                   <Table.Tr key={team.id}>
                     <Table.Td>
-                      <Group gap={6}>
+                      <Group gap={8}>
                         <Text size="sm" fw={500}>
                           {team.name}
                         </Text>
@@ -76,7 +78,7 @@ export function TeamsPage() {
                       </Group>
                     </Table.Td>
                     <Table.Td>
-                      <Group gap={6}>
+                      <Group gap={8}>
                         {(team.member_ids ?? []).length === 0 && <Text c="dimmed">{EMPTY_VALUE}</Text>}
                         {(team.member_ids ?? []).map((memberId) => (
                           <Tooltip key={memberId} label={userName.get(memberId) ?? memberId} withArrow>
@@ -91,11 +93,10 @@ export function TeamsPage() {
                       <Group gap={4} wrap="nowrap">
                         <ActionIcon
                           variant="subtle"
-                          onClick={() => setEditing(team)}
-                          disabled={!canEdit || Boolean(team.provisioned_by)}
-                          aria-label={t('teams.edit', { name: team.name })}
+                          onClick={() => setSelectedId(team.id)}
+                          aria-label={t(canEditTeam(team) ? 'teams.edit' : 'teams.view', { name: team.name })}
                         >
-                          <IconPencil size={16} />
+                          {canEditTeam(team) ? <IconPencil size={16} /> : <IconEye size={16} />}
                         </ActionIcon>
                         <ConfirmDeleteButton
                           label={team.name}
@@ -116,7 +117,25 @@ export function TeamsPage() {
       </Paper>
 
       <TeamModal opened={creating} onClose={() => setCreating(false)} />
-      <TeamModal opened={editing !== null} team={editing} onClose={() => setEditing(null)} />
+      {selected && (canEditTeam(selected) ? (
+        <TeamModal opened team={selected} onClose={() => setSelectedId(null)} />
+      ) : (
+        <Modal opened onClose={() => setSelectedId(null)} title={t('teams.view', { name: selected.name })} centered>
+          <ProvisionedNotice by={selected.provisioned_by} />
+          <Stack>
+            <Stack gap={4}>
+              <Text size="sm" c="dimmed">{t('common.name')}</Text>
+              <Text>{selected.name}</Text>
+            </Stack>
+            <Stack gap={4}>
+              <Text size="sm" c="dimmed">{t('teams.members')}</Text>
+              {(selected.member_ids ?? []).map((id) => <Text key={id}>{userName.get(id) ?? id}</Text>)}
+              {!selected.member_ids?.length && <Text>{EMPTY_VALUE}</Text>}
+            </Stack>
+            <Button variant="default" ml="auto" onClick={() => setSelectedId(null)}>{t('common.close')}</Button>
+          </Stack>
+        </Modal>
+      ))}
     </>
   );
 }
@@ -173,7 +192,7 @@ function TeamModal({
           value={memberIds}
           onChange={setMemberIds}
         />
-        <Group justify="flex-end">
+        <Group justify="flex-end" gap="xs">
           <Button variant="default" onClick={onClose}>
             {t('common.cancel')}
           </Button>

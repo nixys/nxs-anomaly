@@ -1,6 +1,6 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import { MantineProvider, createTheme } from '@mantine/core';
+import { MantineProvider, Table, createTheme } from '@mantine/core';
 import { Notifications } from '@mantine/notifications';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter } from 'react-router';
@@ -15,13 +15,17 @@ import { App } from './App';
 import { AuthProvider } from './auth/AuthProvider';
 import { I18nProvider } from './i18n/I18nProvider';
 
+const panelFont = '"Inter", system-ui, sans-serif';
+
 const theme = createTheme({
   primaryColor: 'blue',
   defaultRadius: 'md',
-  fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+  fontFamily: panelFont,
   headings: { fontWeight: '650' },
-  fontFamilyMonospace:
-    'ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace',
+  fontFamilyMonospace: '"Roboto Mono", ui-monospace, monospace',
+  components: { Table: Table.extend({ defaultProps: { horizontalSpacing: 'sm' } }) },
+  spacing: { xs: '0.5rem', sm: '0.75rem', md: '1rem', lg: '1.5rem', xl: '2rem' },
+  lineHeights: { xs: '1.333333', sm: '1.428571', md: '1.5', lg: '1.555556', xl: '1.6' },
 });
 
 const queryClient = new QueryClient({
