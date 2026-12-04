@@ -50,7 +50,7 @@ function StepCard({ step, index }: { step: SetupStep; index: number }) {
             <Text fw={600}>
               {index + 1}. {t(step.labelKey)}
             </Text>
-            <Text size="sm" c="dimmed" mt={2}>
+            <Text size="sm" c="dimmed" mt={4}>
               {t(step.descriptionKey)}
             </Text>
             {step.detail && (
@@ -101,7 +101,7 @@ function Stage({ state, label, detail }: { state: StageState; label: string; det
   const { color, icon: Icon } = meta[state];
   return (
     <Group gap="xs" align="flex-start" wrap="nowrap">
-      <ThemeIcon color={color} variant="light" size="sm" radius="xl" mt={2}>
+      <ThemeIcon color={color} variant="light" size="sm" radius="xl" mt={4}>
         <Icon size={12} />
       </ThemeIcon>
       <div>
@@ -228,7 +228,7 @@ function RealTest({ integrationKey }: { integrationKey: string | null }) {
         </Alert>
       )}
       {groupId && (
-        <Stack gap={6}>
+        <Stack gap={8}>
           <Stage state={routeState} label={t('setup.stageRouteFound')} />
           <Stage
             state={deliveryState}
@@ -300,7 +300,7 @@ function TestAlert({ step, index }: { step: SetupStep; index: number }) {
           <Text fw={600}>
             {index + 1}. {t(step.labelKey)}
           </Text>
-          <Text size="sm" c="dimmed" mt={2}>
+          <Text size="sm" c="dimmed" mt={4}>
             {t(step.descriptionKey)}
           </Text>
         </div>
@@ -330,7 +330,7 @@ function TestAlert({ step, index }: { step: SetupStep; index: number }) {
         </Group>
         {debug.data !== undefined && (
           <Alert color="teal" title={t('setup.routeResolved')}>
-            <Text size="sm" component="pre" style={{ whiteSpace: 'pre-wrap', margin: 0 }}>
+            <Text size="sm" component="pre" ff="monospace" style={{ whiteSpace: 'pre-wrap', margin: 0 }}>
               {JSON.stringify(debug.data, null, 2)}
             </Text>
           </Alert>

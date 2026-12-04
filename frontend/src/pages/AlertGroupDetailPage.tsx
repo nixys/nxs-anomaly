@@ -402,7 +402,7 @@ function GroupTimeline({ group }: { group: AlertGroup }) {
   // being asked about.
   const entries = [...logs].reverse();
   return (
-    <Timeline active={entries.length} bulletSize={16} lineWidth={2}>
+    <Timeline ff="monospace" active={entries.length} bulletSize={16} lineWidth={2}>
       {entries.map((raw, index) => (
         <TimelineEntry key={entryId(raw, index)} entry={raw as Record<string, unknown>} />
       ))}
@@ -468,7 +468,7 @@ function TimelineEntry({ entry }: { entry: Record<string, unknown> }) {
       c={PROBLEM_EVENTS.has(type) ? 'orange' : undefined}
       color={PROBLEM_EVENTS.has(type) ? 'orange' : undefined}
     >
-      <Group gap={6} wrap="wrap">
+      <Group gap={8} wrap="wrap">
         <Text size="xs" c="dimmed" component="span">
           <AbsoluteTime value={at} />
         </Text>
@@ -479,7 +479,7 @@ function TimelineEntry({ entry }: { entry: Record<string, unknown> }) {
         )}
       </Group>
       {details.length > 0 && (
-        <Group gap="xs" mt={6} wrap="wrap">
+        <Group gap="xs" mt={8} wrap="wrap">
           {details.map(([key, value]) => (
             <Text size="xs" key={key}>
               <Text span c="dimmed">
@@ -543,7 +543,7 @@ function DeliveryHealthBanner({ notifications }: { notifications: Notification[]
       icon={<IconAlertTriangle size={16} />}
       title={t('group.deliveryProblemTitle')}
     >
-      <Stack gap={2}>
+      <Stack gap={4}>
         {failed.length > 0 && (
           <Text size="sm">
             {plural('group.deliveryFailed', failed.length, { channels: channels(failed) })}

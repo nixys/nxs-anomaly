@@ -501,6 +501,7 @@ export const en = {
   'teams.add': 'Add team',
   'teams.empty': 'No teams yet',
   'teams.members': 'Members',
+  'teams.view': 'View {name}',
   'teams.edit': 'Edit {name}',
 
   // ── Schedules ──

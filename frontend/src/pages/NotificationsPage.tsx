@@ -31,6 +31,7 @@ import { useListParams } from '../ui/useListParams';
 import { useVisibleInterval } from '../ui/useVisibleInterval';
 import { useI18n } from '../i18n/I18nProvider';
 import { useChannelLabel, useStatusLabel } from '../i18n/domain';
+import './notifications.css';
 import { EMPTY_VALUE } from '../i18n/format';
 import { pageTotalLabel } from '../api/pageTotal';
 
@@ -119,8 +120,8 @@ export function NotificationsPage() {
         }
       />
 
-      <Paper withBorder p="md" mb="md">
-        <Group align="flex-end" gap="sm" wrap="wrap">
+      <Paper withBorder p="md" mb="md" className="nxs-notifications-panel">
+        <div className="nxs-notification-filters">
           <Select
             label={t('common.status')}
             placeholder={t('common.any')}
@@ -128,7 +129,6 @@ export function NotificationsPage() {
             data={STATUSES.map((value) => ({ value, label: statusLabel(value) }))}
             value={status}
             onChange={(value) => patch({ status: value })}
-            w={190}
           />
           <Select
             label={t('common.channel')}
@@ -140,25 +140,24 @@ export function NotificationsPage() {
             }))}
             value={channel}
             onChange={(value) => patch({ channel: value })}
-            w={160}
           />
           <ReferenceSelect
             label={t('common.user')}
             placeholder={t('common.any')}
             clearable
             searchable
+            inputWrapperOrder={['label', 'input', 'description', 'error']}
             resource="users"
             value={userId}
             onChange={(value) => patch({ user: value })}
-            w={220}
           />
-          <Text size="sm" c="dimmed" ml="auto">
+          <Text size="sm" c="dimmed" className="nxs-notification-count">
             {pageTotalLabel(plural, 'notifications.total', notifications.data)}
           </Text>
-        </Group>
+        </div>
       </Paper>
 
-      <Paper withBorder>
+      <Paper withBorder className="nxs-notifications-panel">
         <QueryState
           query={notifications}
           isEmpty={(data) => data.items.length === 0}
@@ -166,93 +165,91 @@ export function NotificationsPage() {
           skeleton={{ rows: 8 }}
         >
           {(data) => (
-            <Table.ScrollContainer minWidth={900}>
-              <Table highlightOnHover verticalSpacing="sm">
-                <Table.Thead>
-                  <Table.Tr>
-                    <Table.Th w={160}>{t('common.status')}</Table.Th>
-                    <Table.Th>{t('notifications.aboutColumn')}</Table.Th>
-                    <Table.Th w={130}>{t('common.channel')}</Table.Th>
-                    {showUser && <Table.Th w={170}>{t('common.user')}</Table.Th>}
-                    {showTarget && <Table.Th w={200}>{t('common.target')}</Table.Th>}
-                    {showRetries && <Table.Th w={90}>{t('notifications.retriesColumn')}</Table.Th>}
-                    <Table.Th w={150}>{t('common.created')}</Table.Th>
+            <Table className="nxs-notifications-table" highlightOnHover horizontalSpacing="md" verticalSpacing="sm">
+              <Table.Thead>
+                <Table.Tr>
+                  <Table.Th w={160}>{t('common.status')}</Table.Th>
+                  <Table.Th>{t('notifications.aboutColumn')}</Table.Th>
+                  <Table.Th w={200}>{t('common.channel')}</Table.Th>
+                  {showUser && <Table.Th w={170}>{t('common.user')}</Table.Th>}
+                  {showTarget && <Table.Th w={200}>{t('common.target')}</Table.Th>}
+                  {showRetries && <Table.Th w={90}>{t('notifications.retriesColumn')}</Table.Th>}
+                  <Table.Th w={150}>{t('common.created')}</Table.Th>
+                </Table.Tr>
+              </Table.Thead>
+              <Table.Tbody>
+                {data.items.map((notification) => (
+                  <Table.Tr
+                    key={notification.id}
+                    style={{ cursor: 'pointer' }}
+                    onClick={() => setInspecting(notification)}
+                  >
+                    <Table.Td data-label={t('common.status')}>
+                      <StatusBadge status={notification.status} />
+                    </Table.Td>
+                    <Table.Td className="nxs-notification-subject" data-label={t('notifications.aboutColumn')} onClick={(event) => event.stopPropagation()}>
+                      {notification.alert_group_id ? (
+                        <Stack gap={4}>
+                          <Anchor
+                            component={Link}
+                            to={`/alert-groups/${notification.alert_group_id}`}
+                            size="sm"
+                            fw={500}
+                          >
+                            {groupTitle.get(notification.alert_group_id) ??
+                              notification.alert_group_id}
+                          </Anchor>
+                          {notification.reason && (
+                            <Text size="xs" c="dimmed">
+                              {notification.reason}
+                            </Text>
+                          )}
+                          {notification.last_error && (
+                            <Text size="xs" c="red" lineClamp={1}>
+                              {notification.last_error}
+                            </Text>
+                          )}
+                        </Stack>
+                      ) : (
+                        <Text c="dimmed">{EMPTY_VALUE}</Text>
+                      )}
+                    </Table.Td>
+                    <Table.Td data-label={t('common.channel')}>
+                      <Badge variant="default" tt="none" style={{ fontWeight: 400 }}>
+                        {channelLabel(notification.channel)}
+                      </Badge>
+                    </Table.Td>
+                    {showUser && (
+                      <Table.Td data-label={t('common.user')}>
+                        <Text size="sm">
+                          {notification.user_id
+                            ? (userName.get(notification.user_id) ?? notification.user_id)
+                            : EMPTY_VALUE}
+                        </Text>
+                      </Table.Td>
+                    )}
+                    {showTarget && (
+                      <Table.Td data-label={t('common.target')}>
+                        <Text size="sm">
+                          {notification.target || EMPTY_VALUE}
+                        </Text>
+                      </Table.Td>
+                    )}
+                    {showRetries && (
+                      <Table.Td data-label={t('notifications.retriesColumn')}>
+                        <Text size="sm">{notification.retry_count ?? 0}</Text>
+                      </Table.Td>
+                    )}
+                    <Table.Td data-label={t('common.created')}>
+                      {/* Relative first, exact on hover: a delivery log is read
+                          as "how long ago", and twenty identical absolute
+                          timestamps to the second read as noise. */}
+                      <RelativeTime value={notification.created_at} />
+                    </Table.Td>
                   </Table.Tr>
-                </Table.Thead>
-                <Table.Tbody>
-                  {data.items.map((notification) => (
-                    <Table.Tr
-                      key={notification.id}
-                      style={{ cursor: 'pointer' }}
-                      onClick={() => setInspecting(notification)}
-                    >
-                      <Table.Td>
-                        <StatusBadge status={notification.status} />
-                      </Table.Td>
-                      <Table.Td onClick={(event) => event.stopPropagation()}>
-                        {notification.alert_group_id ? (
-                          <Stack gap={2}>
-                            <Anchor
-                              component={Link}
-                              to={`/alert-groups/${notification.alert_group_id}`}
-                              size="sm"
-                              fw={500}
-                            >
-                              {groupTitle.get(notification.alert_group_id) ??
-                                notification.alert_group_id}
-                            </Anchor>
-                            {notification.reason && (
-                              <Text size="xs" c="dimmed">
-                                {notification.reason}
-                              </Text>
-                            )}
-                            {notification.last_error && (
-                              <Text size="xs" c="red" lineClamp={1}>
-                                {notification.last_error}
-                              </Text>
-                            )}
-                          </Stack>
-                        ) : (
-                          <Text c="dimmed">{EMPTY_VALUE}</Text>
-                        )}
-                      </Table.Td>
-                      <Table.Td>
-                        <Badge variant="default" tt="none" style={{ fontWeight: 400 }}>
-                          {channelLabel(notification.channel)}
-                        </Badge>
-                      </Table.Td>
-                      {showUser && (
-                        <Table.Td>
-                          <Text size="sm">
-                            {notification.user_id
-                              ? (userName.get(notification.user_id) ?? notification.user_id)
-                              : EMPTY_VALUE}
-                          </Text>
-                        </Table.Td>
-                      )}
-                      {showTarget && (
-                        <Table.Td>
-                          <Text size="sm" style={{ wordBreak: 'break-all' }}>
-                            {notification.target || EMPTY_VALUE}
-                          </Text>
-                        </Table.Td>
-                      )}
-                      {showRetries && (
-                        <Table.Td>
-                          <Text size="sm">{notification.retry_count ?? 0}</Text>
-                        </Table.Td>
-                      )}
-                      <Table.Td>
-                        {/* Relative first, exact on hover: a delivery log is read
-                            as "how long ago", and twenty identical absolute
-                            timestamps to the second read as noise. */}
-                        <RelativeTime value={notification.created_at} />
-                      </Table.Td>
-                    </Table.Tr>
-                  ))}
-                </Table.Tbody>
-              </Table>
-            </Table.ScrollContainer>
+                ))}
+              </Table.Tbody>
+            </Table>
           )}
         </QueryState>
       </Paper>
@@ -299,7 +296,7 @@ function NotificationDrawer({
               {channelLabel(notification.channel)}
             </Badge>
           </Group>
-          <Stack gap={4}>
+          <Stack gap="sm">
             <Field label={t('common.target')} value={notification.target || EMPTY_VALUE} />
             <Field label={t('common.reason')} value={notification.reason || EMPTY_VALUE} />
             <Field
@@ -344,47 +341,49 @@ function NotificationDrawer({
             emptyLabel={t('notifications.noAttempts')}
           >
             {(data) => (
-              <Table>
-                <Table.Thead>
-                  <Table.Tr>
-                    <Table.Th w={50}>#</Table.Th>
-                    <Table.Th w={110}>{t('common.status')}</Table.Th>
-                    <Table.Th w={150}>{t('notifications.provider')}</Table.Th>
-                    <Table.Th w={70}>{t('notifications.took')}</Table.Th>
-                    <Table.Th>{t('common.error')}</Table.Th>
-                    <Table.Th w={160}>{t('notifications.finished')}</Table.Th>
-                  </Table.Tr>
-                </Table.Thead>
-                <Table.Tbody>
-                  {data.items.map((attempt) => (
-                    <Table.Tr key={attempt.id}>
-                      <Table.Td>{attempt.attempt}</Table.Td>
-                      <Table.Td>
-                        <StatusBadge status={attempt.status} />
-                      </Table.Td>
-                      <Table.Td>
-                        <Text size="xs">
-                          {attempt.provider_status || EMPTY_VALUE}
-                          {attempt.provider_code ? ` (${attempt.provider_code})` : ''}
-                        </Text>
-                      </Table.Td>
-                      <Table.Td>
-                        <Text size="xs">
-                          {attempt.duration_ms != null ? fmt.duration(attempt.duration_ms) : EMPTY_VALUE}
-                        </Text>
-                      </Table.Td>
-                      <Table.Td>
-                        <Text size="xs" c={attempt.error ? 'red' : undefined}>
-                          {attempt.error || EMPTY_VALUE}
-                        </Text>
-                      </Table.Td>
-                      <Table.Td>
-                        <AbsoluteTime value={attempt.finished_at} />
-                      </Table.Td>
+              <Table.ScrollContainer type="native" minWidth={640}>
+                <Table>
+                  <Table.Thead>
+                    <Table.Tr>
+                      <Table.Th w={50}>#</Table.Th>
+                      <Table.Th w={110}>{t('common.status')}</Table.Th>
+                      <Table.Th w={150}>{t('notifications.provider')}</Table.Th>
+                      <Table.Th w={70}>{t('notifications.took')}</Table.Th>
+                      <Table.Th>{t('common.error')}</Table.Th>
+                      <Table.Th w={160}>{t('notifications.finished')}</Table.Th>
                     </Table.Tr>
-                  ))}
-                </Table.Tbody>
-              </Table>
+                  </Table.Thead>
+                  <Table.Tbody>
+                    {data.items.map((attempt) => (
+                      <Table.Tr key={attempt.id}>
+                        <Table.Td>{attempt.attempt}</Table.Td>
+                        <Table.Td>
+                          <StatusBadge status={attempt.status} />
+                        </Table.Td>
+                        <Table.Td>
+                          <Text size="xs">
+                            {attempt.provider_status || EMPTY_VALUE}
+                            {attempt.provider_code ? ` (${attempt.provider_code})` : ''}
+                          </Text>
+                        </Table.Td>
+                        <Table.Td>
+                          <Text size="xs">
+                            {attempt.duration_ms != null ? fmt.duration(attempt.duration_ms) : EMPTY_VALUE}
+                          </Text>
+                        </Table.Td>
+                        <Table.Td>
+                          <Text size="xs" c={attempt.error ? 'red' : undefined}>
+                            {attempt.error || EMPTY_VALUE}
+                          </Text>
+                        </Table.Td>
+                        <Table.Td>
+                          <AbsoluteTime value={attempt.finished_at} />
+                        </Table.Td>
+                      </Table.Tr>
+                    ))}
+                  </Table.Tbody>
+                </Table>
+              </Table.ScrollContainer>
             )}
           </QueryState>
 
@@ -400,13 +399,13 @@ function NotificationDrawer({
 
 function Field({ label, value }: { label: string; value: string }) {
   return (
-    <Group gap="xs" wrap="nowrap" align="flex-start">
-      <Text size="xs" c="dimmed" w={130} style={{ flexShrink: 0 }}>
+    <div className="nxs-notification-field">
+      <Text size="xs" c="dimmed">
         {label}
       </Text>
-      <Text size="sm" style={{ wordBreak: 'break-all' }}>
+      <Text size="sm">
         {value}
       </Text>
-    </Group>
+    </div>
   );
 }

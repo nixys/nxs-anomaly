@@ -217,7 +217,7 @@ export function Shell() {
   });
   // Below the breakpoint the navbar is a drawer the burger opens, and a 64px
   // drawer is not a navigation. The rail is a desktop affordance only.
-  const narrow = useMediaQuery('(max-width: 48em)', false);
+  const narrow = useMediaQuery('(max-width: 61.99em)', false);
   const reduceMotion = useReducedMotion();
   const rail = railed && !narrow;
   // mod+B is the shortcut editors have taught everyone for exactly this panel.
@@ -292,7 +292,7 @@ export function Shell() {
       header={{ height: 56 }}
       navbar={{
         width: rail ? NAV_WIDTH_RAIL : NAV_WIDTH_EXPANDED,
-        breakpoint: 'sm',
+        breakpoint: 'md',
         collapsed: { mobile: !opened },
       }}
       padding={{ base: 'sm', sm: 'lg', xl: 'xl' }}
@@ -312,7 +312,7 @@ export function Shell() {
       <AppShell.Header>
         <Group h="100%" px={{ base: 'xs', sm: 'md' }} gap="xs" justify="space-between" wrap="nowrap">
           <Group gap={8} wrap="nowrap">
-            <Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" aria-label={t('shell.navAria')} />
+            <Burger opened={opened} onClick={toggle} hiddenFrom="md" size="sm" aria-label={t('shell.navAria')} />
             <Logo />
             <Text fw={700} className="nxs-brand-name">nxs-anomaly</Text>
           </Group>
@@ -436,7 +436,7 @@ export function Shell() {
           openDelay={220}
         >
           <UnstyledButton
-            visibleFrom="sm"
+            visibleFrom="md"
             onClick={() => setRailed((value) => !value)}
             aria-label={rail ? t('shell.navExpand') : t('shell.navCollapse')}
             aria-expanded={!rail}

@@ -738,7 +738,7 @@ function MobileCard({
           aria-label={t('common.select', { name: group.id })}
           mt={4}
         />
-        <Stack gap={6} style={{ flex: 1, minWidth: 0 }}>
+        <Stack gap={8} style={{ flex: 1, minWidth: 0 }}>
           <Group gap="xs">
             <SeverityBadge severity={group.severity} />
             <StatusBadge status={group.status} />

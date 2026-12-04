@@ -98,7 +98,7 @@ export function IntegrationsPage() {
                   {rows.items.map((integration) => (
                     <Table.Tr key={integration.id}>
                       <Table.Td>
-                        <Stack gap={2}>
+                        <Stack gap={4}>
                           <Text
                             component={Link}
                             to={`/integrations/${integration.id}`}
@@ -236,7 +236,7 @@ function CreateIntegrationModal({ opened, onClose }: { opened: boolean; onClose:
           value={teamId}
           onChange={setTeamId}
         />
-        <Group justify="flex-end">
+        <Group justify="flex-end" gap="xs">
           <Button variant="default" onClick={onClose}>
             {t('common.cancel')}
           </Button>

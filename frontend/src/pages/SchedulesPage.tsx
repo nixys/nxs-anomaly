@@ -77,7 +77,7 @@ export function SchedulesPage() {
                 {rows.items.map((schedule) => (
                   <Table.Tr key={schedule.id}>
                     <Table.Td>
-                      <Group gap={6}>
+                      <Group gap={8}>
                         <Text component={Link} to={`/schedules/${schedule.id}`} size="sm" fw={500}>
                           {schedule.name}
                         </Text>
@@ -230,7 +230,7 @@ function CreateScheduleModal({ opened, onClose }: { opened: boolean; onClose: ()
           value={teamId}
           onChange={setTeamId}
         />
-        <Group justify="flex-end">
+        <Group justify="flex-end" gap="xs">
           <Button variant="default" onClick={onClose}>
             {t('common.cancel')}
           </Button>
