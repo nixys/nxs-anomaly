@@ -510,6 +510,7 @@ export const ru: Messages = {
   'teams.add': 'Добавить команду',
   'teams.empty': 'Команд пока нет',
   'teams.members': 'Участники',
+  'teams.view': 'Просмотреть «{name}»',
   'teams.edit': 'Изменить «{name}»',
 
   // ── Расписания ──

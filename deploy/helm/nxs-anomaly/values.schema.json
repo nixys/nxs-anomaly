@@ -328,6 +328,12 @@
         {
           "type": "object",
           "properties": {
+            "tolerations": {
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            },
             "parameters": {
               "type": "object",
               "description": "Server settings passed as `postgres -c name=value`, e.g. shared_buffers. Values are strings.",

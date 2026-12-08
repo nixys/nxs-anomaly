@@ -367,6 +367,7 @@ inlineSecret:
 # Bundled PostgreSQL — a single-node StatefulSet for dev/test/kind. Production
 # should disable this and point externalPostgres at a managed instance/operator.
 postgresql:
+  tolerations: []
   enabled: false
   image: postgres:17-alpine
   auth:

@@ -59,7 +59,7 @@ export function TrendChart({
         </Text>
         <Group gap="md">
           {series.map((s) => (
-            <Group gap={6} key={s.key} wrap="nowrap">
+            <Group gap={8} key={s.key} wrap="nowrap">
               <span
                 aria-hidden
                 style={{
@@ -132,7 +132,7 @@ export function TrendChart({
             y={height - 4}
             fontSize="11"
             fill="var(--mantine-color-dimmed)"
-            fontFamily="var(--mantine-font-family-monospace)"
+            fontFamily="var(--mantine-font-family)"
           >
             {fmt.date(days[0])}
           </text>
@@ -142,7 +142,7 @@ export function TrendChart({
             textAnchor="end"
             fontSize="11"
             fill="var(--mantine-color-dimmed)"
-            fontFamily="var(--mantine-font-family-monospace)"
+            fontFamily="var(--mantine-font-family)"
           >
             {fmt.date(days[days.length - 1])}
           </text>
@@ -151,7 +151,7 @@ export function TrendChart({
             y={padTop - 3}
             fontSize="11"
             fill="var(--mantine-color-dimmed)"
-            fontFamily="var(--mantine-font-family-monospace)"
+            fontFamily="var(--mantine-font-family)"
           >
             {`max ${max}`}
           </text>
@@ -165,7 +165,7 @@ export function TrendChart({
 export function TrendTable({ days, series }: { days: string[]; series: TrendSeries[] }) {
   const { fmt } = useI18n();
   return (
-    <Stack gap={2}>
+    <Stack gap={4}>
       {days.map((day, index) => (
         <Group key={day} gap="sm" wrap="nowrap">
           <Text size="xs" c="dimmed" w={110} style={{ flexShrink: 0 }}>

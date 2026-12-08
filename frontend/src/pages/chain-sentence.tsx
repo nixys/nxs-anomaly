@@ -34,10 +34,10 @@ export function stepSentence(
       const who = list(step.user_ids, names.user);
       return who ? t('chains.say.notifyUser', { who }) : t('chains.say.notifyUserNobody');
     }
-    case 'NOTIFY_SCHEDULE': {
-      const who = list(step.schedule_ids, names.schedule);
-      return who ? t('chains.say.notifySchedule', { who }) : t('chains.say.notifyScheduleNobody');
-    }
+    case 'NOTIFY_SCHEDULE':
+      return step.schedule_id
+        ? t('chains.say.notifySchedule', { who: names.schedule(step.schedule_id) })
+        : t('chains.say.notifyScheduleNobody');
     case 'NOTIFY_TEAM': {
       const who = list(step.team_ids, names.team);
       return who ? t('chains.say.notifyTeam', { who }) : t('chains.say.notifyTeamNobody');
@@ -72,7 +72,7 @@ export function stepReachesNobody(step: EscalationStep): boolean {
     case 'NOTIFY_USER':
       return empty(step.user_ids);
     case 'NOTIFY_SCHEDULE':
-      return empty(step.schedule_ids);
+      return !step.schedule_id;
     case 'NOTIFY_TEAM':
       return empty(step.team_ids);
     default:

@@ -88,6 +88,16 @@ function renderPage(items: ReturnType<typeof user>[] = [user('alice')]) {
 beforeEach(() => vi.clearAllMocks());
 
 describe('UsersPage', () => {
+  it('keeps delete confirmation open after leaving the row menu', async () => {
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Actions for Person alice' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
+    expect(screen.getByRole('dialog', { name: 'Confirm deletion' })).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(del).not.toHaveBeenCalled();
+  });
+
   it('lists the people the API returned', async () => {
     renderPage([user('alice'), user('bob')]);
 

@@ -1,6 +1,6 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import { MantineProvider, createTheme } from '@mantine/core';
+import { MantineProvider, Table, createTheme } from '@mantine/core';
 import { Notifications } from '@mantine/notifications';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter } from 'react-router';
@@ -15,13 +15,25 @@ import { App } from './App';
 import { AuthProvider } from './auth/AuthProvider';
 import { I18nProvider } from './i18n/I18nProvider';
 
+const panelFont = '"Inter", system-ui, sans-serif';
+
 const theme = createTheme({
   primaryColor: 'blue',
+  colors: {
+    // Replace the blue palette so explicit blue accents follow the primary color too.
+    // Shade 4 is Aqua Splash; shade 6 gives links and filled controls contrast on white.
+    blue: [
+      '#eff9f9', '#dcf2f3', '#c4e8ea', '#a6dcde', '#85ced1',
+      '#53acb0', '#256f73', '#1e6064', '#194f52', '#123f42',
+    ],
+  },
   defaultRadius: 'md',
-  fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+  fontFamily: panelFont,
   headings: { fontWeight: '650' },
-  fontFamilyMonospace:
-    'ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace',
+  fontFamilyMonospace: '"Roboto Mono", ui-monospace, monospace',
+  components: { Table: Table.extend({ defaultProps: { horizontalSpacing: 'sm' } }) },
+  spacing: { xs: '0.5rem', sm: '0.75rem', md: '1rem', lg: '1.5rem', xl: '2rem' },
+  lineHeights: { xs: '1.333333', sm: '1.428571', md: '1.5', lg: '1.555556', xl: '1.6' },
 });
 
 const queryClient = new QueryClient({

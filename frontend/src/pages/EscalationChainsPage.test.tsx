@@ -1,6 +1,7 @@
 import { MantineProvider } from '@mantine/core';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { EscalationChainsPage } from './EscalationChainsPage';
@@ -38,9 +39,18 @@ function chain(id: string, steps: Record<string, unknown>[] = []) {
 }
 
 function renderPage(items: ReturnType<typeof chain>[]) {
-  get.mockImplementation((path: string) => {
+  get.mockImplementation((path: string, params?: { ids?: string }) => {
     if (path.startsWith('/api/v1/escalation-chains')) {
       return Promise.resolve({ items, total: items.length });
+    }
+    if (path === '/api/v1/schedules' && params?.ids === 'sch-1') {
+      return Promise.resolve({ items: [{ id: 'sch-1', name: 'TeamS' }], total: 1 });
+    }
+    if (path === '/api/v1/on-call') {
+      return Promise.resolve({ items: [
+        { schedule_id: 'sch-1', user_id: 'usr-1', name: 'Ada' },
+        { schedule_id: 'sch-2', user_id: 'usr-2', name: 'Sam' },
+      ] });
     }
     return Promise.resolve({ items: [], total: 0 });
   });
@@ -71,7 +81,7 @@ describe('EscalationChainsPage', () => {
   it('reads the chain as a sentence, in order, because the order is the escalation', async () => {
     renderPage([
       chain('a', [
-        { id: 's1', kind: 'NOTIFY_SCHEDULE', schedule_ids: ['sch-1'] },
+        { id: 's1', kind: 'NOTIFY_SCHEDULE', schedule_id: 'sch-1' },
         { id: 's2', kind: 'WAIT', delay_minutes: 5 },
         { id: 's3', kind: 'NOTIFY_TEAM', team_ids: ['team-1'] },
       ]),
@@ -88,6 +98,17 @@ describe('EscalationChainsPage', () => {
     expect(text).toContain('page the');
     expect(text.indexOf('wait 5 min')).toBeGreaterThan(text.indexOf('page whoever is on call in'));
     expect(text).not.toContain('NOTIFY_SCHEDULE');
+  });
+
+  it('names the selected schedule and previews its current on-call recipient', async () => {
+    const user = userEvent.setup();
+    renderPage([chain('a', [{ kind: 'NOTIFY_SCHEDULE', schedule_id: 'sch-1' }])]);
+
+    expect(await screen.findByText('page whoever is on call in TeamS')).toBeInTheDocument();
+    expect(screen.queryByText(/reaches nobody/i)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Who this pages now' }));
+    expect(await screen.findByText('Ada')).toBeInTheDocument();
+    expect(screen.queryByText('Sam')).not.toBeInTheDocument();
   });
 
   it('says outright when a chain reaches nobody', async () => {

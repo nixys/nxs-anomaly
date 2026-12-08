@@ -49,7 +49,7 @@ export function PageHeader({
   return (
     <Group justify="space-between" align="flex-start" className="nxs-page-header" mb="lg">
       <Box style={{ minWidth: 0, flex: '1 1 240px' }}>
-        <Title order={2}>{title}</Title>
+        <Title order={1} size="h2">{title}</Title>
         {description && (
           <Text size="sm" c="dimmed" mt={4}>
             {description}
@@ -145,7 +145,7 @@ export function EmptyState({
 }) {
   return (
     <Center py="xl">
-      <Stack align="center" gap={6}>
+      <Stack align="center" gap={8}>
         <IconInbox size={28} opacity={0.5} />
         <Text size="sm" c="dimmed">
           {label}
@@ -278,6 +278,8 @@ export function SeverityBadge({ severity }: { severity: string | undefined }) {
   }
   return (
     <Badge
+      className="nxs-severity"
+      data-level={level}
       color={SEVERITY_COLOR[level]}
       variant="outline"
       tt="none"
@@ -396,38 +398,19 @@ export function MonoId({ id }: { id: string | null | undefined }) {
   );
 }
 
-export function ConfirmDeleteButton({
-  label,
-  onConfirm,
-  loading,
-  disabled,
-  disabledReason,
-  asMenuItem,
-}: {
+export function ConfirmDeleteDialog({ opened, close, label, loading, onConfirm }: {
+  opened: boolean;
+  close: () => void;
   label: string;
-  onConfirm: () => void;
   loading?: boolean;
-  /** Set for objects the API will refuse to delete, e.g. Terraform-managed ones. */
-  disabled?: boolean;
-  disabledReason?: string;
-  /**
-   * Render as an item inside a row's overflow menu instead of a bare red icon.
-   *
-   * A destructive action sitting a few pixels from "edit", with no label, is a
-   * mis-click away from a dialog nobody meant to open. Behind the menu it takes
-   * a deliberate second click to reach, and it arrives with its name written on
-   * it.
-   */
-  asMenuItem?: boolean;
+  onConfirm: () => void;
 }) {
-  const [opened, { open, close }] = useDisclosure(false);
   const { t } = useI18n();
-
-  const confirmModal = (
+  return (
     <Modal opened={opened} onClose={close} title={t('common.confirmDeletion')} centered>
       <Stack>
         <Text size="sm">{t('common.confirmDeleteBody', { name: label })}</Text>
-        <Group justify="flex-end">
+        <Group justify="flex-end" gap="xs">
           <Button variant="default" onClick={close}>
             {t('common.cancel')}
           </Button>
@@ -446,22 +429,17 @@ export function ConfirmDeleteButton({
     </Modal>
   );
 
-  if (asMenuItem) {
-    return (
-      <>
-        <Menu.Item
-          color="red"
-          leftSection={<IconTrash size={14} />}
-          onClick={open}
-          disabled={disabled}
-        >
-          {disabled && disabledReason ? disabledReason : t('common.delete')}
-        </Menu.Item>
-        {confirmModal}
-      </>
-    );
-  }
+}
 
+export function ConfirmDeleteButton({ label, onConfirm, loading, disabled, disabledReason }: {
+  label: string;
+  onConfirm: () => void;
+  loading?: boolean;
+  disabled?: boolean;
+  disabledReason?: string;
+}) {
+  const [opened, { open, close }] = useDisclosure(false);
+  const { t } = useI18n();
   return (
     <>
       <Tooltip label={disabled ? (disabledReason ?? t('common.delete')) : t('common.delete')} withArrow>
@@ -480,7 +458,7 @@ export function ConfirmDeleteButton({
           </ActionIcon>
         </Box>
       </Tooltip>
-      {confirmModal}
+      <ConfirmDeleteDialog opened={opened} close={close} label={label} loading={loading} onConfirm={onConfirm} />
     </>
   );
 }
@@ -573,6 +551,10 @@ export function SortControl({
   );
 }
 
+function provisionerName(by: string) {
+  return by === 'terraform' ? 'Terraform' : by;
+}
+
 /**
  * Marks an object an infrastructure-as-code tool owns.
  *
@@ -585,9 +567,9 @@ export function ProvisionedBadge({ by }: { by: string | null | undefined }) {
   const { t } = useI18n();
   if (!by) return null;
   return (
-    <Tooltip label={t('common.provisionedHint', { tool: by })} withArrow>
-      <Badge variant="light" color="grape" tt="none">
-        {t('common.provisionedBy', { tool: by })}
+    <Tooltip label={t('common.provisionedHint', { tool: provisionerName(by) })} withArrow>
+      <Badge variant="default" tt="none">
+        {t('common.provisionedBy', { tool: provisionerName(by) })}
       </Badge>
     </Tooltip>
   );
@@ -601,8 +583,8 @@ export function ProvisionedNotice({ by }: { by: string | null | undefined }) {
   const { t } = useI18n();
   if (!by) return null;
   return (
-    <Alert color="grape" mb="md" title={t('common.provisionedBy', { tool: by })}>
-      {t('common.provisionedHint', { tool: by })}
+    <Alert variant="default" mb="md" title={t('common.provisionedBy', { tool: provisionerName(by) })}>
+      {t('common.provisionedHint', { tool: provisionerName(by) })}
     </Alert>
   );
 }
