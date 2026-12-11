@@ -713,7 +713,9 @@ func (m *Store) claim(claimStatus, nowISO, workerID string, pred func(map[string
 
 func (m *Store) ClaimDeliverableNotifications(_ context.Context, workerID, nowISO string) ([]map[string]any, error) {
 	return m.claim(model.NotificationDelivering, nowISO, workerID, func(r map[string]any) bool {
-		return r["status"] == model.NotificationDeliveryScheduled
+		due, _ := utils.ParseDatetime(utils.StrVal(r, "next_retry_at"))
+		now, _ := utils.ParseDatetime(nowISO)
+		return r["status"] == model.NotificationDeliveryScheduled && (due.IsZero() || !due.After(now))
 	}), nil
 }
 
@@ -1131,20 +1133,23 @@ func (m *Store) FindUserByLogin(_ context.Context, login string) (map[string]any
 	return nil, nil
 }
 
-// ListTeamIDsForUser mirrors the containment query: membership lives in
+// UserTeams mirrors the containment query: membership lives in
 // teams.member_ids, not on the user.
-func (m *Store) ListTeamIDsForUser(_ context.Context, userID string) ([]string, error) {
-	var out []string
+func (m *Store) UserTeams(_ context.Context, userID string) (memberships, led []string, err error) {
+
 	for _, team := range m.sortedByID("teams", nil) {
 		members, _ := team["member_ids"].([]any)
 		for _, member := range members {
 			if member == userID {
-				out = append(out, team["id"].(string))
+				memberships = append(memberships, team["id"].(string))
+				if team["teamlead_id"] == userID {
+					led = append(led, team["id"].(string))
+				}
 				break
 			}
 		}
 	}
-	return out, nil
+	return memberships, led, nil
 }
 
 func (m *Store) CreateWebSession(_ context.Context, sess store.WebSession) error {

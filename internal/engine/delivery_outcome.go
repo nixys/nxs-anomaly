@@ -24,6 +24,9 @@ import (
 // provider's own status string, its response code where the protocol has one,
 // and a bounded, redacted excerpt of the response.
 type deliveryOutcome struct {
+	// DeferredUntil means no provider call occurred. Keep the notification
+	// pending without writing an attempt or charging its retry budget.
+	DeferredUntil time.Time
 	// Status is one of "delivered", "failed" or "skipped".
 	Status string
 	// ProviderStatus names the transport that answered ("telegram_sendMessage")
@@ -67,7 +70,7 @@ func delivered(providerStatus string, code int, response string) deliveryOutcome
 
 func failed(providerStatus, errMsg string, code int, response string) deliveryOutcome {
 	return deliveryOutcome{
-		Status: deliveryFailed, ProviderStatus: providerStatus, Err: errMsg,
+		Status: deliveryFailed, ProviderStatus: providerStatus, Err: redactProviderResponse(errMsg),
 		Code: code, Response: redactProviderResponse(response),
 	}
 }
@@ -78,7 +81,7 @@ func failed(providerStatus, errMsg string, code int, response string) deliveryOu
 const skipBlockedDestination = "blocked_destination"
 
 func skipped(reason, detail string) deliveryOutcome {
-	return deliveryOutcome{Status: deliverySkipped, ProviderStatus: reason, Err: detail}
+	return deliveryOutcome{Status: deliverySkipped, ProviderStatus: reason, Err: redactProviderResponse(detail)}
 }
 
 // maxProviderResponse bounds what is stored per delivery attempt. Provider
@@ -116,14 +119,16 @@ func redactProviderResponse(s string) string {
 
 // secretPatterns mask credentials that providers echo back.
 //
-// Two shapes cover what is actually seen in provider responses: a
-// key/value pair (JSON or query string) whose key looks like a credential, and
-// a Telegram bot token, which is part of the request URL and therefore appears
-// verbatim in Telegram's own error bodies.
+// Transport errors include request URLs; response bodies can echo credentials
+// as key/value pairs, authorization headers or standalone Telegram bot tokens.
 var secretPatterns = []struct {
 	re   *regexp.Regexp
 	repl string
 }{
+	// URLs may contain credentials in userinfo, query parameters or opaque
+	// webhook paths. Diagnostics need the failure, not a replayable endpoint.
+	{regexp.MustCompile(`(?i)https?://[^\s"'<>]+`), "[redacted-url]"},
+	{regexp.MustCompile(`(?i)\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+`), "$1 ***"},
 	{regexp.MustCompile(`(?i)\b(token|password|passwd|secret|api[_-]?key|authorization)("?\s*[:=]\s*"?)([^"&\s,};']+)`), "$1$2***"},
 	{regexp.MustCompile(`(?i)\bbot\d+:[A-Za-z0-9_\-]+`), "bot***"},
 }
@@ -166,8 +171,8 @@ const maxRetryAfter = time.Hour
 // header. The header wins when both are present — it is the one a proxy in
 // between would also honour.
 func parseRetryAfter(header, body string) time.Duration {
-	if secs, err := strconv.Atoi(strings.TrimSpace(header)); err == nil && secs > 0 {
-		return capRetryAfter(time.Duration(secs) * time.Second)
+	if secs, err := strconv.ParseInt(strings.TrimSpace(header), 10, 64); err == nil && secs > 0 {
+		return retryAfterSeconds(secs)
 	}
 	if when, err := time.Parse(time.RFC1123, strings.TrimSpace(header)); err == nil {
 		if d := time.Until(when); d > 0 {
@@ -176,13 +181,22 @@ func parseRetryAfter(header, body string) time.Duration {
 	}
 	var telegram struct {
 		Parameters struct {
-			RetryAfter int `json:"retry_after"`
+			RetryAfter int64 `json:"retry_after"`
 		} `json:"parameters"`
 	}
 	if err := json.Unmarshal([]byte(body), &telegram); err == nil && telegram.Parameters.RetryAfter > 0 {
-		return capRetryAfter(time.Duration(telegram.Parameters.RetryAfter) * time.Second)
+		return retryAfterSeconds(telegram.Parameters.RetryAfter)
 	}
 	return 0
+}
+
+func retryAfterSeconds(seconds int64) time.Duration {
+	// Cap before multiplication: an untrusted integer can overflow Duration
+	// into a negative wait and silently fall back to an earlier retry.
+	if seconds >= int64(maxRetryAfter/time.Second) {
+		return maxRetryAfter
+	}
+	return time.Duration(seconds) * time.Second
 }
 
 func capRetryAfter(d time.Duration) time.Duration {

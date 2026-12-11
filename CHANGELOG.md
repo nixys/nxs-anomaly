@@ -4,6 +4,63 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/), and the project follows
 [semantic versioning](https://semver.org/) since 1.0.0.
 
+## [Unreleased]
+
+### Fixed
+
+- Show the selected team and preview its members for `NOTIFY_TEAM` escalation steps.
+
+## [1.12.6] — 2026-12-08
+
+### Fixed
+
+- Redact delivery credentials, align administrative controls with API permissions, and keep Escape inside the silence menu.
+- Preserve Telegram response metadata and retry delays, including overflow protection for large retry values.
+- Coordinate Telegram rate limits and provider cooldowns across workers without consuming delivery attempts on deferred work.
+- Distinguish notification workflow start from delivery and show the shared worker heartbeat separately from API-local counters.
+- Localize readiness findings with stable codes, preserve original diagnostics, and guide operators to recipient and schedule settings. Clarify that missing backup reports do not prove missing backups.
+
+### Deployment
+
+- Apply migration `0039_delivery_cooldown` before starting updated workers. Configure `NXS_ANOMALY_TELEGRAM_RATE_PER_SECOND` consistently across workers; its default of `0` disables proactive pacing but still respects shared HTTP 429 cooldowns.
+
+## [1.12.5] — 2026-12-07
+
+### Added
+
+- The Helm chart accepts `postgresql.tolerations` for the bundled PostgreSQL StatefulSet.
+
+## [1.12.4] — 2026-12-04
+
+### Changed
+
+- Use an Aqua Splash accent throughout the operator panel and show Terraform ownership with a theme-aware badge.
+- Align the notification filters and their labels, show deliveries as cards on narrow screens, and keep delivery attempt details within the drawer.
+
+### Fixed
+
+- Resolve the schedule name and current on-call recipients of `NOTIFY_SCHEDULE` escalation steps from the API's `schedule_id` field.
+
+## [1.12.3] — 2026-12-04
+
+### Changed
+
+- Use locally bundled Inter for interface text and Roboto Mono for code, templates, JSON, and logs in the operator panel. Align forms, dialogs, tables, and mobile layouts on a four-pixel spacing grid.
+- Improve text contrast, keyboard focus, and touch targets in the panel, and increase touch targets for documentation controls.
+- Show the parameters and members of Terraform-managed teams in a read-only dialog.
+
+### Fixed
+
+- Keep the user deletion confirmation open after the row menu closes.
+- Keep wide tables and escalation controls within the viewport on phones and tablets.
+
+## [1.12.2] — 2026-12-02
+
+### Changed
+
+- Redesign the English and Russian documentation homepages with an automatically rotating walkthrough of alert grouping, on-call schedules, and escalation. Readers can switch scenarios with the keyboard, arrow buttons, or a swipe.
+- Align article headings, prose, and code blocks on a shared grid and narrow the desktop navigation. Use locally installed Surveyor Fine and Gotham with bundled Latin and Cyrillic fallback fonts.
+
 ## [1.12.1] — 2026-12-01
 
 ### Fixed

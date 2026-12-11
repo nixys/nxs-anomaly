@@ -207,7 +207,7 @@ func (s *pgStore) ClaimDeliverableNotifications(ctx context.Context, workerID, n
 		    data = data || jsonb_build_object('status','delivering','claimed_at',$1::text,'claimed_by',$2::text)
 		 WHERE id IN (
 		    SELECT id FROM nxs_anomaly_notifications
-		    WHERE status='delivery_scheduled'
+		    WHERE status='delivery_scheduled' AND (next_retry_at IS NULL OR next_retry_at <= $1::timestamptz)
 		    ORDER BY created_at, id
 		    LIMIT $3
 		    FOR UPDATE SKIP LOCKED

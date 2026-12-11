@@ -1,4 +1,5 @@
 {{- $component := "api" -}}
+{{- $telegram := .Values.telegramInbound | default dict -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -53,10 +54,19 @@ spec:
             - secretRef:
                 name: {{ include "nxs-anomaly.secretName" . }}
           {{- $caEnv := include "nxs-anomaly.customCAEnv" . | trim }}
-          {{- if or $caEnv .Values.api.extraEnv (.Values.asterisk | default dict).enabled }}
+          {{- if or $caEnv .Values.api.extraEnv (.Values.asterisk | default dict).enabled (eq $telegram.mode "mtproto") }}
           # customCA first, extraEnv after: a duplicate name resolves to the last
           # entry, so an explicit SSL_CERT_DIR in extraEnv still wins.
           env:
+            {{- if eq $telegram.mode "mtproto" }}
+            - name: NXS_ANOMALY_TELEGRAM_INBOUND_MODE
+              value: mtproto
+            - name: NXS_ANOMALY_TELEGRAM_ADAPTER_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "telegramInbound.existingSecret is required" $telegram.existingSecret }}
+                  key: NXS_ANOMALY_TELEGRAM_ADAPTER_SECRET
+            {{- end }}
             {{- include "nxs-anomaly.asteriskEnv" . | nindent 12 }}
             {{- with $caEnv }}{{ . | nindent 12 }}{{ end }}
             {{- with .Values.api.extraEnv }}{{ toYaml . | nindent 12 }}{{ end }}

@@ -68,8 +68,9 @@ func (e *Engine) ExportUserData(ctx context.Context, userID string) (map[string]
 	// The hash itself never leaves. See the doc comment.
 	out["has_local_password"] = hasPassword
 
-	if teams, err := e.store.ListTeamIDsForUser(ctx, userID); err == nil {
+	if teams, led, err := e.store.UserTeams(ctx, userID); err == nil {
 		out["team_ids"] = toAnySlice(teams)
+		out["teamlead_ids"] = toAnySlice(led)
 	} else {
 		return nil, err
 	}

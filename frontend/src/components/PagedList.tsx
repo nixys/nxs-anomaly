@@ -63,7 +63,7 @@ export function ListSearch<T>({ list }: { list: PagedList<T> }) {
   const { t } = useI18n();
   if (!list.server && list.total <= LIST_PAGE_SIZE) return null;
   return (
-    <Group justify="space-between" mb="sm">
+    <Group justify="space-between" mb="sm" className="nxs-list-search">
       <TextInput
         leftSection={<IconSearch size={14} />}
         placeholder={t('list.search')}
@@ -92,7 +92,7 @@ export function ListPager<T>({ list }: { list: PagedList<T> }) {
   }
   if (list.pages <= 1) return null;
   return (
-    <Group justify="center" mt="md">
+    <Group justify="center" mt="md" className="nxs-list-pager">
       <Pagination value={list.page} onChange={list.setPage} total={list.pages} />
     </Group>
   );

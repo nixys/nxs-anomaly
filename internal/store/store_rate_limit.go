@@ -81,7 +81,7 @@ func (s *pgStore) RefundRateToken(ctx context.Context, key string, capacity floa
 // point a stored bucket and a missing one behave identically.
 func (s *pgStore) PruneRateBuckets(ctx context.Context, cutoffISO string) (int, error) {
 	tag, err := s.pool.Exec(ctx,
-		"DELETE FROM nxs_anomaly_rate_buckets WHERE updated_at < $1::timestamptz", cutoffISO)
+		"DELETE FROM nxs_anomaly_rate_buckets WHERE updated_at < $1::timestamptz AND (blocked_until IS NULL OR blocked_until <= clock_timestamp())", cutoffISO)
 	if err != nil {
 		return 0, err
 	}

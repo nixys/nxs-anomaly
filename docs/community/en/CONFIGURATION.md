@@ -625,31 +625,22 @@ actually do:
   id, a Telegram chat id). Incoming slash commands arrive with that rather than the
   internal `id`, so without it commands from this channel will not match.
 
-For inbound commands (acknowledging an alert straight from the chat) configure a
-signature: `NXS_ANOMALY_SLACK_SIGNING_SECRET`,
+For commands received via a public webhook, configure the platform secret: `NXS_ANOMALY_SLACK_SIGNING_SECRET`,
 `NXS_ANOMALY_TELEGRAM_WEBHOOK_SECRET` or
 `NXS_ANOMALY_MATTERMOST_COMMAND_TOKEN`. Without the secret the corresponding
 endpoint answers `501` — unsigned commands are not accepted.
 
 ### Adding a Telegram bot
 
-There are three scenarios; they can be enabled separately and each needs something
-different.
+The Go worker sends notifications through the Bot API in both modes. Choose one receiver for buttons and commands. Steps 4–5 configure the default webhook. For an outbound connection through MTProxy, follow the [MTProto setup](GUIDE_TELEGRAM.md) in place of those two steps.
 
-| What you want | The bot token (step 2) | The secret + `setWebhook` (steps 4–5) | A ChatOps channel (step 6) |
+| What you want | The bot token (step 2) | Command receiver (webhook or MTProto) | A ChatOps channel (step 6) |
 |---|---|---|---|
 | **Personal notifications** — the service writes to a person by their `telegram_id` | yes | no | no |
 | **Buttons under a personal notification** — `Acknowledge`, `Resolve`, "I am on duty" | yes | yes | **no** |
 | **A ChatOps bot in a shared chat** — alerting into a group and commands from it | yes | yes | yes |
 
-The middle row is the one people most often trip over. The button arrives together
-with the personal notification and needs only the webhook: the press comes from a
-direct message, a direct message is nobody's ChatOps channel, and the command runs
-as the user whose `telegram_id` matched the sender, within their role and teams. A
-channel (step 6) is needed precisely for a **shared** chat: it gives the chat an
-address to send to (`webhook_url`), the `chat id → channel` mapping for commands
-typed there, and the owning team (`team_id`) that bounds what is visible from that
-chat.
+In a direct message, Anomaly runs the command as the user with the matching numeric `telegram_id`. For a shared chat, create a ChatOps channel, enable commands and set its owning team in `team_id`. Each action is checked against the user’s permissions and the chat binding.
 
 **1. Create the bot and get a token.**
 

@@ -23,11 +23,12 @@ function ReferenceInput({ resource, multiple, ...props }: (Omit<SelectProps, 'da
   const selected = Array.isArray(value) ? value : value ? [value] : [];
   const options = useOptions(resource, selected);
   const failed = options.query.isError || options.references.isError;
-  const description = <Box component="span" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+  const refine = options.opened && (options.query.data?.total ?? 0) > 50;
+  const description = (props.description || failed || refine) ? <Box component="span" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
     {props.description}
     {failed && <Text component="span" size="xs" c="red" role="alert">{t('common.loadFailed')}</Text>}
-    {options.opened && (options.query.data?.total ?? 0) > 50 && <Text component="span" size="xs" c="dimmed">{t('reference.refine')}</Text>}
-  </Box>;
+    {refine && <Text component="span" size="xs" c="dimmed">{t('reference.refine')}</Text>}
+  </Box> : undefined;
   const shared = {
     ...props, data: options.data, searchable: true, description,
     searchValue: options.search, onSearchChange: options.setSearch,

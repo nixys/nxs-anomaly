@@ -1,0 +1,29 @@
+suite: Telegram inbound transport
+templates:
+  - templates/telegram-mtproto.yaml
+tests:
+  - it: keeps webhook mode as the default
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: renders one receiver with Recreate and a session PVC
+    set:
+      telegramInbound.mode: mtproto
+      telegramInbound.existingSecret: test-telegram
+      telegramInbound.proxyCIDR: 192.0.2.1/32
+      telegramInbound.image: test/adapter:1
+      existingSecret.enabled: true
+      existingSecret.name: test-anomaly
+      networkPolicy.enabled: true
+    documentIndex: 2
+    asserts:
+      - isKind:
+          of: Deployment
+      - equal:
+          path: spec.replicas
+          value: 1
+      - equal:
+          path: spec.strategy.type
+          value: Recreate
+      - exists:
+          path: spec.template.spec.volumes[0].persistentVolumeClaim.claimName

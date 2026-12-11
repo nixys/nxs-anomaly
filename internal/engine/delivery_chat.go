@@ -13,20 +13,20 @@ import (
 // Chat delivery: Telegram, Slack and Mattermost message payloads, their action
 // buttons, and the parsing of what comes back when a responder presses one.
 
-func sendTelegram(ctx context.Context, client *http.Client, chatID, text, token, groupID string, shift telegramShiftOptions, publicURL string) (status, errMsg, providerResp string) {
+func sendTelegram(ctx context.Context, client *http.Client, chatID, text, token, groupID string, shift telegramShiftOptions, publicURL string) deliveryOutcome {
 	if token == "" {
-		return "failed", "NXS_ANOMALY_TELEGRAM_BOT_TOKEN is not set", ""
+		return skipped(skipNotConfigured, "NXS_ANOMALY_TELEGRAM_BOT_TOKEN is not set")
 	}
 	if chatID == "" {
-		return "failed", "telegram target chat id is empty", ""
+		return failed("telegram_sendMessage", "telegram target chat id is empty", 0, "")
 	}
 	url := fmt.Sprintf("https://api.telegram.org/bot%s/sendMessage", token)
 	// Telegram API is a fixed public host — never apply the private-IP guard here.
-	s, err := postWebhook(ctx, client, url, telegramMessageWithActions(chatID, text, groupID, shift, publicURL), false)
-	if s == "delivered" {
-		return "delivered", "", "telegram_sendMessage"
-	}
-	return "failed", err, ""
+	// Keep RetryAfter, code and response all the way to retry scheduling and
+	// attempt history. The old two-string wrapper discarded these fields.
+	res := postWebhookGuarded(ctx, client, url, telegramMessageWithActions(chatID, text, groupID, shift, publicURL), ssrfGuardOf(false), nil)
+	res.ProviderStatus = "telegram_sendMessage"
+	return res
 }
 
 // chatGroupAction is one interactive action on an alert group: the ChatOps
@@ -482,7 +482,7 @@ func telegramReplyPayload(chatID, text string, result map[string]any, publicURL 
 		return telegramMessageWithActions(chatID, text, utils.StrVal(card, "id"),
 			telegramShiftOptions{}, publicURL)
 	}
-	items, isListing := response["alerts_page"].([]map[string]any)
+	rawItems, isListing := response["alerts_page"]
 	if !isListing {
 		// The greeting is the only other answer with something to press.
 		if utils.BoolVal(response, "offer_start_keyboard", false) {
@@ -493,7 +493,7 @@ func telegramReplyPayload(chatID, text string, result map[string]any, publicURL 
 		return telegramMessagePayload(chatID, text, "")
 	}
 	payload := telegramMessagePayload(chatID, text, "")
-	if rows := telegramListingRows(items, response); len(rows) > 0 {
+	if rows := telegramListingRows(asMaps(rawItems), response); len(rows) > 0 {
 		payload["reply_markup"] = map[string]any{"inline_keyboard": rows}
 	}
 	return payload

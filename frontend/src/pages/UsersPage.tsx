@@ -53,7 +53,7 @@ import {
   type Role,
   type User,
 } from '../api/types';
-import { ConfirmDeleteButton, PageHeader, ProvisionedBadge, QueryState, RowActions} from '../components/common';
+import { ConfirmDeleteDialog, PageHeader, ProvisionedBadge, QueryState, RowActions} from '../components/common';
 import { ListPager, ListSearch, useReferencePage } from '../components/PagedList';
 import {
   EMPTY_STEP,
@@ -77,8 +77,10 @@ export function UsersPage() {
   const toggleDuty = useToggleDuty();
   const [editing, setEditing] = useState<User | null>(null);
   const [creating, setCreating] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<User | null>(null);
   const [passwordFor, setPasswordFor] = useState<User | null>(null);
   const { identity } = useAuth();
+  const canAdmin = identity?.permissions.admin === true;
 
   return (
     <>
@@ -86,7 +88,7 @@ export function UsersPage() {
         title={t('users.title')}
         description={t('users.description')}
         actions={
-          <Button leftSection={<IconUserPlus size={16} />} onClick={() => setCreating(true)}>
+          <Button disabled={!canAdmin} leftSection={<IconUserPlus size={16} />} onClick={() => setCreating(true)}>
             {t('users.add')}
           </Button>
         }
@@ -119,7 +121,7 @@ export function UsersPage() {
                     <Table.Tr key={user.id}>
                       <Table.Td>
                         <Stack gap={0}>
-                          <Group gap={6}>
+                          <Group gap={8}>
                             <Text size="sm" fw={500}>
                               {user.name}
                             </Text>
@@ -184,6 +186,7 @@ export function UsersPage() {
                       </Table.Td>
                       <Table.Td>
                         <Switch
+                          disabled={!canAdmin}
                           checked={Boolean(user.on_duty)}
                           onChange={(event) =>
                             toggleDuty.mutate({ id: user.id, onDuty: event.currentTarget.checked })
@@ -207,23 +210,21 @@ export function UsersPage() {
                                   {t('users.setPassword')}
                                 </Menu.Item>
                               )}
-                              <ConfirmDeleteButton
-                                asMenuItem
-                                label={user.name}
-                                loading={remove.isPending}
-                                disabled={Boolean(user.provisioned_by)}
-                                disabledReason={t('common.provisionedHint', {
-                                  tool: user.provisioned_by ?? '',
-                                })}
-                                onConfirm={() => remove.mutate(user.id)}
-                              />
+                              <Menu.Item
+                                color="red"
+                                leftSection={<IconTrash size={14} />}
+                                disabled={!canAdmin || Boolean(user.provisioned_by)}
+                                onClick={() => setDeleteTarget(user)}
+                              >
+                                {user.provisioned_by ? t('common.provisionedHint', { tool: user.provisioned_by }) : t('common.delete')}
+                              </Menu.Item>
                             </>
                           }
                         >
                           <ActionIcon
                             variant="subtle"
                             onClick={() => setEditing(user)}
-                            disabled={Boolean(user.provisioned_by)}
+                            disabled={!canAdmin || Boolean(user.provisioned_by)}
                             aria-label={t('users.edit', { name: user.name })}
                           >
                             <IconPencil size={16} />
@@ -242,6 +243,10 @@ export function UsersPage() {
 
       <UserModal opened={creating} onClose={() => setCreating(false)} />
       <UserModal opened={editing !== null} user={editing} onClose={() => setEditing(null)} />
+      {deleteTarget && (
+        <ConfirmDeleteDialog opened label={deleteTarget.name} close={() => setDeleteTarget(null)}
+          loading={remove.isPending} onConfirm={() => remove.mutate(deleteTarget.id)} />
+      )}
       <PasswordModal
         opened={passwordFor !== null}
         user={passwordFor}
@@ -321,7 +326,7 @@ function PasswordModal({
           >
             {t('users.removePassword')}
           </Button>
-          <Group>
+          <Group justify="flex-end" gap="xs">
             <Button variant="default" onClick={onClose}>
               {t('common.cancel')}
             </Button>
@@ -483,7 +488,7 @@ function UserModal({
             </Button>
           </Group>
           {targets.map((target, index) => (
-            <Group key={index} gap="xs" wrap="nowrap">
+            <Group key={index} gap="xs" className="nxs-form-row">
               <Select
                 data={NOTIFICATION_TARGET_TYPES.map((value) => ({ value, label: channelLabel(value) }))}
                 value={target.type}
@@ -531,7 +536,7 @@ function UserModal({
           userId={isEdit ? user?.id : undefined}
         />
 
-        <Group justify="flex-end">
+        <Group justify="flex-end" gap="xs">
           <Button variant="default" onClick={onClose}>
             {t('common.cancel')}
           </Button>
@@ -578,7 +583,7 @@ function PolicyEditor({
   return (
     <Stack gap="xs">
       <Group justify="space-between">
-        <Group gap={6}>
+        <Group gap={8}>
           <IconBell size={16} />
           <Text size="sm" fw={500}>
             {t('users.notificationPolicy')}
@@ -609,8 +614,8 @@ function PolicyEditor({
         const issue = policyStepIssue(step, profile);
         const isLast = index === steps.length - 1;
         return (
-          <Stack key={index} gap={2}>
-            <Group gap="xs" wrap="nowrap" align="flex-start">
+          <Stack key={index} gap={4}>
+            <Group gap="xs" className="nxs-form-row" align="flex-start">
               <Select
                 data={(POLICY_CHANNELS as unknown as string[]).map((value) => ({ value, label: channelLabel(value) }))}
                 value={step.channel}

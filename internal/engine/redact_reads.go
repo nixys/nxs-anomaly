@@ -54,7 +54,7 @@ func redactForReader(ctx context.Context, collection string, item map[string]any
 		if utils.StrVal(item, "webhook_url") == "" && !hasOutboundHeaders(item["headers"]) {
 			return item
 		}
-		if authz.FromContext(ctx).Can(authz.ActionEdit) {
+		if authz.FromContext(ctx).CanEditTeam(utils.StrVal(item, "team_id")) {
 			return item
 		}
 		out := copyMap(item)
@@ -73,16 +73,42 @@ func redactForReader(ctx context.Context, collection string, item map[string]any
 		// nobody edits a notification, so the values are masked for everyone.
 		payload, _ := item["payload"].(map[string]any)
 		masked := maskStepSecrets(payload)
-		if masked == nil {
-			return item
+		out := redactDiagnosticFields(item, "last_error")
+		if masked != nil {
+			out["payload"] = masked
 		}
+		return out
+	case "notification_delivery_attempts":
+		return redactDiagnosticFields(item, "error", "provider_response")
+	case "alert_groups":
 		out := copyMap(item)
-		out["payload"] = masked
+		logs, _ := item["logs"].([]any)
+		if logs != nil {
+			clean := append([]any(nil), logs...)
+			for i, raw := range logs {
+				if entry, ok := raw.(map[string]any); ok && utils.StrVal(entry, "type") == "delivery_failed" {
+					clean[i] = redactDiagnosticFields(entry, "message")
+				}
+			}
+			out["logs"] = clean
+		}
 		return out
 	case "escalation_chains":
 		return redactChainSecrets(ctx, item)
 	}
 	return item
+}
+
+// Old rows can predate capture-time redaction. Mask them for every role without
+// changing the store's values or the payload used by delivery retries.
+func redactDiagnosticFields(item map[string]any, fields ...string) map[string]any {
+	out := copyMap(item)
+	for _, field := range fields {
+		if value, ok := item[field].(string); ok {
+			out[field] = redactSecrets(value)
+		}
+	}
+	return out
 }
 
 // redactChainSecrets masks the credentials escalation steps carry — the
@@ -146,7 +172,7 @@ func maskStepSecrets(m map[string]any) map[string]any {
 // responder gets a masked key.
 func redactIntegration(ctx context.Context, item map[string]any) map[string]any {
 	out := hideIntegrationSecret(item)
-	if !authz.FromContext(ctx).Can(authz.ActionEdit) {
+	if !authz.FromContext(ctx).CanEditTeam(utils.StrVal(item, "team_id")) {
 		for _, k := range []string{"key", "routing_key"} {
 			if v := utils.StrVal(item, k); v != "" {
 				out[k] = mask(v)
@@ -159,7 +185,7 @@ func redactIntegration(ctx context.Context, item map[string]any) map[string]any 
 // redactListForReader applies redactForReader to a page of rows.
 func redactListForReader(ctx context.Context, collection string, items []map[string]any) []map[string]any {
 	switch collection {
-	case "mobile_devices", "chatops_channels", "integrations", "notifications", "escalation_chains":
+	case "mobile_devices", "chatops_channels", "integrations", "notifications", "escalation_chains", "notification_delivery_attempts", "alert_groups":
 	default:
 		return items
 	}

@@ -37,7 +37,7 @@ import {
   useList,
   useSilenceGroup,
 } from '../api/hooks';
-import { RoleNotice, useCan } from '../auth/permissions';
+import { RoleNotice, useTeamPermission } from '../auth/permissions';
 import type { AlertGroup } from '../api/types';
 import {
   IncidentAge,
@@ -215,7 +215,9 @@ export function AlertGroupsPage() {
   const groupAction = useGroupAction();
   const silence = useSilenceGroup();
   const bulk = useBulkGroupAction();
-  const canRespond = useCan('respond');
+  const respond = useTeamPermission('respond');
+  const owners = new Map((integrations.data ?? []).map(i => [i.id, i.team_id]));
+  const canRespond = (group: AlertGroup) => respond.forTeam(owners.get(group.integration_id ?? ''));
 
   const integrationName = useMemo(() => {
     const map = new Map<string, string>();
@@ -258,7 +260,7 @@ export function AlertGroupsPage() {
 
   const current = items[cursor];
   const actOnCursor = (action: 'acknowledge' | 'resolve') => {
-    if (!current || !canRespond) return;
+    if (!current || !canRespond(current)) return;
     groupAction.mutate({ id: current.id, action });
   };
 
@@ -303,7 +305,7 @@ export function AlertGroupsPage() {
           </>
         }
       />
-      <RoleNotice need="respond" />
+      {!respond.any && <RoleNotice need="respond" />}
 
       <Tabs value={view || 'custom'} onChange={applyView} mb="md">
         <Tabs.List>
@@ -378,7 +380,7 @@ export function AlertGroupsPage() {
 
       {/* The bulk bar exists only while something is selected. Three permanently
           disabled buttons taught people to read this strip as decoration. */}
-      {selected.length > 0 && canRespond && (
+      {selected.length > 0 && items.some(g => selected.includes(g.id) && canRespond(g)) && (
         <Paper
           withBorder
           p="sm"
@@ -516,7 +518,7 @@ export function AlertGroupsPage() {
                       onSilence={(minutes) =>
                         silence.mutate({ id: group.id, durationMinutes: minutes })
                       }
-                      canRespond={canRespond}
+                      canRespond={canRespond(group)}
                     />
                   ))}
                 </Table.Tbody>
@@ -738,7 +740,7 @@ function MobileCard({
           aria-label={t('common.select', { name: group.id })}
           mt={4}
         />
-        <Stack gap={6} style={{ flex: 1, minWidth: 0 }}>
+        <Stack gap={8} style={{ flex: 1, minWidth: 0 }}>
           <Group gap="xs">
             <SeverityBadge severity={group.severity} />
             <StatusBadge status={group.status} />

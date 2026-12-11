@@ -177,6 +177,7 @@ func (e *Engine) ProcessNotificationBatches(ctx context.Context) ([]map[string]a
 // deliveryResult is one provider call of the delivery stage, kept until its
 // outcome is saved.
 type deliveryResult struct {
+	deferredUntil  time.Time
 	ntf            map[string]any
 	attempt        map[string]any
 	outcome        deliveryOutcome
@@ -186,6 +187,7 @@ type deliveryResult struct {
 
 // retryResult is deliveryResult for the retry stage.
 type retryResult struct {
+	deferredUntil  time.Time
 	ntf            map[string]any
 	attempt        map[string]any
 	outcome        deliveryOutcome
@@ -246,12 +248,15 @@ func (e *Engine) ProcessNotificationDeliveries(ctx context.Context) ([]map[strin
 		attemptNum := n.RetryCount() + 1
 		tStart := utils.ToISO(utils.UTCNow())
 		callStart := time.Now()
+		outcome := e.deliverNotificationViaAdapter(ctx, ntf)
+		if !outcome.DeferredUntil.IsZero() {
+			return deliveryResult{ntf: ntf, deferredUntil: outcome.DeferredUntil}, true
+		}
 		if attemptNum == 1 {
 			if queued, err := utils.ParseDatetime(n.CreatedAt()); err == nil {
 				e.sink().ObserveFirstAttemptDelay(n.Channel(), callStart.Sub(queued).Seconds())
 			}
 		}
-		outcome := e.deliverNotificationViaAdapter(ctx, ntf)
 		elapsed := time.Since(callStart)
 		e.sink().ObserveDeliveryLatency(n.Channel(), elapsed.Seconds())
 		// A skip is not a provider verdict: it never reached one, so it must
@@ -316,6 +321,11 @@ func (e *Engine) saveDeliveryResults(ctx context.Context, results []deliveryResu
 				}
 				if r.shortCircuited {
 					n.ReleaseClaim(model.NotificationDeliveryScheduled)
+					state.Notifications[ntfID] = n
+					continue
+				}
+				if !r.deferredUntil.IsZero() {
+					n.DeferDelivery(model.NotificationDeliveryScheduled, r.deferredUntil)
 					state.Notifications[ntfID] = n
 					continue
 				}
@@ -552,6 +562,9 @@ func (e *Engine) ProcessNotificationRetries(ctx context.Context) ([]map[string]a
 		tStart := utils.ToISO(utils.UTCNow())
 		callStart := time.Now()
 		outcome := e.deliverNotificationViaAdapter(ctx, ntfCopy)
+		if !outcome.DeferredUntil.IsZero() {
+			return retryResult{ntf: ntfCopy, deferredUntil: outcome.DeferredUntil}, true
+		}
 		elapsed := time.Since(callStart)
 		e.sink().ObserveDeliveryLatency(nc.Channel(), elapsed.Seconds())
 		if outcome.Status != deliverySkipped {
@@ -610,6 +623,11 @@ func (e *Engine) saveRetryResults(ctx context.Context, results []retryResult) ([
 					n.FailRetryContext()
 					state.Notifications[ntfID] = n
 					retried = append(retried, n.Raw())
+					continue
+				}
+				if !r.deferredUntil.IsZero() {
+					n.DeferDelivery(model.NotificationRetryScheduled, r.deferredUntil)
+					state.Notifications[ntfID] = n
 					continue
 				}
 				state.NotificationDeliveryAttempts[r.attempt["id"].(string)] = r.attempt

@@ -24,6 +24,7 @@ import {
 } from '@tabler/icons-react';
 import { PageHeader } from '../components/common';
 import { api } from '../api/client';
+import { RoleNotice, useCan } from '../auth/permissions';
 import { useItem, useDebugRoute, useList, useReadiness } from '../api/hooks';
 import type { AlertGroup } from '../api/types';
 import { useI18n } from '../i18n/I18nProvider';
@@ -50,7 +51,7 @@ function StepCard({ step, index }: { step: SetupStep; index: number }) {
             <Text fw={600}>
               {index + 1}. {t(step.labelKey)}
             </Text>
-            <Text size="sm" c="dimmed" mt={2}>
+            <Text size="sm" c="dimmed" mt={4}>
               {t(step.descriptionKey)}
             </Text>
             {step.detail && (
@@ -101,7 +102,7 @@ function Stage({ state, label, detail }: { state: StageState; label: string; det
   const { color, icon: Icon } = meta[state];
   return (
     <Group gap="xs" align="flex-start" wrap="nowrap">
-      <ThemeIcon color={color} variant="light" size="sm" radius="xl" mt={2}>
+      <ThemeIcon color={color} variant="light" size="sm" radius="xl" mt={4}>
         <Icon size={12} />
       </ThemeIcon>
       <div>
@@ -146,6 +147,7 @@ const REAL_TEST_POLL_BUDGET_MS = 45_000;
 
 function RealTest({ integrationKey }: { integrationKey: string | null }) {
   const { t } = useI18n();
+  const canEdit = useCan('edit');
   const [groupId, setGroupId] = useState<string | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
@@ -170,7 +172,7 @@ function RealTest({ integrationKey }: { integrationKey: string | null }) {
   );
 
   const send = async () => {
-    if (!integrationKey) return;
+    if (!canEdit || !integrationKey) return;
     setSending(true);
     setSendError(null);
     setGroupId(null);
@@ -228,7 +230,7 @@ function RealTest({ integrationKey }: { integrationKey: string | null }) {
         </Alert>
       )}
       {groupId && (
-        <Stack gap={6}>
+        <Stack gap={8}>
           <Stage state={routeState} label={t('setup.stageRouteFound')} />
           <Stage
             state={deliveryState}
@@ -260,7 +262,7 @@ function RealTest({ integrationKey }: { integrationKey: string | null }) {
         <Button
           leftSection={<IconSend size={16} />}
           onClick={send}
-          disabled={!integrationKey}
+          disabled={!canEdit || !integrationKey}
           loading={sending}
           variant="filled"
         >
@@ -283,10 +285,11 @@ function TestAlert({ step, index }: { step: SetupStep; index: number }) {
   const integration = useItem('integrations', integrationId ?? undefined);
   const key = integration.data?.key;
   const debug = useDebugRoute();
+  const canAdmin = useCan('admin');
   const { t } = useI18n();
 
   const send = () => {
-    if (!key) return;
+    if (!canAdmin || !key) return;
     debug.mutate({
       key,
       payload: { title: 'nxs-anomaly setup test', severity: 'critical', labels: { setup: 'true' } },
@@ -300,7 +303,7 @@ function TestAlert({ step, index }: { step: SetupStep; index: number }) {
           <Text fw={600}>
             {index + 1}. {t(step.labelKey)}
           </Text>
-          <Text size="sm" c="dimmed" mt={2}>
+          <Text size="sm" c="dimmed" mt={4}>
             {t(step.descriptionKey)}
           </Text>
         </div>
@@ -314,6 +317,7 @@ function TestAlert({ step, index }: { step: SetupStep; index: number }) {
         />
 
         <Divider label={t('setup.dryRun')} labelPosition="left" />
+        <RoleNotice need="admin" />
         <Text size="xs" c="dimmed" mt={-8}>
           {t('setup.dryRunDescription')}
         </Text>
@@ -321,7 +325,7 @@ function TestAlert({ step, index }: { step: SetupStep; index: number }) {
           <Button
             leftSection={<IconSend size={16} />}
             onClick={send}
-            disabled={!key}
+            disabled={!canAdmin || !key}
             loading={debug.isPending}
             variant="default"
           >
@@ -330,7 +334,7 @@ function TestAlert({ step, index }: { step: SetupStep; index: number }) {
         </Group>
         {debug.data !== undefined && (
           <Alert color="teal" title={t('setup.routeResolved')}>
-            <Text size="sm" component="pre" style={{ whiteSpace: 'pre-wrap', margin: 0 }}>
+            <Text size="sm" component="pre" ff="monospace" style={{ whiteSpace: 'pre-wrap', margin: 0 }}>
               {JSON.stringify(debug.data, null, 2)}
             </Text>
           </Alert>

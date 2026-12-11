@@ -53,8 +53,8 @@ import type { Messages } from '../i18n/messages';
  */
 function useChainNames(chains: unknown): ChainNames {
   const users = useReferences('users', referenceIds(chains, ['user_ids']));
-  const teams = useReferences('teams', referenceIds(chains, ['team_ids']));
-  const schedules = useReferences('schedules', referenceIds(chains, ['schedule_ids']));
+  const teams = useReferences('teams', referenceIds(chains, ['team_id']));
+  const schedules = useReferences('schedules', referenceIds(chains, ['schedule_id']));
   const map = (items: Array<{ id: string; name?: string }> | undefined) =>
     new Map((items ?? []).map((item) => [item.id, item.name ?? item.id]));
   const userNames = map(users.data);
@@ -132,7 +132,7 @@ export function EscalationChainsPage() {
                     />
                   </Group>
                 </Group>
-                <Group gap={6} wrap="wrap">
+                <Group gap={8} wrap="wrap">
                   {(chain.steps ?? []).length === 0 && (
                     <Text size="sm" c="dimmed">
                       {t('chains.draft')}
@@ -144,7 +144,7 @@ export function EscalationChainsPage() {
                       somebody is checking whether this chain wakes the right
                       person. */}
                   {(chain.steps ?? []).map((step, index) => (
-                    <Group gap={6} key={step.id ?? index} wrap="nowrap">
+                    <Group gap={8} key={step.id ?? index} wrap="nowrap">
                       {index > 0 && (
                         <Text size="sm" c="dimmed" aria-hidden>
                           →
@@ -163,7 +163,7 @@ export function EscalationChainsPage() {
                   ))}
                 </Group>
                 {chainPagesNobody(chain.steps) && (chain.steps ?? []).length > 0 && (
-                  <Group gap={6} mt="xs">
+                  <Group gap={8} mt="xs">
                     <IconAlertTriangle size={14} color="var(--mantine-color-orange-6)" />
                     <Text size="xs" c="orange">
                       {t('chains.pagesNobody')}
@@ -196,11 +196,11 @@ export function EscalationChainsPage() {
 function WhoNowButton({ chain }: { chain: EscalationChain }) {
   const { t } = useI18n();
   const [opened, setOpened] = useState(false);
-  const teams = useReferences('teams', referenceIds(chain, ['team_ids']));
+  const steps = chain.steps ?? [];
+  const teams = useReferences('teams', referenceIds(steps.filter((step) => step.kind === 'NOTIFY_TEAM'), ['team_id']));
   const onCall = useOnCall();
 
   const users = useReferences('users', [...referenceIds(chain, ['user_ids']), ...referenceIds(teams.data, ['member_ids']), ...referenceIds(onCall.data, ['user_id'])]);
-  const steps = chain.steps ?? [];
   const userName = new Map((users.data ?? []).map((user) => [user.id, user.name]));
   const teamById = new Map((teams.data ?? []).map((team) => [team.id, team]));
   const onCallBySchedule = new Map<string, string[]>();
@@ -214,17 +214,13 @@ function WhoNowButton({ chain }: { chain: EscalationChain }) {
   for (const step of steps) {
     if (step.kind === 'NOTIFY_USER') {
       for (const id of (step.user_ids ?? []) as string[]) reached.push(userName.get(id) ?? id);
-    } else if (step.kind === 'NOTIFY_TEAM') {
-      for (const id of (step.team_ids ?? []) as string[]) {
-        const team = teamById.get(id);
-        for (const member of (team?.member_ids ?? []) as string[]) {
-          reached.push(userName.get(member) ?? member);
-        }
+    } else if (step.kind === 'NOTIFY_TEAM' && step.team_id) {
+      const team = teamById.get(step.team_id);
+      for (const member of team?.member_ids ?? []) {
+        reached.push(userName.get(member) ?? member);
       }
-    } else if (step.kind === 'NOTIFY_SCHEDULE') {
-      for (const id of (step.schedule_ids ?? []) as string[]) {
-        for (const name of onCallBySchedule.get(id) ?? []) reached.push(name);
-      }
+    } else if (step.kind === 'NOTIFY_SCHEDULE' && step.schedule_id) {
+      for (const name of onCallBySchedule.get(step.schedule_id) ?? []) reached.push(name);
     } else if (step.kind === 'NOTIFY_DUTY_USERS') {
       for (const user of users.data ?? []) {
         if (user.on_duty) reached.push(user.name);
@@ -295,7 +291,7 @@ function CreateChainModal({ opened, onClose }: { opened: boolean; onClose: () =>
           value={name}
           onChange={(event) => setName(event.currentTarget.value)}
         />
-        <Group justify="flex-end">
+        <Group justify="flex-end" gap="xs">
           <Button variant="default" onClick={onClose}>
             {t('common.cancel')}
           </Button>
@@ -354,7 +350,7 @@ function StepsModal({ chain, onClose }: { chain: EscalationChain | null; onClose
         {steps.map((step, index) => (
           <Card withBorder key={index} p="md">
             <Stack gap="sm">
-              <Group wrap="nowrap">
+              <Group gap="sm" className="nxs-form-row">
                 <Badge variant="light">{index + 1}</Badge>
                 <Select
                   data={STEP_KINDS}
@@ -366,7 +362,7 @@ function StepsModal({ chain, onClose }: { chain: EscalationChain | null; onClose
                 <Text size="xs" c="dimmed">
                   {stepHint(step.kind)}
                 </Text>
-                <Group gap={2} ml="auto" wrap="nowrap">
+                <Group gap={4} ml="auto" wrap="nowrap">
                   <ActionIcon
                     variant="subtle"
                     onClick={() => move(index, -1)}
@@ -406,7 +402,7 @@ function StepsModal({ chain, onClose }: { chain: EscalationChain | null; onClose
           >
             {t('chains.addStep')}
           </Button>
-          <Group>
+          <Group justify="flex-end" gap="xs">
             <Button variant="default" onClick={onClose}>
               {t('common.cancel')}
             </Button>
@@ -574,11 +570,13 @@ function StepFields({
             />
           </Group>
           <TextInput
+            classNames={{ input: 'nxs-code-input' }}
             label={t('chains.subjectTemplate')}
             value={step.subject_template ?? ''}
             onChange={(event) => onChange({ subject_template: event.currentTarget.value })}
           />
           <Textarea
+            classNames={{ input: 'nxs-code-input' }}
             label={t('chains.bodyTemplate')}
             autosize
             minRows={3}

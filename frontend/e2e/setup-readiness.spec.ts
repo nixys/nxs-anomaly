@@ -14,31 +14,44 @@ test.describe('setup and readiness', () => {
 
     await expect(page.getByRole('heading', { name: 'Readiness', exact: true })).toBeVisible();
 
-    // Every check the engine can emit is titled on the page. The e2e API runs
-    // with no backup reported, so at least that one must be a blocker — a page
-    // that renders "ready" here would be lying.
     await expect(page.getByText('Database reachable')).toBeVisible();
     await expect(page.getByText('Every route reaches a chain with steps')).toBeVisible();
-    await expect(page.getByText('A recent backup was reported')).toBeVisible();
-    await expect(page.getByText('no backup has ever been reported', { exact: false })).toBeVisible();
+    await expect(page.getByText('A recent backup was reported', { exact: true })).toBeVisible();
+    await expect(page.getByText('The database is reachable.', { exact: true })).toBeVisible();
   });
 
   test('reporting a backup clears that blocker on the next check', async ({ page }) => {
     const api = await adminApi();
-    const before = await api.get('/api/v1/readiness');
-    expect(before.ok()).toBeTruthy();
-    const beforeBody = await before.json();
-    const backupCheck = (b: { checks: { key: string; severity: string }[] }) =>
-      b.checks.find((c) => c.key === 'backup');
-    expect(backupCheck(beforeBody)?.severity).toBe('blocker');
+    try {
+      // The backup timestamp persists across Playwright retries and suite runs.
+      const stale = await api.post('/api/v1/backups/report', {
+        data: { kind: 'e2e', at: '2020-01-01T00:00:00Z' },
+      });
+      expect(stale.ok()).toBeTruthy();
+      const staleReport = await api.get('/api/v1/readiness');
+      expect(staleReport.ok()).toBeTruthy();
+      expect((await staleReport.json()).checks).toContainEqual(
+        expect.objectContaining({ key: 'backup', severity: 'blocker', code: 'backup_stale' }),
+      );
 
-    const reported = await api.post('/api/v1/backups/report', { data: { kind: 'e2e' } });
-    expect(reported.ok()).toBeTruthy();
+      await signIn(page);
+      await page.getByRole('link', { name: 'Readiness', exact: true }).click();
+      await expect(page.getByText('The last backup report is too old.', { exact: true })).toBeVisible();
 
-    await signIn(page);
-    await page.getByRole('link', { name: 'Readiness', exact: true }).click();
-    await expect(page.getByText('The last backup was reported', { exact: false })).toBeVisible();
-    await api.dispose();
+      const reported = await api.post('/api/v1/backups/report', { data: { kind: 'e2e' } });
+      expect(reported.ok()).toBeTruthy();
+      const reportedReport = await api.get('/api/v1/readiness');
+      expect((await reportedReport.json()).checks).toContainEqual(
+        expect.objectContaining({ key: 'backup', severity: 'ok' }),
+      );
+      await page.getByRole('button', { name: 'Re-check', exact: true }).click();
+      await expect(page.getByText(
+        'A recent backup was reported; restoration has not been verified by this check.',
+        { exact: true },
+      )).toBeVisible();
+    } finally {
+      await api.dispose();
+    }
   });
 
   test('the wizard derives its steps from the same report', async ({ page }) => {

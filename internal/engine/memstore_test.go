@@ -310,7 +310,9 @@ func (m *memStore) ClaimDeliverableNotifications(ctx context.Context, workerID, 
 	m.gotDeadline = hasDeadline
 	m.mu.Unlock()
 	return m.claim(model.NotificationDelivering, nowISO, workerID, func(r map[string]any) bool {
-		return r["status"] == model.NotificationDeliveryScheduled
+		due, _ := utils.ParseDatetime(utils.StrVal(r, "next_retry_at"))
+		now, _ := utils.ParseDatetime(nowISO)
+		return r["status"] == model.NotificationDeliveryScheduled && (due.IsZero() || !due.After(now))
 	}), nil
 }
 
@@ -770,8 +772,8 @@ func (m *memStore) CountUsersWithPassword(context.Context) (int, error) { return
 func (m *memStore) FindUserByLogin(context.Context, string) (map[string]any, error) {
 	return nil, nil
 }
-func (m *memStore) ListTeamIDsForUser(context.Context, string) ([]string, error) {
-	return nil, nil
+func (m *memStore) UserTeams(context.Context, string) ([]string, []string, error) {
+	return nil, nil, nil
 }
 func (m *memStore) CreateWebSession(context.Context, store.WebSession) error { return nil }
 func (m *memStore) FindSessionUser(context.Context, string) (map[string]any, string, error) {

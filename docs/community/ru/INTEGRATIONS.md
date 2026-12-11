@@ -20,7 +20,7 @@
 
 | Что подключить | Как использовать |
 |---|---|
-| [Telegram](GUIDE_TELEGRAM.md) | Настройте токен бота для доставки в личный или общий чат. Для команд и кнопок зарегистрируйте webhook. [Добавление Telegram-бота](CONFIGURATION.md#добавление-telegram-бота). |
+| [Telegram](GUIDE_TELEGRAM.md) | Настройте токен бота для доставки в личный или общий чат. Для команд и кнопок выберите вебхук или MTProto через MTProxy. [Добавление Telegram-бота](CONFIGURATION.md#добавление-telegram-бота). |
 | [Slack](GUIDE_SLACK.md) · [Mattermost](GUIDE_MATTERMOST.md) | Укажите входящий webhook чата для доставки. Для команд и кнопок настройте обратные запросы и секреты соответствующей платформы. [ChatOps](CONFIGURATION.md#8-chatops). |
 | [Доставка почты через SMTP](GUIDE_SMTP.md) | Подключите SMTP-сервер и добавьте канал `email` в личную политику уведомлений. [Настройка SMTP](CONFIGURATION.md#почта-smtp). |
 | [Звонки через Asterisk AMI](GUIDE_ASTERISK.md) | Настройте Asterisk AMI и dialplan. Канал `call` инициирует звонок на номер получателя. |

@@ -6,7 +6,10 @@
 // without creating a cycle.
 package authz
 
-import "context"
+import (
+	"context"
+	"slices"
+)
 
 // Role is a coarse permission level. The four roles are ordered: every role
 // grants everything the role below it grants.
@@ -98,6 +101,11 @@ type Actor struct {
 	// scoping" are different states with opposite meanings: the first sees
 	// only unassigned objects, the second sees everything.
 	TeamScoped bool
+	// LeadTeamIDs are explicit team assignments, independent of the global role.
+	LeadTeamIDs []string
+	// LeadOnly is used for operations permitted solely through a team assignment.
+	LeadOnly bool
+	Mobile   bool
 	// Provisioner names the infrastructure-as-code tool this request came from
 	// ("terraform"), and is empty for a person in a browser or an ordinary API
 	// call. It decides two things: objects created by such a request are
@@ -112,6 +120,9 @@ type Actor struct {
 // everyone: that is what lets team scoping be switched on without changing
 // anything on a deployment that has never assigned a team.
 func (a Actor) MayAccessTeam(teamID string) bool {
+	if a.LeadOnly {
+		return a.LeadsTeam(teamID)
+	}
 	if !a.TeamScoped || teamID == "" {
 		return true
 	}
@@ -121,6 +132,14 @@ func (a Actor) MayAccessTeam(teamID string) bool {
 		}
 	}
 	return false
+}
+
+func (a Actor) LeadsTeam(id string) bool {
+	return a.Kind == KindUser && id != "" && slices.Contains(a.LeadTeamIDs, id)
+}
+
+func (a Actor) CanEditTeam(id string) bool {
+	return a.Can(ActionEdit) || (!a.Mobile && a.LeadsTeam(id))
 }
 
 // SystemActor is used by the worker loop and other unattended paths. It is

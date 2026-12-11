@@ -367,6 +367,7 @@ inlineSecret:
 # Bundled PostgreSQL — a single-node StatefulSet for dev/test/kind. Production
 # should disable this and point externalPostgres at a managed instance/operator.
 postgresql:
+  tolerations: []
   enabled: false
   image: postgres:17-alpine
   auth:
@@ -538,3 +539,12 @@ asterisk:
   resources:
     requests: {cpu: 50m, memory: 64Mi}
     limits: {memory: 256Mi}
+
+# Dedicated inbound Telegram receiver. Build image from deploy/telegram-mtproto.
+telegramInbound:
+  mode: webhook
+  image: ""
+  existingSecret: ""
+  proxyCIDR: ""
+  proxyPort: 443
+  sessionSize: 1Gi

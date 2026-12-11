@@ -20,7 +20,7 @@ Create an integration, select its escalation chain and copy the keyed URL into t
 
 | Destination | How to connect |
 |---|---|
-| [Telegram](GUIDE_TELEGRAM.md) | Configure a bot token to deliver to a person or shared chat. Register a webhook for commands and buttons. [Add a Telegram bot](CONFIGURATION.md#adding-a-telegram-bot). |
+| [Telegram](GUIDE_TELEGRAM.md) | Configure a bot token to deliver to a person or shared chat. Receive commands and button presses via webhook or MTProto through MTProxy. [Add a Telegram bot](CONFIGURATION.md#adding-a-telegram-bot). |
 | [Slack](GUIDE_SLACK.md) · [Mattermost](GUIDE_MATTERMOST.md) | Set the chat's incoming webhook for delivery. Configure callbacks and platform-specific secrets for commands and buttons. [ChatOps](CONFIGURATION.md#8-chatops). |
 | [Email delivery over SMTP](GUIDE_SMTP.md) | Connect an SMTP server and add the `email` channel to the user's notification policy. [SMTP setup](CONFIGURATION.md#email-smtp). |
 | [Voice calls through Asterisk AMI](GUIDE_ASTERISK.md) | Configure Asterisk AMI and its dialplan. The `call` channel calls the recipient's phone number. |

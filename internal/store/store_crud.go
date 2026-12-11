@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/nixys/nxs-anomaly/internal/authz"
 	"github.com/nixys/nxs-anomaly/internal/utils"
 )
 
@@ -79,6 +80,20 @@ func (s *pgStore) updateCollections(ctx context.Context, loads []LoadSpec, saveC
 		}
 	}
 
+	event := TelegramEventFrom(ctx)
+	if event != nil {
+		tag, err := tx.Exec(ctx, "INSERT INTO nxs_anomaly_telegram_events (event_key, result) VALUES ($1, '{}') ON CONFLICT DO NOTHING", event.Key)
+		if err != nil {
+			return nil, err
+		}
+		if tag.RowsAffected() == 0 {
+			var cached map[string]any
+			err := tx.QueryRow(ctx, "SELECT result FROM nxs_anomaly_telegram_events WHERE event_key=$1", event.Key).Scan(&cached)
+			event.Replayed = err == nil
+			return cached, err
+		}
+	}
+
 	state := NewState()
 	// Rows of alert_groups that this transaction will write are locked as they
 	// are read. An operator action and the worker's escalation hold different
@@ -123,6 +138,11 @@ func (s *pgStore) updateCollections(ctx context.Context, loads []LoadSpec, saveC
 		}
 	}
 
+	if event != nil {
+		if _, err := tx.Exec(ctx, "UPDATE nxs_anomaly_telegram_events SET result=$2 WHERE event_key=$1", event.Key, result); err != nil {
+			return nil, err
+		}
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}
@@ -431,6 +451,21 @@ func (s *pgStore) deleteAuditedOnce(ctx context.Context, collection, id string, 
 		return nil, err
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
+
+	// Ownership can change after the HTTP request checked this row.
+	if actor := authz.FromContext(ctx); actor.LeadOnly {
+		var owner string
+		err := tx.QueryRow(ctx, fmt.Sprintf("SELECT COALESCE(data->>'team_id', '') FROM %s WHERE id=$1 FOR UPDATE", table), id).Scan(&owner)
+		if isNotFound(err) {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		if !actor.LeadsTeam(owner) {
+			return nil, nil
+		}
+	}
 
 	var dataJSON []byte
 	if soft {

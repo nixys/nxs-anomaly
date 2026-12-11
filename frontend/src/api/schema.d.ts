@@ -3168,13 +3168,15 @@ export interface components {
         /** @description One answerable question about the installation. `blocker` means alerts can be lost or nobody gets paged; `warning` is worth fixing but does not break the alert path. A check that could not run is reported as a blocker, never as a pass. */
         ReadinessCheck: {
             /** @enum {string} */
-            key: "database" | "worker" | "integrations" | "routing" | "notification_targets" | "schedule_coverage" | "backup";
+            key: "database" | "worker" | "integrations" | "routing" | "notification_targets" | "schedule_coverage" | "backup" | "team_scoping" | "channel_policy" | "data_retention";
             title: string;
             /** @enum {string} */
             severity: "ok" | "warning" | "blocker";
             detail: string;
             /** @description The specific objects at fault. */
             items: string[] | null;
+            /** @description Stable finding code for localized summaries. Unknown or absent codes must fall back to detail. */
+            code?: string;
         } & {
             [key: string]: unknown;
         };
@@ -3240,6 +3242,8 @@ export interface components {
                 edit: boolean;
                 admin: boolean;
             };
+            /** @description Teams for which the signed-in user has delegated teamlead rights. */
+            teamlead_ids?: string[] | null;
             team_scoped: boolean;
             team_ids: string[] | null;
         };
@@ -3310,6 +3314,8 @@ export interface components {
         Team: {
             id: string;
             name: string;
+            /** @description Member assigned team editor permissions by an administrator. Omit on update to preserve the assignment, use an empty string to revoke. */
+            teamlead_id?: string;
             member_ids: string[];
             /** @description Name of the infrastructure-as-code tool that created this object ("terraform"), absent when a person did. Present means the object is owned by that tool: the API refuses updates and deletes from anyone else, and the web UI disables its own edit controls, because an edit made here would be reverted by the next apply with nothing on screen having said so. */
             provisioned_by?: string;

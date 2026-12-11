@@ -54,7 +54,7 @@ import {
 import { PageHeader, ProvisionedNotice, QueryState } from '../components/common';
 import { ScheduleCalendar } from '../components/ScheduleCalendar';
 import { formatInZone, toIso, toLocalInput } from './schedule-utils';
-import { RoleNotice, useCan } from '../auth/permissions';
+import { RoleNotice, useTeamPermission } from '../auth/permissions';
 import { useI18n } from '../i18n/I18nProvider';
 import { EMPTY_VALUE } from '../i18n/format';
 
@@ -69,9 +69,9 @@ const emptyRotation: Rotation = {
 
 export function ScheduleDetailPage() {
   const { t, fmt, locale } = useI18n();
-  const canEdit = useCan('edit');
   const { id } = useParams<{ id: string }>();
   const schedule = useItem('schedules', id);
+  const canEdit = useTeamPermission('edit').forTeam(schedule.data?.team_id);
   const update = useUpdate('schedules');
   const createOverride = useCreateOverride();
   const updateOverride = useUpdateOverride();
@@ -150,7 +150,7 @@ export function ScheduleDetailPage() {
           </Button>
         }
       />
-      <RoleNotice need="edit" />
+      {!canEdit && <RoleNotice need="edit" />}
 
       <QueryState query={schedule}>
         {(data) => (
@@ -171,7 +171,7 @@ export function ScheduleDetailPage() {
                 icon={<IconAlertTriangle size={16} />}
                 title={t('schedule.coverageWarnings')}
               >
-                <Stack gap={2}>
+                <Stack gap={4}>
                   {(preview.data?.warnings ?? []).map((warning) => (
                     <Text size="sm" key={warning}>
                       {warning}
@@ -196,7 +196,7 @@ export function ScheduleDetailPage() {
                   <Text size="xs" c="dimmed" tt="uppercase" fw={600}>
                     {t('schedule.onCallNow')}
                   </Text>
-                  <Group gap={6} mt={4}>
+                  <Group gap={8} mt={4}>
                     {onCall.isPending && <Text size="sm">…</Text>}
                     {onCall.isError && (
                       <Text size="sm" c="red">
@@ -229,7 +229,7 @@ export function ScheduleDetailPage() {
                       {onCall.isError ? t('schedule.onCallUnavailable') : '…'}
                     </Text>
                   ) : onCall.data.next ? (
-                    <Group gap={6} mt={4}>
+                    <Group gap={8} mt={4}>
                       <Text size="sm">
                         {onCall.data.next.user_ids.length
                           ? names(onCall.data.next.user_ids)
@@ -250,7 +250,7 @@ export function ScheduleDetailPage() {
                     {t('schedule.coverage4w')}
                   </Text>
                   {preview.isSuccess ? (
-                    <Group gap="xs" mt={6} w={180}>
+                    <Group gap="xs" mt={8} w={180}>
                       <Progress
                         value={(preview.data.coverage_ratio ?? 0) * 100}
                         color={(preview.data.coverage_ratio ?? 0) > 0.999 ? 'teal' : 'orange'}
@@ -401,48 +401,50 @@ export function ScheduleDetailPage() {
                       timezone={data.timezone}
                       names={names}
                     />
-                    <Table mt="md">
-                    <Table.Thead>
-                      <Table.Tr>
-                        <Table.Th w={220}>{t('maintenance.from')}</Table.Th>
-                        <Table.Th w={220}>{t('maintenance.until')}</Table.Th>
-                        <Table.Th w={80}>{t('schedule.length')}</Table.Th>
-                        <Table.Th>{t('schedule.onCall')}</Table.Th>
-                        <Table.Th w={110}>{t('common.source')}</Table.Th>
-                      </Table.Tr>
-                    </Table.Thead>
-                    <Table.Tbody>
-                      {data.segments.map((segment: ScheduleSegment) => (
-                        <Table.Tr key={`${segment.start}-${segment.end}`}>
-                          <Table.Td>
-                            <Text size="sm" style={{ whiteSpace: 'nowrap' }}>
-                              {formatInZone(segment.start, data.timezone, locale)}
-                            </Text>
-                          </Table.Td>
-                          <Table.Td>
-                            <Text size="sm" style={{ whiteSpace: 'nowrap' }}>
-                              {formatInZone(segment.end, data.timezone, locale)}
-                            </Text>
-                          </Table.Td>
-                          <Table.Td>{fmt.duration(segment.duration_seconds * 1000)}</Table.Td>
-                          <Table.Td>
-                            {segment.user_ids.length === 0 ? (
-                              <Badge color="orange" variant="light">
-                                {t('schedule.gap')}
-                              </Badge>
-                            ) : (
-                              <Text size="sm">{names(segment.user_ids)}</Text>
-                            )}
-                          </Table.Td>
-                          <Table.Td>
-                            <Text size="sm" c="dimmed">
-                              {segment.source || EMPTY_VALUE}
-                            </Text>
-                          </Table.Td>
+                    <Table.ScrollContainer minWidth={640} mt="md">
+                      <Table>
+                      <Table.Thead>
+                        <Table.Tr>
+                          <Table.Th w={220}>{t('maintenance.from')}</Table.Th>
+                          <Table.Th w={220}>{t('maintenance.until')}</Table.Th>
+                          <Table.Th w={80}>{t('schedule.length')}</Table.Th>
+                          <Table.Th>{t('schedule.onCall')}</Table.Th>
+                          <Table.Th w={110}>{t('common.source')}</Table.Th>
                         </Table.Tr>
-                      ))}
-                    </Table.Tbody>
-                    </Table>
+                      </Table.Thead>
+                      <Table.Tbody>
+                        {data.segments.map((segment: ScheduleSegment) => (
+                          <Table.Tr key={`${segment.start}-${segment.end}`}>
+                            <Table.Td>
+                              <Text size="sm" style={{ whiteSpace: 'nowrap' }}>
+                                {formatInZone(segment.start, data.timezone, locale)}
+                              </Text>
+                            </Table.Td>
+                            <Table.Td>
+                              <Text size="sm" style={{ whiteSpace: 'nowrap' }}>
+                                {formatInZone(segment.end, data.timezone, locale)}
+                              </Text>
+                            </Table.Td>
+                            <Table.Td>{fmt.duration(segment.duration_seconds * 1000)}</Table.Td>
+                            <Table.Td>
+                              {segment.user_ids.length === 0 ? (
+                                <Badge color="orange" variant="light">
+                                  {t('schedule.gap')}
+                                </Badge>
+                              ) : (
+                                <Text size="sm">{names(segment.user_ids)}</Text>
+                              )}
+                            </Table.Td>
+                            <Table.Td>
+                              <Text size="sm" c="dimmed">
+                                {segment.source || EMPTY_VALUE}
+                              </Text>
+                            </Table.Td>
+                          </Table.Tr>
+                        ))}
+                      </Table.Tbody>
+                      </Table>
+                    </Table.ScrollContainer>
                   </>
                 )}
               </QueryState>
@@ -557,36 +559,39 @@ export function ScheduleDetailPage() {
                   {t('schedule.noOverrides')}
                 </Text>
               ) : (
-                <Table mb="md">
-                  <Table.Thead>
-                    <Table.Tr>
-                      <Table.Th>{t('common.user')}</Table.Th>
-                      <Table.Th w={200}>{t('maintenance.from')}</Table.Th>
-                      <Table.Th w={200}>{t('maintenance.until')}</Table.Th>
-                      <Table.Th>{t('common.reason')}</Table.Th>
-                      <Table.Th w={160}>{t('schedule.createdBy')}</Table.Th>
-                      <Table.Th w={60} />
-                    </Table.Tr>
-                  </Table.Thead>
-                  <Table.Tbody>
-                    {(data.overrides ?? []).map((item: ScheduleOverride) => (
-                      <OverrideRow
-                        key={item.id}
-                        scheduleId={id ?? ''}
-                        timezone={zone}
-                        override={item}
-                        onSave={(body) =>
-                          id &&
-                          updateOverride.mutate({ id, overrideId: item.id, body })
-                        }
-                        onDelete={() =>
-                          id && deleteOverride.mutate({ id, overrideId: item.id })
-                        }
-                        saving={updateOverride.isPending}
-                      />
-                    ))}
-                  </Table.Tbody>
-                </Table>
+                <Table.ScrollContainer minWidth={640} mb="md">
+                  <Table>
+                    <Table.Thead>
+                      <Table.Tr>
+                        <Table.Th>{t('common.user')}</Table.Th>
+                        <Table.Th w={200}>{t('maintenance.from')}</Table.Th>
+                        <Table.Th w={200}>{t('maintenance.until')}</Table.Th>
+                        <Table.Th>{t('common.reason')}</Table.Th>
+                        <Table.Th w={160}>{t('schedule.createdBy')}</Table.Th>
+                        <Table.Th w={60} />
+                      </Table.Tr>
+                    </Table.Thead>
+                    <Table.Tbody>
+                      {(data.overrides ?? []).map((item: ScheduleOverride) => (
+                        <OverrideRow
+                          key={item.id}
+                          canEdit={canEdit}
+                          scheduleId={id ?? ''}
+                          timezone={zone}
+                          override={item}
+                          onSave={(body) =>
+                            id &&
+                            updateOverride.mutate({ id, overrideId: item.id, body })
+                          }
+                          onDelete={() =>
+                            id && deleteOverride.mutate({ id, overrideId: item.id })
+                          }
+                          saving={updateOverride.isPending}
+                        />
+                      ))}
+                    </Table.Tbody>
+                  </Table>
+                </Table.ScrollContainer>
               )}
 
               <Alert variant="light" mb="md">
@@ -667,6 +672,7 @@ export function ScheduleDetailPage() {
  * override does not fire a request per keystroke.
  */
 function OverrideRow({
+  canEdit,
   override,
   onSave,
   onDelete,
@@ -674,6 +680,7 @@ function OverrideRow({
   timezone,
 }: {
   scheduleId: string;
+  canEdit: boolean;
   timezone?: string;
   override: ScheduleOverride;
   onSave: (body: Record<string, unknown>) => void;
@@ -681,7 +688,6 @@ function OverrideRow({
   saving: boolean;
 }) {
   const { t } = useI18n();
-  const canEdit = useCan('edit');
   const [draft, setDraft] = useState({
     user_id: override.user_id,
     start_at: toLocalInput(override.start_at, timezone),

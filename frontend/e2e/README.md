@@ -18,9 +18,9 @@ The pre-beta browser-coverage scenarios and where each is exercised:
 | RBAC (admin-only Audit); team isolation when enabled in Enterprise | `rbac-isolation.spec.ts` |
 | Setup wizard steps derived from the live readiness report, and backup reporting clearing its blocker | `setup-readiness.spec.ts` |
 
-`setup-readiness.spec.ts` reports a backup, which changes readiness for the rest of
-the run. The suite is `workers: 1, fullyParallel: false` and files run in name order,
-so it runs last — keep it that way if you add specs that assert on readiness.
+The backup scenario reports a stale timestamp on every attempt, then reports a
+fresh backup and rechecks the page. A completed run leaves a recent report in the
+test database.
 
 Two scenarios are **not** browser tests — they are deployment/DR lifecycle
 operations that the single-process Playwright harness (one API + one Vite it owns)

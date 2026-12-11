@@ -1,11 +1,13 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -18,6 +20,7 @@ import (
 
 	"github.com/nixys/nxs-anomaly/internal/authz"
 	"github.com/nixys/nxs-anomaly/internal/engine"
+	"github.com/nixys/nxs-anomaly/internal/store"
 	"github.com/nixys/nxs-anomaly/internal/utils"
 )
 
@@ -46,6 +49,9 @@ const maxChatopsBody = 64 * 1024
 
 type chatopsInboundConfig struct {
 	slackSigningSecret     string
+	telegramMode           string
+	telegramBotID          string
+	telegramAdapterSecret  string
 	telegramSecretToken    string
 	mattermostActionSecret string
 	// mattermostCommandToken is separate from the action secret because
@@ -55,8 +61,12 @@ type chatopsInboundConfig struct {
 }
 
 func chatopsInboundConfigFromEnv() chatopsInboundConfig {
+	botID, _, _ := strings.Cut(os.Getenv("NXS_ANOMALY_TELEGRAM_BOT_TOKEN"), ":")
 	return chatopsInboundConfig{
+		telegramBotID:          botID,
 		slackSigningSecret:     strings.TrimSpace(os.Getenv("NXS_ANOMALY_SLACK_SIGNING_SECRET")),
+		telegramMode:           os.Getenv("NXS_ANOMALY_TELEGRAM_INBOUND_MODE"),
+		telegramAdapterSecret:  os.Getenv("NXS_ANOMALY_TELEGRAM_ADAPTER_SECRET"),
 		telegramSecretToken:    strings.TrimSpace(os.Getenv("NXS_ANOMALY_TELEGRAM_WEBHOOK_SECRET")),
 		mattermostActionSecret: strings.TrimSpace(os.Getenv("NXS_ANOMALY_MATTERMOST_ACTION_SECRET")),
 		mattermostCommandToken: strings.TrimSpace(os.Getenv("NXS_ANOMALY_MATTERMOST_COMMAND_TOKEN")),
@@ -299,6 +309,10 @@ func (srv *Server) handleMattermostCommand(w http.ResponseWriter, r *http.Reques
 // when the webhook is registered. That token is the credential, so it is
 // compared in constant time and the endpoint refuses to run without one.
 func (srv *Server) handleTelegramCommand(w http.ResponseWriter, r *http.Request) {
+	if srv.chatopsInbound.telegramMode == "mtproto" {
+		http.NotFound(w, r)
+		return
+	}
 	if !srv.allowChatopsInbound(w, r, "telegram") {
 		return
 	}
@@ -348,7 +362,9 @@ func (srv *Server) handleTelegramCommand(w http.ResponseWriter, r *http.Request)
 			} `json:"message"`
 		} `json:"callback_query"`
 	}
-	if err := json.Unmarshal(body, &update); err != nil {
+	decoder := json.NewDecoder(bytes.NewReader(body))
+	decoder.UseNumber()
+	if !json.Valid(body) || decoder.Decode(&update) != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "malformed telegram update"})
 		return
 	}
@@ -416,32 +432,34 @@ func mattermostSharedChat(channelName string) bool {
 // failure: retrying it would re-run the command on every redelivery. The verdict
 // reaches the person through answerCallbackQuery instead.
 func (srv *Server) handleTelegramCallback(w http.ResponseWriter, r *http.Request, cb telegramCallback) {
+	answer, action := srv.telegramCallbackResult(r.Context(), cb)
+	srv.answerTelegramCallback(r.Context(), cb.id, answer)
+	writeJSON(w, http.StatusOK, action)
+}
+
+func (srv *Server) telegramCallbackResult(ctx context.Context, cb telegramCallback) (string, map[string]any) {
 	command, ok := engine.ParseTelegramCallbackData(cb.data)
 	if !ok {
-		slog.Warn("chatops_callback_unknown_action", "platform", "telegram", "data", cb.data)
-		srv.answerTelegramCallback(r.Context(), cb.id, "This button is no longer supported")
-		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "text": "unsupported callback action"})
-		return
+		return "This button is no longer supported", map[string]any{"ok": true, "text": "unsupported callback action"}
 	}
-	out := srv.runChatopsCommand(r.Context(), "telegram", cb.chatID, cb.fromHandle, cb.fromID, command, cb.sharedChat)
-	srv.answerTelegramCallback(r.Context(), cb.id, out.text)
-	// Paging replaces the listing in place. Sending a new message per tap would
-	// bury the chat under near-identical lists, and the one worth reading would
-	// be whichever happened to be last.
+	out := srv.runChatopsCommand(ctx, "telegram", cb.chatID, cb.fromHandle, cb.fromID, command, cb.sharedChat)
 	publicURL := srv.eng.PublicURL()
 	if reply := telegramPagerReply(cb, out, publicURL); reply != nil {
-		writeJSON(w, http.StatusOK, reply)
-		return
+		return out.text, reply
 	}
 	if reply := telegramCardReply(cb, out, publicURL); reply != nil {
-		writeJSON(w, http.StatusOK, reply)
-		return
+		return out.text, reply
 	}
 	if reply := telegramSettledReply(cb, command, out); reply != nil {
-		writeJSON(w, http.StatusOK, reply)
-		return
+		return out.text, reply
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "text": out.text})
+	if store.TelegramEventFrom(ctx) != nil && cb.messageText == "" && out.err == nil && cb.messageID != 0 {
+		response, _ := out.result["response"].(map[string]any)
+		if response["alert_group"] != nil {
+			return out.text, map[string]any{"method": "editMessageReplyMarkup", "chat_id": cb.chatID, "message_id": cb.messageID, "reply_markup": telegramUndoMarkup(command, response)}
+		}
+	}
+	return out.text, map[string]any{"ok": true, "text": out.text}
 }
 
 // telegramSettledReply rewrites the alert message once its buttons have been
@@ -546,6 +564,8 @@ func telegramID(v any) string {
 	switch t := v.(type) {
 	case string:
 		return t
+	case json.Number:
+		return t.String()
 	case float64:
 		return strconv.FormatInt(int64(t), 10)
 	}
@@ -609,7 +629,15 @@ type chatopsOutcome struct {
 // sharedChat says the command arrived in a room other people can read. That is
 // the difference between a personal button and a team channel, and it decides
 // whether an unbound chat may run anything at all.
-func (srv *Server) runChatopsCommand(parent context.Context, platform, externalID, chatHandle, platformUserID, command string, sharedChat bool) chatopsOutcome {
+func (srv *Server) runChatopsCommand(parent context.Context, platform, externalID, chatHandle, platformUserID, command string, sharedChat bool) (out chatopsOutcome) {
+	if event := store.TelegramEventFrom(parent); event != nil {
+		defer func() {
+			if out.status >= 500 {
+				event.Retryable = true
+			}
+			slog.Info("telegram_command_decision", "event", event.Key, "accepted", out.err == nil && out.status == http.StatusOK, "status", out.status)
+		}()
+	}
 	if command == "" {
 		return chatopsOutcome{text: "empty command", status: http.StatusBadRequest}
 	}
@@ -656,6 +684,10 @@ func (srv *Server) runChatopsCommand(parent context.Context, platform, externalI
 		"command":    command,
 		"actor":      chatHandle,
 	})
+	if event := store.TelegramEventFrom(ctx); event != nil {
+		event.Retryable = err != nil && !errors.Is(err, engine.ErrValidation) && !errors.Is(err, engine.ErrForbidden) && !errors.Is(err, engine.ErrNotFound)
+		slog.Info("telegram_command_result", "event", event.Key, "success", err == nil, "replayed", event.Replayed, "retryable", event.Retryable)
+	}
 	if err != nil {
 		return chatopsOutcome{err: err, text: err.Error(), status: http.StatusOK}
 	}

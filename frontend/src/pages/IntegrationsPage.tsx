@@ -21,7 +21,7 @@ import { useCreate, useDelete } from '../api/hooks';
 import { INTEGRATION_TYPES, type Integration } from '../api/types';
 import { ConfirmDeleteButton, PageHeader, ProvisionedBadge, QueryState } from '../components/common';
 import { ListPager, ListSearch, useReferencePage } from '../components/PagedList';
-import { RoleNotice, useCan } from '../auth/permissions';
+import { RoleNotice, useTeamPermission } from '../auth/permissions';
 import { useI18n } from '../i18n/I18nProvider';
 import { EMPTY_VALUE } from '../i18n/format';
 
@@ -55,7 +55,7 @@ export function CopyField({ value }: { value: string }) {
 
 export function IntegrationsPage() {
   const { t } = useI18n();
-  const canEdit = useCan('edit');
+  const edit = useTeamPermission('edit');
   const integrations = useReferencePage('integrations');
   const rows = integrations.rows;
   const remove = useDelete('integrations');
@@ -67,12 +67,12 @@ export function IntegrationsPage() {
         title={t('integrations.title')}
         description={t('integrations.description')}
         actions={
-          <Button leftSection={<IconPlus size={16} />} disabled={!canEdit} onClick={() => setCreating(true)}>
+          <Button leftSection={<IconPlus size={16} />} disabled={!edit.any} onClick={() => setCreating(true)}>
             {t('integrations.add')}
           </Button>
         }
       />
-      <RoleNotice need="edit" />
+      {!edit.any && <RoleNotice need="edit" />}
 
       <Paper withBorder>
         <ListSearch list={rows} />
@@ -98,7 +98,7 @@ export function IntegrationsPage() {
                   {rows.items.map((integration) => (
                     <Table.Tr key={integration.id}>
                       <Table.Td>
-                        <Stack gap={2}>
+                        <Stack gap={4}>
                           <Text
                             component={Link}
                             to={`/integrations/${integration.id}`}
@@ -139,7 +139,7 @@ export function IntegrationsPage() {
                           <ConfirmDeleteButton
                             label={integration.name}
                             loading={remove.isPending}
-                            disabled={!canEdit || Boolean(integration.provisioned_by)}
+                            disabled={!edit.forTeam(integration.team_id) || Boolean(integration.provisioned_by)}
                             disabledReason={t('common.provisionedHint', { tool: integration.provisioned_by ?? '' })}
                             onConfirm={() => remove.mutate(integration.id)}
                           />
@@ -168,6 +168,7 @@ function CreateIntegrationModal({ opened, onClose }: { opened: boolean; onClose:
   const [type, setType] = useState<string>('webhook');
   const [groupBy, setGroupBy] = useState('alertname, service');
   const [chainId, setChainId] = useState<string | null>(null);
+  const edit = useTeamPermission('edit');
   const [teamId, setTeamId] = useState<string | null>(null);
   const { t } = useI18n();
 
@@ -236,11 +237,11 @@ function CreateIntegrationModal({ opened, onClose }: { opened: boolean; onClose:
           value={teamId}
           onChange={setTeamId}
         />
-        <Group justify="flex-end">
+        <Group justify="flex-end" gap="xs">
           <Button variant="default" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button onClick={submit} loading={create.isPending} disabled={!name.trim()}>
+          <Button onClick={submit} loading={create.isPending} disabled={!name.trim() || !edit.forTeam(teamId)}>
             {t('common.create')}
           </Button>
         </Group>

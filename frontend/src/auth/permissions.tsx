@@ -16,6 +16,17 @@ export function useCan(permission: Permission): boolean {
   return useOptionalAuth()?.identity?.permissions?.[permission] ?? true;
 }
 
+/** Permissions for a team-owned resource, including the scope for new objects. */
+export function useTeamPermission(permission: 'edit' | 'respond') {
+  const identity = useOptionalAuth()?.identity;
+  const global = identity?.permissions?.[permission] ?? true;
+  const teams = identity?.teamlead_ids ?? [];
+  return {
+    any: global || teams.length > 0,
+    forTeam: (id?: string | null) => global || Boolean(id && teams.includes(id)),
+  };
+}
+
 /**
  * Says once, at the top of a page, that this role can look but not change —
  * the controls below are disabled rather than silently missing.

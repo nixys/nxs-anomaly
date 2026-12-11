@@ -133,7 +133,11 @@ func (srv *Server) handleAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	action := requiredAction(r.Method, r.URL.Path)
-	if !actor.Can(action) {
+	if !actor.Can(action) && teamleadRoute(r, actor, action) {
+		actor.LeadOnly = true
+		actor.TeamScoped = true
+		actor.TeamIDs = actor.LeadTeamIDs
+	} else if !actor.Can(action) {
 		writeJSON(w, http.StatusForbidden, map[string]any{
 			"error":          "role " + actor.Role.String() + " may not perform this operation",
 			"required":       string(action),

@@ -24,7 +24,7 @@ export const DURATION = {
   /** The sidebar rail, and anything else that resizes layout. */
   layout: 260,
   /** A number counting to its new value. */
-  count: 400,
+  count: 200,
   /** The arrival highlight on a new row. */
   arrival: 2400,
 } as const;

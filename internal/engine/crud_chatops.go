@@ -17,6 +17,9 @@ import (
 // ── Chatops Channels ──────────────────────────────────────────────────────────
 
 func (e *Engine) CreateChatopsChannel(ctx context.Context, payload map[string]any) (map[string]any, error) {
+	if err := checkLeadOwner(ctx, "chatops_channels", payload, true); err != nil {
+		return nil, err
+	}
 	if err := utils.EnsureRequired(payload, []string{"platform", "name"}); err != nil {
 		return nil, errValidation(err.Error())
 	}
@@ -34,6 +37,9 @@ func (e *Engine) CreateChatopsChannel(ctx context.Context, payload map[string]an
 		if err := e.ensureTeamsExist(ctx, []string{teamID.(string)}); err != nil {
 			return nil, err
 		}
+	}
+	if authz.FromContext(ctx).LeadOnly && userID != nil {
+		return nil, errForbidden("teamlead can configure team channels only")
 	}
 	if userID != nil {
 		if err := e.ensureUsersExist(ctx, []string{userID.(string)}); err != nil {
@@ -82,6 +88,9 @@ func (e *Engine) CreateChatopsChannel(ctx context.Context, payload map[string]an
 }
 
 func (e *Engine) UpdateChatopsChannel(ctx context.Context, channelID string, payload map[string]any) (map[string]any, error) {
+	if err := checkLeadOwner(ctx, "chatops_channels", payload, false); err != nil {
+		return nil, err
+	}
 	ts := utils.ToISO(utils.UTCNow())
 	var teamID any
 	teamIDSet := false
@@ -99,6 +108,9 @@ func (e *Engine) UpdateChatopsChannel(ctx context.Context, channelID string, pay
 	if v, ok := payload["user_id"]; ok {
 		userIDSet = true
 		userID = nilIfEmpty(fmt.Sprintf("%v", v))
+		if authz.FromContext(ctx).LeadOnly && userID != nil {
+			return nil, errForbidden("teamlead can configure team channels only")
+		}
 		if userID != nil {
 			if err := e.ensureUsersExist(ctx, []string{userID.(string)}); err != nil {
 				return nil, err
@@ -113,6 +125,11 @@ func (e *Engine) UpdateChatopsChannel(ctx context.Context, channelID string, pay
 			channel := state.ChatopsChannels[channelID]
 			if channel == nil {
 				return nil, errNotFound(fmt.Sprintf("chatops_channel %s not found", channelID))
+			}
+			if authz.FromContext(ctx).LeadOnly {
+				if err := e.authorizeItem(ctx, "chatops_channels", channel); err != nil {
+					return nil, err
+				}
 			}
 			if err := guardProvisioned(ctx, "chatops_channels", channel); err != nil {
 				return nil, err
@@ -321,6 +338,9 @@ func (e *Engine) postChatopsCommand(ctx context.Context, payload map[string]any,
 	// Reaching here means the command ran, so a resolve command resolved: its
 	// alerts follow the group the same way they do from the API. Chat buttons
 	// arrive here too — the interactive handlers run this same command.
+	if event := store.TelegramEventFrom(ctx); event != nil && event.Replayed {
+		return result.(map[string]any), nil
+	}
 	if len(cmdParts) > 1 && strings.EqualFold(strings.TrimPrefix(cmdParts[0], "/"), "resolve") {
 		e.syncAlertStatusForGroups(ctx, []string{cmdParts[1]}, model.AlertStatusResolved)
 	}
@@ -743,7 +763,7 @@ func guardChatopsGroupCommand(state *store.State, channel map[string]any, princi
 	if !chatopsGroupAccess(state, channel, principal, g) {
 		return errForbiddenTeam("alert_groups")
 	}
-	if !principal.Can(authz.ActionRespond) {
+	if !principal.Can(authz.ActionRespond) && !principal.LeadsTeam(utils.StrVal(state.Integrations[g.IntegrationID()], "team_id")) {
 		return errForbidden("acting on alerts requires the responder role")
 	}
 	return nil
@@ -904,6 +924,9 @@ func (e *Engine) executeChatopsCommand(ctx context.Context, state *store.State, 
 		if err := guardChatopsGroupCommand(state, channel, principal, g); err != nil {
 			return nil, err
 		}
+		if store.TelegramEventFrom(ctx) != nil && g.IsAcknowledged() {
+			return map[string]any{"text": "Already acknowledged " + groupLabel(g)}, nil
+		}
 		ts := utils.ToISO(utils.UTCNow())
 		if err := g.Acknowledge(ts, "Alert group acknowledged from ChatOps by "+chatHandle, principal); err != nil {
 			return nil, errValidation(err.Error())
@@ -923,6 +946,9 @@ func (e *Engine) executeChatopsCommand(ctx context.Context, state *store.State, 
 		}
 		if err := guardChatopsGroupCommand(state, channel, principal, g); err != nil {
 			return nil, err
+		}
+		if store.TelegramEventFrom(ctx) != nil && g.IsResolved() {
+			return map[string]any{"text": "Already resolved " + groupLabel(g)}, nil
 		}
 		ts := utils.ToISO(utils.UTCNow())
 		g.Resolve(ts, "Resolved from ChatOps by "+chatHandle, principal)
@@ -1148,7 +1174,7 @@ func (e *Engine) chatopsBulk(state *store.State, channel map[string]any, princip
 		}
 		minutes = n
 	}
-	if !principal.Can(authz.ActionRespond) {
+	if !principal.Can(authz.ActionRespond) && len(principal.LeadTeamIDs) == 0 {
 		return nil, errForbidden("acting on alerts requires the responder role")
 	}
 	now := utils.UTCNow()
@@ -1165,6 +1191,9 @@ func (e *Engine) chatopsBulk(state *store.State, channel map[string]any, princip
 			continue
 		}
 		if !chatopsGroupAccess(state, channel, principal, g) {
+			continue
+		}
+		if !principal.Can(authz.ActionRespond) && !principal.LeadsTeam(utils.StrVal(state.Integrations[g.IntegrationID()], "team_id")) {
 			continue
 		}
 		ids = append(ids, id)

@@ -177,15 +177,15 @@ export function AuditPage() {
                 <Table.Th>{t('common.details')}</Table.Th>
               </Table.Tr>
             </Table.Thead>
-            <Table.Tbody>
+            <Table.Tbody ff="monospace">
               {events.map((event) => (
                 <Table.Tr key={event.id}>
                   <Table.Td>
                     <AbsoluteTime value={event.occurred_at} />
                   </Table.Td>
                   <Table.Td>
-                    <Stack gap={2}>
-                      <Group gap={6} wrap="nowrap">
+                    <Stack gap={4}>
+                      <Group gap={8} wrap="nowrap">
                         <Badge size="sm" variant="light" color={ACTOR_COLORS[event.actor_kind]}>
                           {event.actor_kind}
                         </Badge>
@@ -209,7 +209,7 @@ export function AuditPage() {
                     </Stack>
                   </Table.Td>
                   <Table.Td>
-                    <Stack gap={2}>
+                    <Stack gap={4}>
                       {/* Field names, never values: the trail deliberately does
                           not copy secrets out of configuration payloads. */}
                       <Text size="xs" style={{ wordBreak: 'break-word' }}>

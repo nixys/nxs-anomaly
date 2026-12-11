@@ -50,13 +50,13 @@ func TestPostWebhook(t *testing.T) {
 }
 
 func TestSendTelegramGuardBranches(t *testing.T) {
-	status, msg, _ := sendTelegram(context.Background(), testClient(), "chat", "hi", "", "grp-1", telegramShiftOptions{}, "")
-	if status != "failed" || msg == "" {
-		t.Errorf("empty token should fail: %q %q", status, msg)
+	res := sendTelegram(context.Background(), testClient(), "chat", "hi", "", "grp-1", telegramShiftOptions{}, "")
+	if res.Status != deliverySkipped || res.ProviderStatus != skipNotConfigured || res.Err == "" {
+		t.Errorf("empty token should skip: %+v", res)
 	}
-	status, msg, _ = sendTelegram(context.Background(), testClient(), "", "hi", "tok", "grp-1", telegramShiftOptions{}, "")
-	if status != "failed" || msg == "" {
-		t.Errorf("empty chat id should fail: %q %q", status, msg)
+	res = sendTelegram(context.Background(), testClient(), "", "hi", "tok", "grp-1", telegramShiftOptions{}, "")
+	if res.Status != deliveryFailed || res.Err == "" {
+		t.Errorf("empty chat id should fail: %+v", res)
 	}
 }
 

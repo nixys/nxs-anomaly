@@ -1,6 +1,7 @@
 import { MantineProvider } from '@mantine/core';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AlertGroupDetailPage } from './AlertGroupDetailPage';
@@ -74,6 +75,7 @@ function renderPage(notifications: ReturnType<typeof notification>[]) {
       <QueryClientProvider client={client}>
         <MemoryRouter initialEntries={['/alert-groups/grp_1']}>
           <Routes>
+            <Route path="/alert-groups" element={<div>Group queue</div>} />
             <Route path="/alert-groups/:id" element={<AlertGroupDetailPage />} />
           </Routes>
         </MemoryRouter>
@@ -88,6 +90,18 @@ beforeEach(() => {
 });
 
 describe('AlertGroupDetailPage delivery health', () => {
+  it('closes the silence menu on Escape before navigating back', async () => {
+    renderPage([]);
+    await screen.findByText('Disk full');
+    await userEvent.click(screen.getByRole('button', { name: 'Silence' }));
+    const menu = await screen.findByRole('menu');
+    fireEvent.keyDown(within(menu).getAllByRole('menuitem')[0], { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
+    expect(screen.getByText('Disk full')).toBeInTheDocument();
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(await screen.findByText('Group queue')).toBeInTheDocument();
+  });
+
   it('says nothing when every notification reached someone', async () => {
     renderPage([notification('n1', 'delivered', 'telegram')]);
     expect(await screen.findByText('Disk full')).toBeInTheDocument();
@@ -175,6 +189,13 @@ const notifyLog = {
 };
 
 describe('AlertGroupDetailPage timeline', () => {
+  it('does not present a notification workflow as completed delivery', async () => {
+    renderWithLogs([notifyLog]);
+    expect(await screen.findByText('Notification workflow started')).toBeInTheDocument();
+    const story = within(screen.getByRole('tabpanel'));
+    expect(story.queryByText('Notified')).not.toBeInTheDocument();
+  });
+
   it('names the event instead of titling every entry "event"', async () => {
     renderWithLogs([systemLog]);
     expect(await screen.findByText('Alert group opened')).toBeInTheDocument();
@@ -204,7 +225,7 @@ describe('AlertGroupDetailPage timeline', () => {
 
   it('shows the few data fields that change what an entry means', async () => {
     renderWithLogs([notifyLog]);
-    expect(await screen.findByText('Notified')).toBeInTheDocument();
+    expect(await screen.findByText('Notification workflow started')).toBeInTheDocument();
     const story = within(screen.getByRole('tabpanel'));
     expect(story.getByText('ada, ravi')).toBeInTheDocument();
     expect(story.getByText('telegram')).toBeInTheDocument();

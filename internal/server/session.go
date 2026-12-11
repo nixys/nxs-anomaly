@@ -385,8 +385,9 @@ func (srv *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 		"timezone":     timezone,
 		// Reported so the UI can explain an empty list as a boundary rather
 		// than as "nothing has happened yet".
-		"team_scoped": actor.TeamScoped,
-		"team_ids":    actor.TeamIDs,
+		"team_scoped":  actor.TeamScoped,
+		"team_ids":     actor.TeamIDs,
+		"teamlead_ids": actor.LeadTeamIDs,
 		"permissions": map[string]bool{
 			"read":    actor.Can(authz.ActionRead),
 			"respond": actor.Can(authz.ActionRespond),

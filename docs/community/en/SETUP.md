@@ -376,3 +376,15 @@ attaches it to the same group instead of opening a second one; sending it with
   the scheduler split out (`NXS_ANOMALY_START_SCHEDULER=false`, the split
   deployment this stack uses) it stays zero forever and proves nothing about
   the worker.
+
+## Telegram delivery pacing
+
+Migration `0039_delivery_cooldown.sql` adds the shared cooldown to PostgreSQL rate buckets. Apply migrations before starting the updated workers.
+
+`NXS_ANOMALY_TELEGRAM_RATE_PER_SECOND` sets the notification delivery rate per bot across workers sharing the database. The default `0` disables proactive pacing; values `1`–`1000` enable a token bucket with a burst equal to the configured rate. Invalid values fall back to `1` with a warning. Use the same setting on every worker and update all workers before relying on the shared limit. Worker polling can reduce the effective throughput.
+
+HTTP 429 activates a shared cooldown even when the rate is `0`. The provider's retry delay is capped at one hour; a missing delay uses one second. Concurrent responses can extend, but cannot shorten, the cooldown. Calls already in flight are not cancelled.
+
+Deferred notifications keep their pending status and use `next_retry_at` as the earliest delivery time. Deferral creates no provider attempt and consumes no retry budget; other channels continue processing. If the shared check fails, Telegram delivery is deferred for five seconds. The bucket key contains a SHA-256 hash of the bot token, never the token itself.
+
+This limit covers queued notification sends. Interactive callback answers and inline webhook responses are outside its scope.

@@ -98,6 +98,8 @@ CREATE TABLE IF NOT EXISTS nxs_anomaly_schema_migrations (
 | `0036_alert_groups_insights_idx` | Покрывающий индекс групп по `created_at` со статусом и важностью. Плитки и тренд экрана аналитики считаются по нему, а не двумя полными чтениями таблицы. |
 | `0037_drop_alert_groups_status_json_idx` | Удаляет неиспользуемый индекс-выражение по `data->>'status'` групп (`CONCURRENTLY`, вне транзакции). Индекс по выражению над `data` не давал ни одному обновлению группы стать HOT-обновлением. |
 | `0038_drop_alert_groups_next_run_json_idx` | Удаляет неиспользуемый индекс-выражение по `data->>'next_run_at'` групп (`CONCURRENTLY`, вне транзакции); этот поиск обслуживает типизированный индекс сроков. |
+| `0039_delivery_cooldown` | Общий период ожидания доставки Telegram в таблице лимитов (`blocked_until`). |
+| `0040_telegram_events` | Хранит ключ входящего события MTProto и результат команды для обработки повторов. |
 
 ## Связь с кодом store
 
@@ -116,7 +118,7 @@ CREATE TABLE IF NOT EXISTS nxs_anomaly_schema_migrations (
 1. Создать следующий по порядку файл:
 
 ```text
-internal/store/migrations/0039_short_description.sql
+internal/store/migrations/0040_short_description.sql
 ```
 
 2. Сделать операции идемпотентными где возможно:

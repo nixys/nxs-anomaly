@@ -60,12 +60,12 @@ func (e *Engine) notifyUsersPolicy(state *store.State, g model.AlertGroup, userI
 		notified = append(notified, utils.StrVal(user, "username"))
 	}
 	if len(notified) > 0 {
-		// Who was told belongs in the data, not only inside the sentence. The
+		// Intended recipients belong in the data, not only inside the sentence. The
 		// message is one pre-rendered English string; a reader in another
 		// language, or any consumer that is not a person, has to be able to get
 		// the names without parsing prose.
 		g.AppendLog("notified",
-			fmt.Sprintf("Notified users: %s", joinStrings(notified, ", ")),
+			fmt.Sprintf("Notification workflow started for users: %s", joinStrings(notified, ", ")),
 			map[string]any{"reason": reason, "users": toAnySlice(notified)})
 	}
 	if len(unknown) > 0 {

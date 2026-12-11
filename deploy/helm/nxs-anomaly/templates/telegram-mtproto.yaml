@@ -1,0 +1,121 @@
+{{- $cfg := .Values.telegramInbound | default dict }}
+{{- if eq $cfg.mode "mtproto" }}
+{{- if not .Values.networkPolicy.enabled }}{{ fail "MTProto requires networkPolicy.enabled and a NetworkPolicy-capable CNI" }}{{ end }}
+{{- $name := include "nxs-anomaly.componentName" (dict "ctx" . "component" "telegram") }}
+{{- $receiver := include "nxs-anomaly.componentSelectorLabels" (dict "ctx" . "component" "telegram") }}
+{{- $api := include "nxs-anomaly.componentSelectorLabels" (dict "ctx" . "component" "api") }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}-api
+spec:
+  selector:
+    {{- $api | nindent 4 }}
+  ports:
+    - {name: telegram, port: 8091, targetPort: 8091}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $name }}-session
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: {{ $cfg.sessionSize }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels:
+      {{- $receiver | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- $receiver | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      {{- include "nxs-anomaly.imagePullSecrets" . | nindent 6 }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: adapter
+          image: {{ required "telegramInbound.image is required" $cfg.image | quote }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          env:
+            - name: ADAPTER_API
+              value: http://{{ $name }}-api:8091/telegram
+            - name: MTPROXY_PORT
+              value: {{ $cfg.proxyPort | quote }}
+            - name: TELEGRAM_BOT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "nxs-anomaly.secretName" . }}
+                  key: NXS_ANOMALY_TELEGRAM_BOT_TOKEN
+            {{- range list "TELEGRAM_API_ID" "TELEGRAM_API_HASH" "MTPROXY_HOST" "MTPROXY_SECRET" "NXS_ANOMALY_TELEGRAM_ADAPTER_SECRET" }}
+            - name: {{ . }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $cfg.existingSecret }}
+                  key: {{ . }}
+            {{- end }}
+          volumeMounts:
+            - {name: session, mountPath: /session}
+          readinessProbe:
+            exec:
+              command: ["python", "-c", "import time,os; assert time.time()-os.stat('/session/ready').st_mtime < 35"]
+      volumes:
+        - name: session
+          persistentVolumeClaim:
+            claimName: {{ $name }}-session
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}-api
+spec:
+  podSelector:
+    matchLabels:
+      {{- $api | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- $receiver | nindent 14 }}
+      ports: [{protocol: TCP, port: 8091}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- $receiver | nindent 6 }}
+  policyTypes: [Egress, Ingress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- $api | nindent 14 }}
+      ports: [{protocol: TCP, port: 8091}]
+    - to:
+        - ipBlock:
+            cidr: {{ required "telegramInbound.proxyCIDR is required" $cfg.proxyCIDR | quote }}
+      ports: [{protocol: TCP, port: {{ $cfg.proxyPort }}}]
+{{- end }}

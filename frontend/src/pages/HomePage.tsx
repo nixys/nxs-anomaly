@@ -175,7 +175,7 @@ export function HomePage() {
                 {t('home.nobodyOnCall')}
               </Text>
             ) : (
-              <Group gap={6}>
+              <Group gap={8}>
                 {onCallEntries.map((entry) => (
                   <Badge
                     key={`${entry.schedule_id}:${entry.user_id}`}
@@ -206,7 +206,7 @@ export function HomePage() {
                 {t('home.noIntegrations')}
               </Text>
             ) : (
-              <Stack gap={6}>
+              <Stack gap={8}>
                 {(integrations.data ?? []).slice(0, 8).map((integration) => (
                   <Group key={integration.id} justify="space-between">
                     <Anchor component={Link} to={`/integrations/${integration.id}`} size="sm">

@@ -12,6 +12,9 @@ import (
 // ── Integrations ──────────────────────────────────────────────────────────────
 
 func (e *Engine) CreateIntegration(ctx context.Context, payload map[string]any) (map[string]any, error) {
+	if err := checkLeadOwner(ctx, "integrations", payload, true); err != nil {
+		return nil, err
+	}
 	if err := utils.EnsureRequired(payload, []string{"name"}); err != nil {
 		return nil, errValidation(err.Error())
 	}
@@ -102,6 +105,9 @@ func (e *Engine) CreateIntegration(ctx context.Context, payload map[string]any) 
 }
 
 func (e *Engine) UpdateIntegration(ctx context.Context, integID string, payload map[string]any) (map[string]any, error) {
+	if err := checkLeadOwner(ctx, "integrations", payload, false); err != nil {
+		return nil, err
+	}
 	ts := utils.ToISO(utils.UTCNow())
 	var policy map[string]any
 	var policySet bool
