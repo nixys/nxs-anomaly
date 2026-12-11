@@ -13,6 +13,7 @@ import { UsersPage } from './UsersPage';
 const get = vi.fn();
 const post = vi.fn();
 const del = vi.fn();
+let admin = true;
 
 vi.mock('../api/client', () => ({
   api: {
@@ -41,7 +42,7 @@ vi.mock('../auth/AuthProvider', () => ({
       kind: 'user',
       display_name: 'me',
       role: 'admin',
-      permissions: { read: true, respond: true, edit: true, admin: true },
+      permissions: { read: true, respond: true, edit: true, admin },
       team_scoped: false,
       team_ids: [],
     },
@@ -85,9 +86,33 @@ function renderPage(items: ReturnType<typeof user>[] = [user('alice')]) {
   );
 }
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => { vi.clearAllMocks(); admin = true; });
 
 describe('UsersPage', () => {
+  it('does not offer identity mutations to an editor', async () => {
+    admin = false;
+    renderPage();
+    await screen.findByText('Person alice');
+    expect(screen.getByRole('button', { name: 'Add user' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Edit Person alice' })).toBeDisabled();
+    expect(screen.getByRole('switch')).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Actions for Person alice' }));
+    expect(await screen.findByRole('menuitem', { name: 'Delete' })).toHaveAttribute('data-disabled');
+    expect(screen.queryByRole('menuitem', { name: /password/i })).not.toBeInTheDocument();
+    expect(post).not.toHaveBeenCalled();
+    expect(del).not.toHaveBeenCalled();
+  });
+
+  it('keeps delete confirmation open after leaving the row menu', async () => {
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Actions for Person alice' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
+    expect(screen.getByRole('dialog', { name: 'Confirm deletion' })).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(del).not.toHaveBeenCalled();
+  });
+
   it('lists the people the API returned', async () => {
     renderPage([user('alice'), user('bob')]);
 

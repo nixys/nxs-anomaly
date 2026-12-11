@@ -1,9 +1,57 @@
 package engine
 
 import (
+	"context"
+	"io"
+	"net/http"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/nixys/nxs-anomaly/internal/model"
 )
+
+func TestTelegramOutcomePreservesProviderDiagnosticsAndRetry(t *testing.T) {
+	for _, tc := range []struct {
+		name, header string
+		code         int
+		body         string
+		wait         time.Duration
+	}{
+		{"body", "", 429, `{"ok":false,"parameters":{"retry_after":120}}`, 120 * time.Second},
+		{"header", "180", 429, `{"ok":false,"parameters":{"retry_after":120}}`, 180 * time.Second},
+		{"server error", "", 503, `{"ok":false}`, 0},
+		{"accepted", "", 200, `{"ok":true}`, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client := &http.Client{Transport: diagnosticTransport(func(r *http.Request) (*http.Response, error) {
+				return &http.Response{StatusCode: tc.code, Header: http.Header{"Retry-After": []string{tc.header}}, Body: io.NopCloser(strings.NewReader(tc.body))}, nil
+			})}
+			e := honestyEngine(newMemStore(), DeliveryConfig{HTTPClient: client, TelegramToken: "123:fake", MaxRetries: 3, RetryDelays: []int{1}})
+			res := e.sendTelegramOutcome(context.Background(), "chat", "hello", "g1", telegramShiftOptions{})
+			if res.Code != tc.code || res.RetryAfter != tc.wait || res.Response != tc.body || res.ProviderStatus != "telegram_sendMessage" {
+				t.Fatalf("lost Telegram outcome: %+v", res)
+			}
+			n := model.WrapNotification(map[string]any{"id": "n1", "channel": "telegram"})
+			e.applyOutcome(n, res, "2026-12-08T00:00:00Z")
+			if tc.code == 200 {
+				if n.Status() != model.NotificationDelivered {
+					t.Fatal(n.Raw())
+				}
+			} else {
+				wait := tc.wait
+				if wait == 0 {
+					wait = time.Minute
+				}
+				want := time.Date(2026, 12, 8, 0, 0, 0, 0, time.UTC).Add(wait)
+				got, err := time.Parse(time.RFC3339, n.Raw()["next_retry_at"].(string))
+				if err != nil || !got.Equal(want) {
+					t.Fatalf("retry at %v, want %v: %v", got, want, err)
+				}
+			}
+		})
+	}
+}
 
 // A provider that answers 429 named a time. Retrying before it is a request
 // guaranteed to be refused, and it arrives precisely during the burst that
@@ -44,6 +92,12 @@ func TestRetryAfterHeaderWinsOverBody(t *testing.T) {
 func TestRetryAfterIsCapped(t *testing.T) {
 	if got := parseRetryAfter("99999", ""); got != maxRetryAfter {
 		t.Errorf("RetryAfter = %s, want it capped at %s", got, maxRetryAfter)
+	}
+	if got := parseRetryAfter("9223372036854775807", ""); got != maxRetryAfter {
+		t.Fatalf("overflowing header: %v", got)
+	}
+	if got := parseRetryAfter("", `{"parameters":{"retry_after":9223372036854775807}}`); got != maxRetryAfter {
+		t.Fatalf("overflowing body: %v", got)
 	}
 }
 

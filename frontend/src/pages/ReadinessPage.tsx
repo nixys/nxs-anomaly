@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { Link } from 'react-router';
+import { ReadinessDetail } from '../components/ReadinessDetail';
 import {
   Alert,
   Badge,
@@ -51,6 +53,16 @@ function CheckCard({ check }: { check: ReadinessCheck }) {
     channel_policy: t('readiness.check.channel_policy'),
     data_retention: t('readiness.check.data_retention'),
   };
+  const helpByCheck: Partial<Record<string, { text: string; to: string | null }>> = {
+    notification_targets: { text: t('readiness.help.notification_targets'), to: '/users' },
+    schedule_coverage: { text: t('readiness.help.schedule_coverage'), to: '/schedules' },
+    backup: { text: t('readiness.help.backup'), to: null },
+    worker: { text: t('readiness.help.worker'), to: '/settings' },
+    database: { text: t('readiness.help.database'), to: null },
+    integrations: { text: t('readiness.help.integrations'), to: '/integrations' },
+    routing: { text: t('readiness.help.routing'), to: '/integrations' },
+  };
+  const help = helpByCheck[check.key];
   const meta = SEVERITY[check.severity] ?? SEVERITY.warning;
   const Icon = meta.icon;
   return (
@@ -64,9 +76,7 @@ function CheckCard({ check }: { check: ReadinessCheck }) {
             <Text fw={600}>
               {locale === 'ru-RU' ? (localizedTitles[check.key] ?? check.title) : check.title}
             </Text>
-            <Text size="sm" c="dimmed" mt={2}>
-              {check.detail}
-            </Text>
+            <ReadinessDetail check={check} />
             {check.items && check.items.length > 0 && (
               <List size="sm" mt="xs" spacing={2}>
                 {check.items.map((item) => (
@@ -74,6 +84,13 @@ function CheckCard({ check }: { check: ReadinessCheck }) {
                 ))}
               </List>
             )}
+            {check.severity !== 'ok' && help && <Stack gap="xs" mt="sm">
+              <Text size="sm" fw={600}>{t('readiness.nextStep')}</Text>
+              <Text size="sm">{help.text}</Text>
+              {help.to && <Button component={Link} to={help.to} variant="light" size="xs">
+                {t('readiness.openSettings')}
+              </Button>}
+            </Stack>}
           </div>
         </Group>
         <Badge color={meta.color} variant="light">
@@ -135,7 +152,7 @@ function AcknowledgeBlockers({ readiness }: { readiness: Readiness }) {
             minRows={2}
             required
           />
-          <Group justify="flex-end">
+          <Group justify="flex-end" gap="xs">
             <Button variant="default" onClick={() => setOpened(false)}>
               {t('common.cancel')}
             </Button>

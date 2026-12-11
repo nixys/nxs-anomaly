@@ -282,16 +282,19 @@ func TestIdentityTeamMembershipLookup(t *testing.T) {
 		{"team-both", []any{ada, bob}},
 	} {
 		if err := st.UpsertItem(ctx, "teams", map[string]any{
-			"id": team.id, "name": team.id, "member_ids": team.members,
+			"id": team.id, "name": team.id, "member_ids": team.members, "teamlead_id": map[string]string{"team-a": ada}[team.id],
 			"created_at": ts, "updated_at": ts,
 		}); err != nil {
 			t.Fatalf("seed %s: %v", team.id, err)
 		}
 	}
 
-	got, err := st.ListTeamIDsForUser(ctx, ada)
+	got, led, err := st.UserTeams(ctx, ada)
 	if err != nil {
 		t.Fatalf("membership: %v", err)
+	}
+	if len(led) != 1 || led[0] != "team-a" {
+		t.Fatalf("led = %v", led)
 	}
 	if len(got) != 2 || got[0] != "team-a" || got[1] != "team-both" {
 		t.Fatalf("ada's teams = %v, want [team-a team-both]", got)
@@ -299,7 +302,7 @@ func TestIdentityTeamMembershipLookup(t *testing.T) {
 	// Someone in no team must come back empty, not with everything: that is the
 	// difference between "sees unassigned objects only" and "sees everything".
 	loner := seedIdentityUser(t, ctx, st, "teamloner")
-	if got, err := st.ListTeamIDsForUser(ctx, loner); err != nil || len(got) != 0 {
+	if got, _, err := st.UserTeams(ctx, loner); err != nil || len(got) != 0 {
 		t.Fatalf("loner's teams = %v, err = %v, want empty", got, err)
 	}
 }

@@ -72,8 +72,8 @@ export function StatTile({
 }) {
   const shown = useCountUp(value);
   return (
-    <Paper withBorder p="md">
-      <Stack gap={6}>
+    <Paper withBorder className="nxs-stat-tile">
+      <Stack gap={8}>
         <Group gap={8} wrap="nowrap">
           {color && (
             <span
@@ -94,12 +94,12 @@ export function StatTile({
         {loading ? (
           <Skeleton height={30} width={70} />
         ) : (
-          <Text fz={30} fw={600} lh={1} style={{ fontVariantNumeric: 'tabular-nums' }}>
+          <Text className="nxs-stat-value" fw={600} lh={1} style={{ fontVariantNumeric: 'tabular-nums' }}>
             {shown ?? '—'}
           </Text>
         )}
         {hint && (
-          <Text size="xs" c="dimmed">
+          <Text className="nxs-stat-hint" size="xs" c="dimmed">
             {hint}
           </Text>
         )}

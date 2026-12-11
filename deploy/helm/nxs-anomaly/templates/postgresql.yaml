@@ -32,6 +32,10 @@ spec:
       labels:
         {{- include "nxs-anomaly.datastorePodLabels" (dict "ctx" . "component" $component) | nindent 8 }}
     spec:
+      {{- with .Values.postgresql.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       # Pod Security "restricted": the process already runs as the image's
       # postgres user, so dropping every capability and privilege escalation
       # takes nothing it uses. Without them a namespace that enforces the

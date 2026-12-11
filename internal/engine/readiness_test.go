@@ -65,6 +65,12 @@ func mustReadiness(t *testing.T, e *Engine) map[string]any {
 	if err != nil {
 		t.Fatalf("Readiness: %v", err)
 	}
+	for _, raw := range anyList(report["checks"]) {
+		c := raw.(map[string]any)
+		if utils.StrVal(c, "code") == "" {
+			t.Errorf("readiness finding has no localization code: %v", c)
+		}
+	}
 	return report
 }
 
@@ -231,7 +237,7 @@ func TestReadinessBackupAge(t *testing.T) {
 		want   string
 		detail string
 	}{
-		{"never reported", nil, ReadinessBlocker, "no backup has ever been reported"},
+		{"never reported", nil, ReadinessBlocker, "no successful backup has been reported"},
 		{"recent", utils.ToISO(utils.UTCNow().Add(-time.Hour)), ReadinessOK, "was reported"},
 		{"stale", utils.ToISO(utils.UTCNow().Add(-48 * time.Hour)), ReadinessBlocker, "limit"},
 	}
@@ -354,5 +360,36 @@ func TestWorkerHeartbeatIsThrottled(t *testing.T) {
 	e.recordWorkerHeartbeat(ctx)
 	if st.metadata[metaWorkerHeartbeat] != "sentinel" {
 		t.Error("heartbeat was rewritten inside the throttle window")
+	}
+}
+
+func TestReadinessBackupFindingsDistinguishMissingAndFailed(t *testing.T) {
+	e, _ := readinessEngine(t)
+	now := utils.UTCNow()
+	cases := []struct {
+		name string
+		meta map[string]any
+		err  error
+		code string
+	}{
+		{"missing", map[string]any{}, nil, "backup_missing"},
+		{"invalid", map[string]any{metaLastBackupAt: "invalid"}, nil, "backup_invalid"},
+		{"stale", map[string]any{metaLastBackupAt: utils.ToISO(now.Add(-48 * time.Hour))}, nil, "backup_stale"},
+		{"failed", nil, errors.New("unavailable"), "check_failed"},
+		{"fresh", map[string]any{metaLastBackupAt: utils.ToISO(now)}, nil, "backup_ok"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c := e.checkBackup(tc.meta, tc.err, now)
+			if c.Code != tc.code {
+				t.Fatalf("got %s, want %s", c.Code, tc.code)
+			}
+			if tc.name != "fresh" && c.Severity != ReadinessBlocker {
+				t.Fatal("unknown backup must not pass", c)
+			}
+			if tc.name == "missing" && !strings.Contains(c.Detail, "does not prove") {
+				t.Fatal(c.Detail)
+			}
+		})
 	}
 }

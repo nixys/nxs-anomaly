@@ -90,29 +90,26 @@ func (s *pgStore) FindUserByLogin(ctx context.Context, login string) (map[string
 	return items[0], nil
 }
 
-// ListTeamIDsForUser returns the teams a user belongs to.
-//
-// Membership lives in teams.member_ids rather than on the user, so this is a
-// containment query rather than a column read. It runs once per request for a
-// team-scoped actor, which is why migration 0020 adds a GIN index for it.
-func (s *pgStore) ListTeamIDsForUser(ctx context.Context, userID string) ([]string, error) {
-	rows, err := s.pool.Query(ctx,
-		`SELECT id FROM nxs_anomaly_teams
-		  WHERE data->'member_ids' @> to_jsonb($1::text)
-		  ORDER BY id`, userID)
+// UserTeams resolves membership and explicit teamlead assignments from one snapshot.
+func (s *pgStore) UserTeams(ctx context.Context, userID string) (members, led []string, err error) {
+	rows, err := s.pool.Query(ctx, `SELECT id, coalesce(data->>'teamlead_id','') = $1::text
+		FROM nxs_anomaly_teams WHERE data->'member_ids' @> to_jsonb($1::text) ORDER BY id`, userID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer rows.Close()
-	var out []string
 	for rows.Next() {
 		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
+		var lead bool
+		if err := rows.Scan(&id, &lead); err != nil {
+			return nil, nil, err
 		}
-		out = append(out, id)
+		members = append(members, id)
+		if lead {
+			led = append(led, id)
+		}
 	}
-	return out, rows.Err()
+	return members, led, rows.Err()
 }
 
 // CreateWebSession persists a new session.

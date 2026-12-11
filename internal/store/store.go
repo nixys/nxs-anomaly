@@ -582,6 +582,10 @@ type PostgreSQLStore interface {
 	ConsumeRateToken(ctx context.Context, key string, ratePerSecond, capacity float64) (bool, error)
 	RefundRateToken(ctx context.Context, key string, capacity float64) error
 	PruneRateBuckets(ctx context.Context, cutoffISO string) (int, error)
+	// AcquireDeliveryPermit returns zero when admitted, otherwise the database
+	// time at which to try again. Rate 0 disables throttling, not cooldowns.
+	AcquireDeliveryPermit(ctx context.Context, key string, rate int) (time.Time, error)
+	ExtendDeliveryCooldown(ctx context.Context, key string, delay time.Duration) error
 	// Identity: local credentials and browser sessions (migration 0019). These
 	// tables are deliberately outside the State collections — see
 	// store_identity.go for why.
@@ -590,7 +594,7 @@ type PostgreSQLStore interface {
 	DeleteUserPassword(ctx context.Context, userID string) error
 	CountUsersWithPassword(ctx context.Context) (int, error)
 	FindUserByLogin(ctx context.Context, login string) (map[string]any, error)
-	ListTeamIDsForUser(ctx context.Context, userID string) ([]string, error)
+	UserTeams(ctx context.Context, userID string) (members, led []string, err error)
 	CreateWebSession(ctx context.Context, sess WebSession) error
 	FindSessionUser(ctx context.Context, tokenHash string) (user map[string]any, sessionID string, err error)
 	ListWebSessions(ctx context.Context, userID string) ([]WebSession, error)

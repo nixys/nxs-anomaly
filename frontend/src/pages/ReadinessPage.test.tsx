@@ -4,6 +4,8 @@ import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ReadinessPage } from './ReadinessPage';
+import { I18nProvider } from '../i18n/I18nProvider';
+import userEvent from '@testing-library/user-event';
 
 // This page answers one question — "if an alert arrived right now, would anybody
 // actually be paged?" — and the dangerous way for it to be wrong is optimism: a
@@ -70,14 +72,14 @@ function renderPage(data: Record<string, unknown>) {
     <MantineProvider env="test">
       <QueryClientProvider client={client}>
         <MemoryRouter>
-          <ReadinessPage />
+          <I18nProvider><ReadinessPage /></I18nProvider>
         </MemoryRouter>
       </QueryClientProvider>
     </MantineProvider>,
   );
 }
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => { vi.clearAllMocks(); localStorage.clear(); localStorage.setItem('nxs-anomaly.locale', 'en-US'); });
 
 describe('ReadinessPage', () => {
   it('renders each check with its detail', async () => {
@@ -130,7 +132,7 @@ describe('ReadinessPage', () => {
       <MantineProvider env="test">
         <QueryClientProvider client={client}>
           <MemoryRouter>
-            <ReadinessPage />
+            <I18nProvider><ReadinessPage /></I18nProvider>
           </MemoryRouter>
         </QueryClientProvider>
       </MantineProvider>,
@@ -140,5 +142,44 @@ describe('ReadinessPage', () => {
     // here would leave the page showing nothing at all — which reads as calm.
     expect(await screen.findByText(/readiness endpoint unreachable/i)).toBeInTheDocument();
     expect(screen.queryByText('allowed')).not.toBeInTheDocument();
+  });
+});
+
+describe('Readiness localized findings', () => {
+  it('explains missing backup evidence without claiming no backup exists', async () => {
+    localStorage.setItem('nxs-anomaly.locale', 'ru-RU');
+    renderPage(readiness({ production_ready: false, blockers: 1, checks: [{
+      key: 'backup', code: 'backup_missing', title: 'A recent backup was reported',
+      severity: 'blocker', detail: 'No backup report was received.', items: [],
+    }] }));
+    expect(await screen.findByText(/Это не означает, что резервных копий нет/)).toBeVisible();
+    expect(screen.getByText(/только после успешного копирования/)).toBeVisible();
+    expect(screen.getByText('No backup report was received.')).not.toBeVisible();
+    await userEvent.click(screen.getByText('Диагностика сервера (оригинал)'));
+    expect(screen.getByText('No backup report was received.')).toBeVisible();
+    expect(screen.getByText('заблокирован')).toBeVisible();
+  });
+
+  it('preserves unknown findings and points to users and schedules', async () => {
+    localStorage.setItem('nxs-anomaly.locale', 'ru-RU');
+    renderPage(readiness({ production_ready: false, blockers: 2, checks: [
+      { key: 'notification_targets', code: 'targets_unreachable', title: 'Recipients', severity: 'blocker', detail: 'Unreachable', items: ['Alice: no notification target or policy'] },
+      { key: 'schedule_coverage', code: 'coverage_gaps', title: 'Coverage', severity: 'blocker', detail: 'Gap', items: ['Ops Weekly Rotation'] },
+      { key: 'future', code: 'future_finding', title: 'Future check', severity: 'warning', detail: 'New server finding' },
+    ] }));
+    expect(await screen.findByText('New server finding')).toBeVisible();
+    expect(screen.getByText('Alice: no notification target or policy')).toBeVisible();
+    expect(screen.getByText('Ops Weekly Rotation')).toBeVisible();
+    const links = screen.getAllByRole('link', {name:'Открыть настройки'});
+    expect(links.map(link => link.getAttribute('href'))).toEqual(['/users', '/schedules']);
+  });
+
+  it('does not turn a failed backup check into a missing-backup finding', async () => {
+    localStorage.setItem('nxs-anomaly.locale', 'ru-RU');
+    renderPage(readiness({ production_ready: false, blockers: 1, checks: [{
+      key: 'backup', code: 'check_failed', title: 'Backup', severity: 'blocker', detail: 'Database unavailable',
+    }] }));
+    expect(await screen.findByText('Не удалось выполнить проверку. Результат неизвестен.')).toBeVisible();
+    expect(screen.queryByText(/Это не означает, что резервных копий нет/)).not.toBeInTheDocument();
   });
 });

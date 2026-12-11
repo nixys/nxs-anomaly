@@ -20,13 +20,13 @@ import { useCreate, useDelete, useScheduleCoverage } from '../api/hooks';
 import { ConfirmDeleteButton, PageHeader, ProvisionedBadge, QueryState } from '../components/common';
 import { ListPager, ListSearch, useReferencePage } from '../components/PagedList';
 import type { ScheduleCoverageItem } from '../api/types';
-import { RoleNotice, useCan } from '../auth/permissions';
+import { RoleNotice, useTeamPermission } from '../auth/permissions';
 import { useI18n } from '../i18n/I18nProvider';
 import { EMPTY_VALUE } from '../i18n/format';
 
 export function SchedulesPage() {
   const { t } = useI18n();
-  const canEdit = useCan('edit');
+  const edit = useTeamPermission('edit');
   const schedules = useReferencePage('schedules');
   const rows = schedules.rows;
   const teams = useReferences('teams', referenceIds(schedules.data, ['team_id']));
@@ -46,12 +46,12 @@ export function SchedulesPage() {
         title={t('schedules.title')}
         description={t('schedules.description')}
         actions={
-          <Button leftSection={<IconCalendarPlus size={16} />} disabled={!canEdit} onClick={() => setCreating(true)}>
+          <Button leftSection={<IconCalendarPlus size={16} />} disabled={!edit.any} onClick={() => setCreating(true)}>
             {t('schedules.add')}
           </Button>
         }
       />
-      <RoleNotice need="edit" />
+      {!edit.any && <RoleNotice need="edit" />}
 
       <Paper withBorder>
         <ListSearch list={rows} />
@@ -77,7 +77,7 @@ export function SchedulesPage() {
                 {rows.items.map((schedule) => (
                   <Table.Tr key={schedule.id}>
                     <Table.Td>
-                      <Group gap={6}>
+                      <Group gap={8}>
                         <Text component={Link} to={`/schedules/${schedule.id}`} size="sm" fw={500}>
                           {schedule.name}
                         </Text>
@@ -128,7 +128,7 @@ export function SchedulesPage() {
                         <ConfirmDeleteButton
                           label={schedule.name}
                           loading={remove.isPending}
-                          disabled={!canEdit || Boolean(schedule.provisioned_by)}
+                          disabled={!edit.forTeam(schedule.team_id) || Boolean(schedule.provisioned_by)}
                           disabledReason={t('common.provisionedHint', { tool: schedule.provisioned_by ?? '' })}
                           onConfirm={() => remove.mutate(schedule.id)}
                         />
@@ -204,6 +204,7 @@ function CreateScheduleModal({ opened, onClose }: { opened: boolean; onClose: ()
 
   const [name, setName] = useState('');
   const [timezone, setTimezone] = useState('UTC');
+  const edit = useTeamPermission('edit');
   const [teamId, setTeamId] = useState<string | null>(null);
   const { t } = useI18n();
 
@@ -230,13 +231,13 @@ function CreateScheduleModal({ opened, onClose }: { opened: boolean; onClose: ()
           value={teamId}
           onChange={setTeamId}
         />
-        <Group justify="flex-end">
+        <Group justify="flex-end" gap="xs">
           <Button variant="default" onClick={onClose}>
             {t('common.cancel')}
           </Button>
           <Button
             loading={create.isPending}
-            disabled={!name.trim()}
+            disabled={!name.trim() || !edit.forTeam(teamId)}
             onClick={() =>
               create.mutate(
                 { name, timezone, team_id: teamId ?? '', shifts: [] },

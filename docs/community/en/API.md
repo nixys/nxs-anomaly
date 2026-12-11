@@ -141,6 +141,14 @@ once the break-glass account is no longer needed.
 
 The roles are ordered: each includes everything the previous one grants.
 
+### Team leads {#teamleads}
+
+Under **Teams**, an administrator selects a member as **Team lead** (`teamlead_id` in the API). Each team has one lead, and a user can lead several teams. The assignment adds configuration and alert permissions for those teams to the user’s existing role, even when team scoping is disabled. Use a base role of `viewer` for someone who should edit only their own teams. Clearing the assignment or removing the member revokes the grant on the next request.
+
+For example, Anna belongs to teams A and B. With the base role `viewer` and a lead assignment on A, she can edit team A’s integrations, schedules and ChatOps channels and acknowledge alerts from its integrations. Her access to team B and unowned resources follows her usual read scope. Global settings still require the appropriate base role.
+
+An administrator can send `{"teamlead_id":"<user_id>"}` to `PUT /api/v1/teams/{id}`. An empty string clears the assignment. In the response to `GET /api/v1/auth/me`, `teamlead_ids` lists the teams with delegated permissions.
+
 ### Team scoping
 
 `NXS_ANOMALY_TEAM_SCOPING=true` limits a signed-in user to the objects of their

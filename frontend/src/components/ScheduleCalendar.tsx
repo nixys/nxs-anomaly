@@ -66,7 +66,7 @@ export function ScheduleCalendar({
         ))}
       </Group>
 
-      <Stack gap={3}>
+      <Stack gap={4}>
         {days.map((day) => (
           <Group key={day} gap="sm" wrap="nowrap">
             <Text size="xs" c="dimmed" w={84} style={{ flexShrink: 0 }}>
@@ -137,13 +137,13 @@ export function ScheduleCalendar({
       </Stack>
 
       <Group gap="lg" mt="sm">
-        <Group gap={6}>
+        <Group gap={8}>
           <Box w={12} h={10} style={{ borderRadius: 2, background: 'var(--mantine-color-blue-6)' }} />
           <Text size="xs" c="dimmed">
             {t('schedule.legendShift')}
           </Text>
         </Group>
-        <Group gap={6}>
+        <Group gap={8}>
           <Box
             w={12}
             h={10}
@@ -158,7 +158,7 @@ export function ScheduleCalendar({
             {t('schedule.legendOverride')}
           </Text>
         </Group>
-        <Group gap={6}>
+        <Group gap={8}>
           <Box
             w={12}
             h={10}

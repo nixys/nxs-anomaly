@@ -153,6 +153,9 @@ func (e *Engine) authorizeItem(ctx context.Context, collection string, item map[
 	case integrationScopedCollections[collection]:
 		integrationID := utils.StrVal(item, "integration_id")
 		if integrationID == "" {
+			if actor.LeadOnly {
+				return errForbiddenTeam(collection)
+			}
 			return nil // not attached to an integration; nothing to scope by
 		}
 		integration, err := e.store.GetItem(ctx, "integrations", integrationID)
@@ -163,6 +166,9 @@ func (e *Engine) authorizeItem(ctx context.Context, collection string, item map[
 		// integration) is treated as unassigned rather than as forbidden: it
 		// carries no team, so no team boundary is being crossed.
 		if integration == nil {
+			if actor.LeadOnly {
+				return errForbiddenTeam(collection)
+			}
 			return nil
 		}
 		if !actor.MayAccessTeam(utils.StrVal(integration, "team_id")) {
@@ -220,4 +226,13 @@ func containsAny(allowed []any, want any) bool {
 		}
 	}
 	return false
+}
+
+func checkLeadOwner(ctx context.Context, collection string, payload map[string]any, create bool) error {
+	a := authz.FromContext(ctx)
+	_, changing := payload["team_id"]
+	if a.LeadOnly && (create || changing) && !a.LeadsTeam(utils.StrVal(payload, "team_id")) {
+		return errForbiddenTeam(collection)
+	}
+	return nil
 }

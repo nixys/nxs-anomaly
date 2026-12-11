@@ -46,6 +46,9 @@ type SMTPConfig struct {
 // DeliveryConfig holds all adapter credentials loaded once at startup.
 type DeliveryConfig struct {
 	TelegramToken string
+	// TelegramRatePerSecond is a cluster-wide bot bucket (burst = rate).
+	// Zero disables proactive pacing; provider cooldowns still apply.
+	TelegramRatePerSecond int
 	// MobilePushURL is the operator-run relay that turns a notification into an
 	// actual push. Empty means this deployment has no mobile transport, and
 	// mobile notifications are skipped rather than reported as delivered.
@@ -284,10 +287,21 @@ func DeliveryConfigFromEnv() DeliveryConfig {
 	proxies := proxySettingsFromEnv()
 	timeout := time.Duration(timeoutSec) * time.Second
 
+	telegramRate := 0
+	if raw := os.Getenv("NXS_ANOMALY_TELEGRAM_RATE_PER_SECOND"); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil && n >= 0 && n <= 1000 {
+			telegramRate = n
+		} else {
+			// An invalid limit must not silently disable the protection.
+			telegramRate = 1
+			slog.Warn("invalid_telegram_rate", "fallback_per_second", telegramRate)
+		}
+	}
 	return DeliveryConfig{
-		TelegramToken:   os.Getenv("NXS_ANOMALY_TELEGRAM_BOT_TOKEN"),
-		MobilePushURL:   strings.TrimSpace(os.Getenv("NXS_ANOMALY_MOBILE_PUSH_URL")),
-		MobilePushToken: os.Getenv("NXS_ANOMALY_MOBILE_PUSH_TOKEN"),
+		TelegramRatePerSecond: telegramRate,
+		TelegramToken:         os.Getenv("NXS_ANOMALY_TELEGRAM_BOT_TOKEN"),
+		MobilePushURL:         strings.TrimSpace(os.Getenv("NXS_ANOMALY_MOBILE_PUSH_URL")),
+		MobilePushToken:       os.Getenv("NXS_ANOMALY_MOBILE_PUSH_TOKEN"),
 		SMTP: SMTPConfig{
 			Host:     os.Getenv("NXS_ANOMALY_SMTP_HOST"),
 			Port:     smtpPort,

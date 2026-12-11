@@ -162,6 +162,7 @@ func (srv *Server) mobileActor(r *http.Request, token string) (authz.Actor, bool
 		role = authz.RoleResponder
 	}
 	actor := userActor(user, role)
+	actor.Mobile = true
 	if err := srv.applyTeamScope(r.Context(), &actor); err != nil {
 		slog.Error("team_scope_lookup_failed", "user_id", actor.ID, "error", err)
 		return authz.Actor{}, false, errAuthUnavailable
@@ -176,15 +177,18 @@ func (srv *Server) mobileActor(r *http.Request, token string) (authz.Actor, bool
 // in when every team's membership is wrong. API keys and the worker are exempt
 // for the same reason they always were — they are not people and have no teams.
 func (srv *Server) applyTeamScope(ctx context.Context, actor *authz.Actor) error {
-	if !srv.cfg.TeamScoping || actor.Kind != authz.KindUser || actor.Role == authz.RoleAdmin {
+	if actor.Kind != authz.KindUser || actor.Role == authz.RoleAdmin || (!srv.cfg.TeamScoping && actor.Can(authz.ActionEdit)) {
 		return nil
 	}
-	teamIDs, err := srv.store.ListTeamIDsForUser(ctx, actor.ID)
+	teamIDs, led, err := srv.store.UserTeams(ctx, actor.ID)
 	if err != nil {
 		return err
 	}
-	actor.TeamIDs = teamIDs
-	actor.TeamScoped = true
+	actor.LeadTeamIDs = led
+	if srv.cfg.TeamScoping {
+		actor.TeamIDs = teamIDs
+		actor.TeamScoped = true
+	}
 	return nil
 }
 
@@ -356,6 +360,49 @@ func isRespondPath(path string) bool {
 	for _, s := range respondSuffixes {
 		if strings.HasSuffix(path, s) {
 			return true
+		}
+	}
+	return false
+}
+
+// Team delegation is opt-in per operation. The engine validates both stored
+// ownership and the requested owner before applying these changes.
+func teamleadRoute(r *http.Request, actor authz.Actor, action authz.Action) bool {
+	if len(actor.LeadTeamIDs) == 0 || actor.Kind != authz.KindUser {
+		return false
+	}
+	if action == authz.ActionRespond {
+		return r.Method == http.MethodPost && isRespondPath(r.URL.Path)
+	}
+	if action != authz.ActionEdit || actor.Mobile {
+		return false
+	}
+	if strings.HasPrefix(r.URL.Path, "/api/v1/teams/") && pathDepth(r.URL.Path, "/api/v1/teams/") == 1 {
+		return r.Method == http.MethodPut && actor.LeadsTeam(lastSegment(r.URL.Path))
+	}
+	for _, base := range []string{"/api/v1/schedules", "/api/v1/integrations", "/api/v1/chatops/channels", "/api/v1/maintenance-windows"} {
+		if r.URL.Path == base {
+			return r.Method == http.MethodPost
+		}
+		tail, ok := strings.CutPrefix(r.URL.Path, base+"/")
+		if !ok {
+			continue
+		}
+		parts := strings.Split(tail, "/")
+		if parts[0] == "" {
+			return false
+		}
+		if len(parts) == 1 {
+			return r.Method == http.MethodPut || r.Method == http.MethodDelete
+		}
+		if base == "/api/v1/integrations" {
+			return len(parts) == 2 && parts[1] == "rotate-key" && r.Method == http.MethodPost
+		}
+		if base == "/api/v1/schedules" {
+			if len(parts) == 2 {
+				return (parts[1] == "override" || parts[1] == "overrides") && r.Method == http.MethodPost
+			}
+			return len(parts) == 3 && parts[1] == "overrides" && (r.Method == http.MethodPatch || r.Method == http.MethodPut || r.Method == http.MethodDelete)
 		}
 	}
 	return false

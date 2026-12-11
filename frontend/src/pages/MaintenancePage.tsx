@@ -1,5 +1,5 @@
 import { useReferences, referenceIds } from '../api/hooks';
-import { ReferenceMultiSelect } from '../components/ReferenceSelect';
+import { ReferenceSelect, ReferenceMultiSelect } from '../components/ReferenceSelect';
 import { useState } from 'react';
 import {
   Badge,
@@ -18,7 +18,7 @@ import { useCreate, useDelete } from '../api/hooks';
 import type { MaintenanceWindow } from '../api/types';
 import { AbsoluteTime, ConfirmDeleteButton, PageHeader, ProvisionedBadge, QueryState } from '../components/common';
 import { ListPager, ListSearch, useReferencePage } from '../components/PagedList';
-import { RoleNotice, useCan } from '../auth/permissions';
+import { RoleNotice, useTeamPermission } from '../auth/permissions';
 import { useI18n } from '../i18n/I18nProvider';
 
 /**
@@ -28,7 +28,7 @@ import { useI18n } from '../i18n/I18nProvider';
  */
 export function MaintenancePage() {
   const { t } = useI18n();
-  const canEdit = useCan('edit');
+  const edit = useTeamPermission('edit');
   const windows = useReferencePage('maintenance-windows');
   const rows = windows.rows;
   const remove = useDelete('maintenance-windows');
@@ -45,12 +45,12 @@ export function MaintenancePage() {
         title={t('maintenance.title')}
         description={t('maintenance.description')}
         actions={
-          <Button leftSection={<IconPlus size={16} />} disabled={!canEdit} onClick={() => setCreating(true)}>
+          <Button leftSection={<IconPlus size={16} />} disabled={!edit.any} onClick={() => setCreating(true)}>
             {t('maintenance.plan')}
           </Button>
         }
       />
-      <RoleNotice need="edit" />
+      {!edit.any && <RoleNotice need="edit" />}
 
       <Paper withBorder>
         <ListSearch list={rows} />
@@ -79,8 +79,8 @@ export function MaintenancePage() {
                         <StateBadge window={window} />
                       </Table.Td>
                       <Table.Td>
-                        <Stack gap={2}>
-                          <Group gap={6}>
+                        <Stack gap={4}>
+                          <Group gap={8}>
                             <Text size="sm" fw={500}>
                               {window.name}
                             </Text>
@@ -115,7 +115,7 @@ export function MaintenancePage() {
                         <ConfirmDeleteButton
                           label={window.name}
                           loading={remove.isPending}
-                          disabled={!canEdit || Boolean(window.provisioned_by)}
+                          disabled={!edit.forTeam(window.team_id) || Boolean(window.provisioned_by)}
                           disabledReason={t('common.provisionedHint', { tool: window.provisioned_by ?? '' })}
                           onConfirm={() => remove.mutate(window.id)}
                         />
@@ -165,6 +165,8 @@ function CreateWindowModal({ opened, onClose }: { opened: boolean; onClose: () =
   const create = useCreate('maintenance-windows');
 
   const [name, setName] = useState('');
+  const edit = useTeamPermission('edit');
+  const [teamId, setTeamId] = useState<string | null>(null);
   const [reason, setReason] = useState('');
   const [integrationIds, setIntegrationIds] = useState<string[]>([]);
   const [startsAt, setStartsAt] = useState('');
@@ -176,6 +178,7 @@ function CreateWindowModal({ opened, onClose }: { opened: boolean; onClose: () =
       {
         name,
         reason,
+        team_id: teamId,
         integration_ids: integrationIds,
         // datetime-local has no zone; the browser's own offset is what the
         // person typing meant, and the API stores UTC.
@@ -214,6 +217,7 @@ function CreateWindowModal({ opened, onClose }: { opened: boolean; onClose: () =
           autosize
           minRows={2}
         />
+        <ReferenceSelect resource="teams" label={t('common.team')} value={teamId} onChange={setTeamId} clearable />
         <ReferenceMultiSelect
           label={t('nav.integrations')}
           description={t('maintenance.sourcesDescription')}
@@ -236,11 +240,11 @@ function CreateWindowModal({ opened, onClose }: { opened: boolean; onClose: () =
             onChange={(event) => setEndsAt(event.currentTarget.value)}
           />
         </Group>
-        <Group justify="flex-end">
+        <Group justify="flex-end" gap="xs">
           <Button variant="default" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button onClick={submit} loading={create.isPending} disabled={!complete}>
+          <Button onClick={submit} loading={create.isPending} disabled={!complete || !edit.forTeam(teamId)}>
             {t('maintenance.plan')}
           </Button>
         </Group>

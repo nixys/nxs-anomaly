@@ -1,3 +1,5 @@
+import { useTeamPermission } from '../auth/permissions';
+import { ReadinessDetail } from '../components/ReadinessDetail';
 import { useReferences, referenceIds } from '../api/hooks';
 import { ReferenceSelect } from '../components/ReferenceSelect';
 import { useCallback, useEffect, useState } from 'react';
@@ -28,6 +30,7 @@ import {
   useCreateChatopsChannel,
   useDeleteChatopsChannel,
   useHealth,
+  useReadiness,
   useUpdateChatopsChannel,
 } from '../api/hooks';
 import qrcode from 'qrcode-generator';
@@ -87,6 +90,8 @@ export function SettingsPage() {
 
 function InstanceTab() {
   const health = useHealth();
+  const readiness = useReadiness();
+  const worker = readiness.data?.checks?.find((check) => check.key === 'worker');
   const { authDisabled, signOut, identity } = useAuth();
   const key = getApiKey();
   const { t, fmt } = useI18n();
@@ -101,7 +106,7 @@ function InstanceTab() {
         {health.isError ? (
           <Alert color="red">{t('settings.healthFailed')}</Alert>
         ) : (
-          <SimpleGrid cols={{ base: 2, sm: 4 }}>
+          <SimpleGrid cols={{ base: 1, xs: 2, sm: 4 }}>
             <Field label={t('common.status')} value={<StatusBadge status={health.data?.status} />} />
             <Field label={t('settings.version')} value={<Text size="sm">{health.data?.version ?? EMPTY_VALUE}</Text>} />
             <Field
@@ -125,6 +130,16 @@ function InstanceTab() {
               value={<AbsoluteTime value={health.data?.last_worker_cycle_at ?? null} />}
             />
           </SimpleGrid>
+        )}
+      </Paper>
+
+      <Paper withBorder p="lg">
+        <Title order={5} mb="md">{t('settings.sharedWorker')}</Title>
+        {readiness.isError ? <Alert color="red">{t('common.loadFailed')}</Alert> : (
+          <Stack gap="xs">
+            {worker && <StatusBadge status={worker.severity === 'ok' ? 'ok' : 'degraded'} />}
+            {worker ? <ReadinessDetail check={worker} /> : <Text size="sm">{EMPTY_VALUE}</Text>}
+          </Stack>
         )}
       </Paper>
 
@@ -351,45 +366,47 @@ function PairMobileCard() {
       </Text>
       {error && <Alert color="red">{error}</Alert>}
       {phones.length > 0 && (
-        <Table verticalSpacing="sm" mb="md">
-          <Table.Thead>
-            <Table.Tr>
-              <Table.Th>{t('settings.mobileDevice')}</Table.Th>
-              <Table.Th>{t('settings.signedIn')}</Table.Th>
-              <Table.Th>{t('settings.expires')}</Table.Th>
-              <Table.Th w={110} />
-            </Table.Tr>
-          </Table.Thead>
-          <Table.Tbody>
-            {phones.map((phone) => (
-              <Table.Tr key={phone.id}>
-                <Table.Td>
-                  {phone.device_name || EMPTY_VALUE}{' '}
-                  <Text span size="xs" c="dimmed">
-                    {phone.platform}
-                  </Text>
-                </Table.Td>
-                <Table.Td>
-                  <AbsoluteTime value={phone.created_at} />
-                </Table.Td>
-                <Table.Td>
-                  <AbsoluteTime value={phone.expires_at} />
-                </Table.Td>
-                <Table.Td>
-                  <Button
-                    size="compact-sm"
-                    variant="light"
-                    color="red"
-                    loading={revoking === phone.id}
-                    onClick={() => void revoke(phone.id)}
-                  >
-                    {t('settings.revoke')}
-                  </Button>
-                </Table.Td>
+        <Table.ScrollContainer minWidth={600} mb="md">
+          <Table verticalSpacing="sm">
+            <Table.Thead>
+              <Table.Tr>
+                <Table.Th>{t('settings.mobileDevice')}</Table.Th>
+                <Table.Th>{t('settings.signedIn')}</Table.Th>
+                <Table.Th>{t('settings.expires')}</Table.Th>
+                <Table.Th w={110} />
               </Table.Tr>
-            ))}
-          </Table.Tbody>
-        </Table>
+            </Table.Thead>
+            <Table.Tbody>
+              {phones.map((phone) => (
+                <Table.Tr key={phone.id}>
+                  <Table.Td>
+                    {phone.device_name || EMPTY_VALUE}{' '}
+                    <Text span size="xs" c="dimmed">
+                      {phone.platform}
+                    </Text>
+                  </Table.Td>
+                  <Table.Td>
+                    <AbsoluteTime value={phone.created_at} />
+                  </Table.Td>
+                  <Table.Td>
+                    <AbsoluteTime value={phone.expires_at} />
+                  </Table.Td>
+                  <Table.Td>
+                    <Button
+                      size="compact-sm"
+                      variant="light"
+                      color="red"
+                      loading={revoking === phone.id}
+                      onClick={() => void revoke(phone.id)}
+                    >
+                      {t('settings.revoke')}
+                    </Button>
+                  </Table.Td>
+                </Table.Tr>
+              ))}
+            </Table.Tbody>
+          </Table>
+        </Table.ScrollContainer>
       )}
       <Button variant="light" loading={busy} onClick={() => void start()}>
         {t('settings.mobilePair')}
@@ -497,10 +514,12 @@ function WebhookCell({
   channel,
   onSave,
   saving,
+  disabled,
 }: {
   channel: ChatopsChannel;
   onSave: (webhookUrl: string) => void;
   saving: boolean;
+  disabled: boolean;
 }) {
   const { t } = useI18n();
   const [value, setValue] = useState(channel.webhook_url ?? '');
@@ -509,6 +528,7 @@ function WebhookCell({
     <Group gap={4} wrap="nowrap">
       <TextInput
         size="xs"
+        disabled={disabled}
         placeholder="https://hooks.slack.com/…"
         value={value}
         onChange={(event) => setValue(event.currentTarget.value)}
@@ -518,7 +538,7 @@ function WebhookCell({
       <ActionIcon
         variant="subtle"
         aria-label={t('settings.saveWebhookFor', { name: channel.name })}
-        disabled={!dirty}
+        disabled={disabled || !dirty}
         loading={saving && dirty}
         onClick={() => onSave(value)}
       >
@@ -530,6 +550,7 @@ function WebhookCell({
 
 function ChatopsTab() {
   const { t } = useI18n();
+  const edit = useTeamPermission('edit');
   const channels = useChatopsChannels();
   const messages = useChatopsMessages();
   const teams = useReferences('teams', referenceIds(channels.data, ['team_id']));
@@ -547,7 +568,7 @@ function ChatopsTab() {
         <Text size="sm" c="dimmed">
           {t('settings.chatopsHelp')}
         </Text>
-        <Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)}>
+        <Button disabled={!edit.any} leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)}>
           {t('settings.addChannel')}
         </Button>
       </Group>
@@ -559,91 +580,94 @@ function ChatopsTab() {
           emptyLabel={t('settings.noChannels')}
         >
           {(data) => (
-            <Table highlightOnHover verticalSpacing="sm">
-              <Table.Thead>
-                <Table.Tr>
-                  <Table.Th>{t('common.name')}</Table.Th>
-                  <Table.Th w={130}>{t('settings.platform')}</Table.Th>
-                  <Table.Th w={230}>{t('settings.incomingWebhook')}</Table.Th>
-                  <Table.Th w={200}>{t('settings.boundTo')}</Table.Th>
-                  <Table.Th w={140}>{t('settings.commands')}</Table.Th>
-                  <Table.Th w={150}>{t('nav.notifications')}</Table.Th>
-                  <Table.Th w={60} />
-                </Table.Tr>
-              </Table.Thead>
-              <Table.Tbody>
-                {data.items.map((channel) => (
-                  <Table.Tr key={channel.id}>
-                    <Table.Td>
-                      <Group gap={6}>
-                        <Text size="sm" fw={500}>
-                          {channel.name}
-                        </Text>
-                        <ProvisionedBadge by={channel.provisioned_by} />
-                      </Group>
-                    </Table.Td>
-                    <Table.Td>
-                      <Badge variant="light" tt="none">
-                        {channel.platform}
-                      </Badge>
-                    </Table.Td>
-                    <Table.Td>
-                      <WebhookCell
-                        channel={channel}
-                        onSave={(webhook_url) =>
-                          update.mutate({ id: channel.id, body: { webhook_url } })
-                        }
-                        saving={update.isPending}
-                      />
-                    </Table.Td>
-                    <Table.Td>
-                      <Text size="sm">
-                        {channel.team_id
-                          ? `team: ${teamName.get(channel.team_id) ?? channel.team_id}`
-                          : channel.user_id
-                            ? `user: ${userName.get(channel.user_id) ?? channel.user_id}`
-                            : EMPTY_VALUE}
-                      </Text>
-                    </Table.Td>
-                    <Table.Td>
-                      <Switch
-                        checked={Boolean(channel.commands_enabled)}
-                        disabled={Boolean(channel.provisioned_by)}
-                        onChange={(event) =>
-                          update.mutate({
-                            id: channel.id,
-                            body: { commands_enabled: event.currentTarget.checked },
-                          })
-                        }
-                        aria-label={t('settings.toggleCommands')}
-                      />
-                    </Table.Td>
-                    <Table.Td>
-                      <Switch
-                        checked={Boolean(channel.notifications_enabled)}
-                        disabled={Boolean(channel.provisioned_by)}
-                        onChange={(event) =>
-                          update.mutate({
-                            id: channel.id,
-                            body: { notifications_enabled: event.currentTarget.checked },
-                          })
-                        }
-                        aria-label={t('settings.toggleNotifications')}
-                      />
-                    </Table.Td>
-                    <Table.Td>
-                      <ConfirmDeleteButton
-                        label={channel.name}
-                        loading={remove.isPending}
-                        disabled={Boolean(channel.provisioned_by)}
-                        disabledReason={t('common.provisionedHint', { tool: channel.provisioned_by ?? '' })}
-                        onConfirm={() => remove.mutate(channel.id)}
-                      />
-                    </Table.Td>
+            <Table.ScrollContainer minWidth={960}>
+              <Table highlightOnHover verticalSpacing="sm">
+                <Table.Thead>
+                  <Table.Tr>
+                    <Table.Th>{t('common.name')}</Table.Th>
+                    <Table.Th w={130}>{t('settings.platform')}</Table.Th>
+                    <Table.Th w={230}>{t('settings.incomingWebhook')}</Table.Th>
+                    <Table.Th w={200}>{t('settings.boundTo')}</Table.Th>
+                    <Table.Th w={140}>{t('settings.commands')}</Table.Th>
+                    <Table.Th w={150}>{t('nav.notifications')}</Table.Th>
+                    <Table.Th w={60} />
                   </Table.Tr>
-                ))}
-              </Table.Tbody>
-            </Table>
+                </Table.Thead>
+                <Table.Tbody>
+                  {data.items.map((channel) => (
+                    <Table.Tr key={channel.id}>
+                      <Table.Td>
+                        <Group gap={8}>
+                          <Text size="sm" fw={500}>
+                            {channel.name}
+                          </Text>
+                          <ProvisionedBadge by={channel.provisioned_by} />
+                        </Group>
+                      </Table.Td>
+                      <Table.Td>
+                        <Badge variant="light" tt="none">
+                          {channel.platform}
+                        </Badge>
+                      </Table.Td>
+                      <Table.Td>
+                        <WebhookCell
+                          channel={channel}
+                          disabled={!edit.forTeam(channel.team_id) || Boolean(channel.provisioned_by)}
+                          onSave={(webhook_url) =>
+                            update.mutate({ id: channel.id, body: { webhook_url } })
+                          }
+                          saving={update.isPending}
+                        />
+                      </Table.Td>
+                      <Table.Td>
+                        <Text size="sm">
+                          {channel.team_id
+                            ? `team: ${teamName.get(channel.team_id) ?? channel.team_id}`
+                            : channel.user_id
+                              ? `user: ${userName.get(channel.user_id) ?? channel.user_id}`
+                              : EMPTY_VALUE}
+                        </Text>
+                      </Table.Td>
+                      <Table.Td>
+                        <Switch
+                          checked={Boolean(channel.commands_enabled)}
+                          disabled={!edit.forTeam(channel.team_id) || Boolean(channel.provisioned_by)}
+                          onChange={(event) =>
+                            update.mutate({
+                              id: channel.id,
+                              body: { commands_enabled: event.currentTarget.checked },
+                            })
+                          }
+                          aria-label={t('settings.toggleCommands')}
+                        />
+                      </Table.Td>
+                      <Table.Td>
+                        <Switch
+                          checked={Boolean(channel.notifications_enabled)}
+                          disabled={!edit.forTeam(channel.team_id) || Boolean(channel.provisioned_by)}
+                          onChange={(event) =>
+                            update.mutate({
+                              id: channel.id,
+                              body: { notifications_enabled: event.currentTarget.checked },
+                            })
+                          }
+                          aria-label={t('settings.toggleNotifications')}
+                        />
+                      </Table.Td>
+                      <Table.Td>
+                        <ConfirmDeleteButton
+                          label={channel.name}
+                          loading={remove.isPending}
+                          disabled={!edit.forTeam(channel.team_id) || Boolean(channel.provisioned_by)}
+                          disabledReason={!edit.forTeam(channel.team_id) ? t('permissions.needEdit') : t('common.provisionedHint', { tool: channel.provisioned_by ?? '' })}
+                          onConfirm={() => remove.mutate(channel.id)}
+                        />
+                      </Table.Td>
+                    </Table.Tr>
+                  ))}
+                </Table.Tbody>
+              </Table>
+            </Table.ScrollContainer>
           )}
         </QueryState>
       </Paper>
@@ -658,47 +682,49 @@ function ChatopsTab() {
           emptyLabel={t('settings.noMessages')}
         >
           {(data) => (
-            <Table>
-              <Table.Thead>
-                <Table.Tr>
-                  <Table.Th w={110}>{t('settings.direction')}</Table.Th>
-                  <Table.Th w={150}>{t('settings.actor')}</Table.Th>
-                  <Table.Th>{t('settings.commandResponse')}</Table.Th>
-                  <Table.Th w={180}>{t('settings.when')}</Table.Th>
-                </Table.Tr>
-              </Table.Thead>
-              <Table.Tbody>
-                {data.items.map((message) => (
-                  <Table.Tr key={message.id}>
-                    <Table.Td>
-                      <Badge variant="default" tt="none">
-                        {message.direction}
-                      </Badge>
-                    </Table.Td>
-                    <Table.Td>
-                      <Text size="sm">{message.actor || EMPTY_VALUE}</Text>
-                    </Table.Td>
-                    <Table.Td>
-                      <Stack gap={2}>
-                        {message.command && (
-                          <Text size="sm" ff="monospace">
-                            {message.command}
-                          </Text>
-                        )}
-                        {chatopsResponseText(message.response) && (
-                          <Text size="xs" c="dimmed" lineClamp={2}>
-                            {chatopsResponseText(message.response)}
-                          </Text>
-                        )}
-                      </Stack>
-                    </Table.Td>
-                    <Table.Td>
-                      <AbsoluteTime value={message.created_at} />
-                    </Table.Td>
+            <Table.ScrollContainer minWidth={640}>
+              <Table>
+                <Table.Thead>
+                  <Table.Tr>
+                    <Table.Th w={110}>{t('settings.direction')}</Table.Th>
+                    <Table.Th w={150}>{t('settings.actor')}</Table.Th>
+                    <Table.Th>{t('settings.commandResponse')}</Table.Th>
+                    <Table.Th w={180}>{t('settings.when')}</Table.Th>
                   </Table.Tr>
-                ))}
-              </Table.Tbody>
-            </Table>
+                </Table.Thead>
+                <Table.Tbody ff="monospace">
+                  {data.items.map((message) => (
+                    <Table.Tr key={message.id}>
+                      <Table.Td>
+                        <Badge variant="default" tt="none">
+                          {message.direction}
+                        </Badge>
+                      </Table.Td>
+                      <Table.Td>
+                        <Text size="sm">{message.actor || EMPTY_VALUE}</Text>
+                      </Table.Td>
+                      <Table.Td>
+                        <Stack gap={4}>
+                          {message.command && (
+                            <Text size="sm" ff="monospace">
+                              {message.command}
+                            </Text>
+                          )}
+                          {chatopsResponseText(message.response) && (
+                            <Text size="xs" c="dimmed" lineClamp={2}>
+                              {chatopsResponseText(message.response)}
+                            </Text>
+                          )}
+                        </Stack>
+                      </Table.Td>
+                      <Table.Td>
+                        <AbsoluteTime value={message.created_at} />
+                      </Table.Td>
+                    </Table.Tr>
+                  ))}
+                </Table.Tbody>
+              </Table>
+            </Table.ScrollContainer>
           )}
         </QueryState>
       </Paper>
@@ -715,6 +741,7 @@ function ChannelModal({ opened, onClose }: { opened: boolean; onClose: () => voi
 
   const [name, setName] = useState('');
   const [platform, setPlatform] = useState('telegram');
+  const edit = useTeamPermission('edit');
   const [teamId, setTeamId] = useState<string | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
 
@@ -752,13 +779,13 @@ function ChannelModal({ opened, onClose }: { opened: boolean; onClose: () => voi
           value={userId}
           onChange={setUserId}
         />
-        <Group justify="flex-end">
+        <Group justify="flex-end" gap="xs">
           <Button variant="default" onClick={onClose}>
             {t('common.cancel')}
           </Button>
           <Button
             loading={create.isPending}
-            disabled={!name.trim()}
+            disabled={!name.trim() || !edit.forTeam(teamId)}
             onClick={() =>
               create.mutate(
                 {

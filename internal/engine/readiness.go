@@ -61,6 +61,7 @@ const backupMaxAge = 26 * time.Hour
 
 // readinessCheck is one answerable question about the installation.
 type readinessCheck struct {
+	Code     string   // stable finding code for localized summaries
 	Key      string   // stable identifier, safe to match on
 	Title    string   // human-readable question
 	Severity string   // ok | warning | blocker
@@ -71,6 +72,7 @@ type readinessCheck struct {
 func (c readinessCheck) toMap() map[string]any {
 	return map[string]any{
 		"key":      c.Key,
+		"code":     c.Code,
 		"title":    c.Title,
 		"severity": c.Severity,
 		"detail":   c.Detail,
@@ -177,10 +179,12 @@ func (e *Engine) checkDatabase(ctx context.Context) readinessCheck {
 	c := readinessCheck{Key: "database", Title: "Database reachable"}
 	if err := e.store.Ping(ctx); err != nil {
 		c.Severity = ReadinessBlocker
+		c.Code = "database_unreachable"
 		c.Detail = "the database did not answer: " + err.Error()
 		return c
 	}
 	c.Severity = ReadinessOK
+	c.Code = "database_ok"
 	c.Detail = "the database answered."
 	return c
 }
@@ -189,29 +193,34 @@ func checkWorker(meta map[string]any, metaErr error, now time.Time) readinessChe
 	c := readinessCheck{Key: "worker", Title: "Escalation worker running"}
 	if metaErr != nil {
 		c.Severity = ReadinessBlocker
+		c.Code = "worker_read_failed"
 		c.Detail = "could not read the worker heartbeat: " + metaErr.Error()
 		return c
 	}
 	raw := utils.StrVal(meta, metaWorkerHeartbeat)
 	if raw == "" {
 		c.Severity = ReadinessBlocker
+		c.Code = "worker_missing"
 		c.Detail = "no worker cycle has ever been recorded — nothing will escalate, deliver or retry."
 		return c
 	}
 	at, err := utils.ParseDatetime(raw)
 	if err != nil {
 		c.Severity = ReadinessBlocker
+		c.Code = "worker_invalid"
 		c.Detail = "the worker heartbeat is unreadable: " + raw
 		return c
 	}
 	age := now.Sub(at)
 	if age > workerHeartbeatMaxAge {
 		c.Severity = ReadinessBlocker
+		c.Code = "worker_stale"
 		c.Detail = fmt.Sprintf("the last worker cycle was %s ago (limit %s) — escalation and delivery have stopped.",
 			roundedAge(age), workerHeartbeatMaxAge)
 		return c
 	}
 	c.Severity = ReadinessOK
+	c.Code = "worker_ok"
 	c.Detail = "the worker completed a cycle " + roundedAge(age) + " ago."
 	return c
 }
@@ -228,10 +237,12 @@ func (e *Engine) checkIntegrations(ctx context.Context) readinessCheck {
 		// lose an alert, because no alert can arrive. It is an unfinished setup,
 		// which is what the wizard is for.
 		c.Severity = ReadinessWarning
+		c.Code = "integrations_missing"
 		c.Detail = "no integration exists yet, so no alerts can arrive."
 		return c
 	}
 	c.Severity = ReadinessOK
+	c.Code = "integrations_ok"
 	c.Detail = fmt.Sprintf("%d integration(s) can receive alerts.", len(visible))
 	return c
 }
@@ -276,11 +287,13 @@ func (e *Engine) checkRouting(ctx context.Context) readinessCheck {
 	}
 	if len(broken) > 0 {
 		c.Severity = ReadinessBlocker
+		c.Code = "routing_broken"
 		c.Detail = "alerts matching these routes would be received and then page nobody."
 		c.Items = broken
 		return c
 	}
 	c.Severity = ReadinessOK
+	c.Code = "routing_ok"
 	c.Detail = "every route ends at a chain with at least one step."
 	return c
 }
@@ -352,17 +365,20 @@ func (e *Engine) checkNotificationTargets(ctx context.Context) readinessCheck {
 
 	if len(unreachable) > 0 {
 		c.Severity = ReadinessBlocker
+		c.Code = "targets_unreachable"
 		c.Detail = "these people can be selected to page but no transport can reach them."
 		c.Items = unreachable
 		return c
 	}
 	c.Severity = ReadinessOK
 	if len(pageable) == 0 {
+		c.Code = "targets_missing"
 		c.Detail = "no chain or schedule names anyone yet."
 		c.Severity = ReadinessWarning
 		return c
 	}
-	c.Detail = fmt.Sprintf("all %d people a chain or schedule can select have a working transport.", len(pageable))
+	c.Code = "targets_ok"
+	c.Detail = fmt.Sprintf("all %d people a chain or schedule can select have a configured transport; actual delivery has not been tested.", len(pageable))
 	return c
 }
 
@@ -462,6 +478,7 @@ func (e *Engine) checkTeamScoping(ctx context.Context) readinessCheck {
 		// a flag this build does not read — advice that does nothing is worse
 		// than silence, because it costs the reader a trip to find that out.
 		c.Severity = ReadinessOK
+		c.Code = "scoping_unavailable"
 		c.Detail = "every operator sees and can page through every integration and schedule. " +
 			"This edition has no team boundary; limiting visibility per team is an enterprise feature."
 		return c
@@ -471,6 +488,7 @@ func (e *Engine) checkTeamScoping(ctx context.Context) readinessCheck {
 		// can page every service" is a statement somebody should have made on
 		// purpose, and this is where they see that they did.
 		c.Severity = ReadinessWarning
+		c.Code = "scoping_disabled"
 		c.Detail = "team scoping is off: every operator sees and can page through every integration and schedule. " +
 			"Correct for a single trust domain; set NXS_ANOMALY_TEAM_SCOPING=true for a multi-team install."
 		return c
@@ -492,11 +510,13 @@ func (e *Engine) checkTeamScoping(ctx context.Context) readinessCheck {
 
 	if len(unassigned) > 0 {
 		c.Severity = ReadinessBlocker
+		c.Code = "scoping_unassigned"
 		c.Detail = fmt.Sprintf("team scoping is on, but %d object(s) belong to no team and are therefore visible to everyone.", len(unassigned))
 		c.Items = unassigned
 		return c
 	}
 	c.Severity = ReadinessOK
+	c.Code = "scoping_ok"
 	c.Detail = "team scoping is on and every integration and schedule belongs to a team."
 	return c
 }
@@ -575,17 +595,20 @@ func (e *Engine) checkScheduleCoverage(ctx context.Context) readinessCheck {
 
 	if len(blocking) > 0 {
 		c.Severity = ReadinessBlocker
+		c.Code = "coverage_gaps"
 		c.Detail = "an escalation chain pages through these schedules and they have holes."
 		c.Items = blocking
 		return c
 	}
 	if len(warning) > 0 {
 		c.Severity = ReadinessWarning
+		c.Code = "coverage_warnings"
 		c.Detail = "these schedules have holes that no chain depends on right now, or put several people on call at once."
 		c.Items = warning
 		return c
 	}
 	c.Severity = ReadinessOK
+	c.Code = "coverage_ok"
 	c.Detail = "every schedule a chain depends on is covered."
 	return c
 }
@@ -598,22 +621,26 @@ func (e *Engine) checkBackup(meta map[string]any, metaErr error, now time.Time) 
 	raw := utils.StrVal(meta, metaLastBackupAt)
 	if raw == "" {
 		c.Severity = ReadinessBlocker
-		c.Detail = "no backup has ever been reported — see BACKUP_RESTORE.md in the documentation for how the backup job reports one."
+		c.Code = "backup_missing"
+		c.Detail = "no successful backup has been reported; this does not prove that no backup exists. See BACKUP_RESTORE.md for reporting after a successful backup."
 		return c
 	}
 	at, err := utils.ParseDatetime(raw)
 	if err != nil {
 		c.Severity = ReadinessBlocker
+		c.Code = "backup_invalid"
 		c.Detail = "the last reported backup timestamp is unreadable: " + raw
 		return c
 	}
 	age := now.Sub(at)
 	if age > backupMaxAge {
 		c.Severity = ReadinessBlocker
+		c.Code = "backup_stale"
 		c.Detail = fmt.Sprintf("the last reported backup was %s ago (limit %s).", roundedAge(age), backupMaxAge)
 		return c
 	}
 	c.Severity = ReadinessOK
+	c.Code = "backup_ok"
 	c.Detail = "the last backup was reported " + roundedAge(age) + " ago."
 	return c
 }
@@ -704,6 +731,7 @@ func (e *Engine) recordWorkerHeartbeat(ctx context.Context) {
 // reported as a problem, never as a pass.
 func failedCheck(c readinessCheck, err error) readinessCheck {
 	c.Severity = ReadinessBlocker
+	c.Code = "check_failed"
 	c.Detail = "this check could not run: " + err.Error()
 	return c
 }
@@ -775,6 +803,7 @@ func (e *Engine) checkChannelPolicy(ctx context.Context) readinessCheck {
 	p := e.deliveryCfg.Channels
 	if len(p.Blocked) == 0 && len(p.EgressAllowlist) == 0 {
 		c.Severity = ReadinessOK
+		c.Code = "channel_policy_unset"
 		c.Detail = "no outbound channel policy is configured: every channel this build supports may be used, to any destination. " +
 			"Set NXS_ANOMALY_BLOCKED_CHANNELS and/or NXS_ANOMALY_EGRESS_ALLOWLIST to state a boundary."
 		return c
@@ -853,12 +882,14 @@ func (e *Engine) checkChannelPolicy(ctx context.Context) readinessCheck {
 		strings.Join(p.BlockedList(), ","), p.EgressAllowlistRaw())
 	if len(offending) > 0 {
 		c.Severity = ReadinessBlocker
+		c.Code = "channel_policy_refused"
 		c.Detail = fmt.Sprintf("%d configured destination(s) are refused by the outbound policy and will never be contacted, "+
 			"while the roster shows them as ways to reach somebody. %s", len(offending), stated)
 		c.Items = dedupe(offending)
 		return c
 	}
 	c.Severity = ReadinessOK
+	c.Code = "channel_policy_ok"
 	c.Detail = "every configured notification target, escalation webhook and ChatOps channel is permitted. " + stated
 	return c
 }
@@ -885,12 +916,14 @@ func (e *Engine) checkDataRetention(_ context.Context) readinessCheck {
 	c.Items = horizons
 	if p.Unset() {
 		c.Severity = ReadinessWarning
+		c.Code = "retention_unset"
 		c.Detail = "no retention horizon is set for the audit trail, notifications, delivery attempts or web sessions: " +
 			"they are kept indefinitely, including the personal data they carry. See DATA_INVENTORY.md in the documentation."
 		return c
 	}
 	c.Severity = ReadinessOK
-	c.Detail = "every category has a stated horizon; the worker's retention sweep reports what it deletes as nxs_anomaly_retention_deleted_total."
+	c.Code = "retention_configured"
+	c.Detail = "configured retention horizons are listed below; categories without a limit are kept indefinitely. The worker's retention sweep reports what it deletes as nxs_anomaly_retention_deleted_total."
 	return c
 }
 

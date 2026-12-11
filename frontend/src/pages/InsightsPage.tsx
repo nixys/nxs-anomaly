@@ -235,7 +235,7 @@ export function InsightsPage() {
                   {data.items.map((item) => (
                     <Table.Tr key={item.alert_group.id}>
                       <Table.Td>
-                        <Stack gap={2}>
+                        <Stack gap={4}>
                           <Anchor
                             component={Link}
                             to={`/alert-groups/${item.alert_group.id}`}

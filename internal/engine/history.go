@@ -103,6 +103,7 @@ func (e *Engine) GetHistory(ctx context.Context, filters map[string]any) (map[st
 	}
 
 	attempts, _ := e.store.ListItemsIn(ctx, "notification_delivery_attempts", "notification_id", notifIDs)
+	attempts = redactListForReader(ctx, "notification_delivery_attempts", attempts)
 	attemptsByNotif := map[string][]map[string]any{}
 	for _, a := range attempts {
 		nid := utils.StrVal(a, "notification_id")
@@ -132,6 +133,7 @@ func (e *Engine) GetHistory(ctx context.Context, filters map[string]any) (map[st
 
 	items := []map[string]any{}
 	for _, group := range groups {
+		group = redactForReader(ctx, "alert_groups", group)
 		g := model.WrapAlertGroup(group)
 		gid := g.ID()
 		groupNotifs := notifsByGroup[gid]
@@ -193,7 +195,7 @@ func (e *Engine) GetDeliveryAttempts(ctx context.Context, notificationID string,
 	if err != nil {
 		return nil, err
 	}
-	return pageEnvelope(items, total, limit, offset), nil
+	return pageEnvelope(redactListForReader(ctx, "notification_delivery_attempts", items), total, limit, offset), nil
 }
 
 // DebugRoute simulates route selection and notification preview without ingesting.

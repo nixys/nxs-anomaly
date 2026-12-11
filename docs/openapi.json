@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "nxs-anomaly native API",
-    "version": "1.12.1",
+    "version": "1.12.6",
     "description": "The native /api/v1 contract for nxs-anomaly (API, worker, frontend). This is the authoritative contract; the Grafana-compatibility surface under /api/internal/v1 is a compatibility shim and is NOT part of this contract. The core payloads — user, team, schedule, escalation chain, integration, alert group, alert, notification, delivery attempt — are modelled field by field, with `required` reflecting exactly the keys the engine writes unconditionally; every one still allows additional properties because the underlying storage is JSONB. Remaining resources use the open `Entity` schema. Drift between this document and the router is gated by internal/server/openapi_contract_test.go, and the frontend compiles against types generated from this file (frontend/src/api/schema.d.ts).",
     "license": {
       "name": "Apache-2.0"
@@ -3341,7 +3341,10 @@
               "routing",
               "notification_targets",
               "schedule_coverage",
-              "backup"
+              "backup",
+              "team_scoping",
+              "channel_policy",
+              "data_retention"
             ]
           },
           "title": {
@@ -3367,6 +3370,10 @@
               "type": "string"
             },
             "description": "The specific objects at fault."
+          },
+          "code": {
+            "type": "string",
+            "description": "Stable finding code for localized summaries. Unknown or absent codes must fall back to detail."
           }
         },
         "additionalProperties": true
@@ -3564,6 +3571,16 @@
               }
             },
             "additionalProperties": false
+          },
+          "teamlead_ids": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Teams for which the signed-in user has delegated teamlead rights."
           },
           "team_scoped": {
             "type": "boolean"
@@ -3818,6 +3835,10 @@
           },
           "name": {
             "type": "string"
+          },
+          "teamlead_id": {
+            "type": "string",
+            "description": "Member assigned team editor permissions by an administrator. Omit on update to preserve the assignment, use an empty string to revoke."
           },
           "member_ids": {
             "type": "array",

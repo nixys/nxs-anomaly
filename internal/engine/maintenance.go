@@ -96,6 +96,9 @@ func activeMaintenance(windows map[string]map[string]any, integrationID string, 
 // ── CRUD ──────────────────────────────────────────────────────────────────────
 
 func (e *Engine) CreateMaintenanceWindow(ctx context.Context, payload map[string]any) (map[string]any, error) {
+	if err := checkLeadOwner(ctx, "maintenance_windows", payload, true); err != nil {
+		return nil, err
+	}
 	if err := utils.EnsureRequired(payload, []string{"name", "starts_at", "ends_at"}); err != nil {
 		return nil, errValidation(err.Error())
 	}
@@ -107,7 +110,7 @@ func (e *Engine) CreateMaintenanceWindow(ctx context.Context, payload map[string
 	if err != nil {
 		return nil, err
 	}
-	if err := e.ensureItemsExist(ctx, "integrations", "unknown integrations", integrationIDs); err != nil {
+	if err := e.validateWindowIntegrations(ctx, integrationIDs); err != nil {
 		return nil, err
 	}
 	teamID := nilIfEmpty(utils.StrVal(payload, "team_id"))
@@ -146,6 +149,9 @@ func (e *Engine) CreateMaintenanceWindow(ctx context.Context, payload map[string
 }
 
 func (e *Engine) UpdateMaintenanceWindow(ctx context.Context, windowID string, payload map[string]any) (map[string]any, error) {
+	if err := checkLeadOwner(ctx, "maintenance_windows", payload, false); err != nil {
+		return nil, err
+	}
 	ts := utils.ToISO(utils.UTCNow())
 	// Both bounds are validated together, so a payload that moves only one of
 	// them is checked against the stored value of the other rather than against
@@ -183,18 +189,39 @@ func (e *Engine) UpdateMaintenanceWindow(ctx context.Context, windowID string, p
 		if err != nil {
 			return nil, err
 		}
-		if err := e.ensureItemsExist(ctx, "integrations", "unknown integrations", integrationIDs); err != nil {
+		if err := e.validateWindowIntegrations(ctx, integrationIDs); err != nil {
 			return nil, err
 		}
 	}
 
-	result, err := e.store.UpdateCollectionsFiltered(ctx,
-		[]store.LoadSpec{{Collection: "maintenance_windows"}},
+	loads := loadItems("maintenance_windows", windowID)
+	if authz.FromContext(ctx).LeadOnly {
+		ids := integrationIDs
+		if ids == nil {
+			ids = anyToStringSlice(existing["integration_ids"])
+		}
+		loads = append(loads, loadItems("integrations", ids...)...)
+	}
+	result, err := e.store.UpdateCollectionsFiltered(ctx, loads,
 		[]string{"maintenance_windows"},
 		func(state *store.State) (any, error) {
 			window, ok := state.MaintenanceWindows[windowID]
 			if !ok {
 				return nil, errNotFound("maintenance window not found")
+			}
+			if authz.FromContext(ctx).LeadOnly {
+				if err := e.authorizeItem(ctx, "maintenance_windows", window); err != nil {
+					return nil, err
+				}
+				ids := integrationIDs
+				if ids == nil {
+					ids = anyToStringSlice(window["integration_ids"])
+				}
+				for _, id := range ids {
+					if !authz.FromContext(ctx).LeadsTeam(utils.StrVal(state.Integrations[id], "team_id")) {
+						return nil, errForbidden("integration outside managed teams")
+					}
+				}
 			}
 			if name := utils.StrVal(payload, "name"); name != "" {
 				window["name"] = name
@@ -291,4 +318,16 @@ func silenceForMaintenance(g model.AlertGroup, window map[string]any, now time.T
 		"Silenced by maintenance window "+name,
 		map[string]any{"window_id": utils.StrVal(window, "id"), "until": utils.ToISO(ends)})
 	return true
+}
+
+func (e *Engine) validateWindowIntegrations(ctx context.Context, ids []string) error {
+	if authz.FromContext(ctx).LeadOnly {
+		for _, id := range ids {
+			if _, err := e.GetItem(ctx, "integrations", id); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	return e.ensureItemsExist(ctx, "integrations", "unknown integrations", ids)
 }

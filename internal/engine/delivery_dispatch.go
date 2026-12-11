@@ -173,17 +173,26 @@ func (e *Engine) deliverNotificationViaAdapter(ctx context.Context, ntf map[stri
 
 // sendTelegramOutcome wraps the Telegram adapter in the outcome contract.
 func (e *Engine) sendTelegramOutcome(ctx context.Context, chatID, text, groupID string, shift telegramShiftOptions) deliveryOutcome {
-	status, errMsg, providerResp := sendTelegram(ctx, e.deliveryCfg.clientFor("telegram"), chatID, text,
+	var key string
+	if e.deliveryCfg.TelegramToken != "" && chatID != "" {
+		var gate deliveryOutcome
+		key, gate = e.telegramPermit(ctx)
+		if !gate.DeferredUntil.IsZero() {
+			return gate
+		}
+	}
+	res := sendTelegram(ctx, e.deliveryCfg.clientFor("telegram"), chatID, text,
 		e.deliveryCfg.TelegramToken, groupID, shift, e.deliveryCfg.PublicURL)
-	if status == "delivered" {
-		return delivered(strDefault(providerResp, "telegram_sendMessage"), 200, "")
+	if res.Code == 429 && key != "" {
+		delay := res.RetryAfter
+		if delay <= 0 {
+			delay = time.Second
+		}
+		if err := e.store.ExtendDeliveryCooldown(ctx, key, delay); err != nil {
+			slog.Warn("telegram_cooldown_write_failed", "error", err)
+		}
 	}
-	// A missing bot token is a configuration gap, not a transport failure:
-	// retrying it four times and dead-lettering says the wrong thing.
-	if e.deliveryCfg.TelegramToken == "" {
-		return skipped(skipNotConfigured, "NXS_ANOMALY_TELEGRAM_BOT_TOKEN is not set")
-	}
-	return failed("telegram_sendMessage", errMsg, 0, "")
+	return res
 }
 
 // AnswerTelegramCallback closes the loading state on a tapped inline button and

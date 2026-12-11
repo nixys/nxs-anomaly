@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -184,6 +185,31 @@ func (e *Engine) ToggleUserDuty(ctx context.Context, userID string, onDuty bool)
 
 // ── Teams ─────────────────────────────────────────────────────────────────────
 
+// setTeamlead validates the assignment against the final membership in this write.
+func setTeamlead(ctx context.Context, team, payload map[string]any) error {
+	lead := utils.StrVal(team, "teamlead_id")
+	members := anyToStringSlice(team["member_ids"])
+	if raw, supplied := payload["teamlead_id"]; supplied {
+		wanted, ok := raw.(string)
+		if raw != nil && !ok {
+			return errValidation("teamlead_id must be a user ID")
+		}
+		if wanted != lead && !authz.FromContext(ctx).Can(authz.ActionAdmin) {
+			return errForbidden("assigning teamlead requires admin")
+		}
+		if wanted != "" && !slices.Contains(members, wanted) {
+			return errValidation("teamlead must be a team member")
+		}
+		lead = wanted
+	}
+	if lead != "" && slices.Contains(members, lead) {
+		team["teamlead_id"] = lead
+	} else {
+		delete(team, "teamlead_id")
+	}
+	return nil
+}
+
 func (e *Engine) CreateTeam(ctx context.Context, payload map[string]any) (map[string]any, error) {
 	if err := utils.EnsureRequired(payload, []string{"name"}); err != nil {
 		return nil, errValidation(err.Error())
@@ -207,6 +233,9 @@ func (e *Engine) CreateTeam(ctx context.Context, payload map[string]any) (map[st
 				"updated_at": ts,
 			}
 			stampProvisioner(ctx, team)
+			if err := setTeamlead(ctx, team, payload); err != nil {
+				return nil, err
+			}
 			state.Teams[team["id"].(string)] = team
 			e.auditIn(state, ctx, AuditCreate, "team", team["id"].(string), auditFields(payload, nil))
 			return team, nil
@@ -237,6 +266,9 @@ func (e *Engine) UpdateTeam(ctx context.Context, teamID string, payload map[stri
 			if team == nil {
 				return nil, errNotFound(fmt.Sprintf("team %s not found", teamID))
 			}
+			if actor := authz.FromContext(ctx); actor.LeadOnly && (utils.StrVal(team, "teamlead_id") != actor.ID || !actor.LeadsTeam(teamID)) {
+				return nil, errForbiddenTeam("teams")
+			}
 			if err := guardProvisioned(ctx, "teams", team); err != nil {
 				return nil, err
 			}
@@ -245,6 +277,9 @@ func (e *Engine) UpdateTeam(ctx context.Context, teamID string, payload map[stri
 			}
 			if memberIDs != nil {
 				team["member_ids"] = toAnySlice(memberIDs)
+			}
+			if err := setTeamlead(ctx, team, payload); err != nil {
+				return nil, err
 			}
 			team["updated_at"] = ts
 			e.auditIn(state, ctx, AuditUpdate, "team", teamID, auditFields(payload, nil))
@@ -259,6 +294,9 @@ func (e *Engine) UpdateTeam(ctx context.Context, teamID string, payload map[stri
 // ── Schedules ─────────────────────────────────────────────────────────────────
 
 func (e *Engine) CreateSchedule(ctx context.Context, payload map[string]any) (map[string]any, error) {
+	if err := checkLeadOwner(ctx, "schedules", payload, true); err != nil {
+		return nil, err
+	}
 	if err := utils.EnsureRequired(payload, []string{"name"}); err != nil {
 		return nil, errValidation(err.Error())
 	}
@@ -315,6 +353,9 @@ func (e *Engine) CreateSchedule(ctx context.Context, payload map[string]any) (ma
 }
 
 func (e *Engine) UpdateSchedule(ctx context.Context, schedID string, payload map[string]any) (map[string]any, error) {
+	if err := checkLeadOwner(ctx, "schedules", payload, false); err != nil {
+		return nil, err
+	}
 	ts := utils.ToISO(utils.UTCNow())
 	var teamID any
 	teamIDSet := false

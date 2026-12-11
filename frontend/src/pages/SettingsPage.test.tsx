@@ -13,6 +13,8 @@ import { SettingsPage, mobilePairingUri } from './SettingsPage';
 
 const get = vi.fn();
 const put = vi.fn();
+let canEdit = true;
+let workerSeverity = 'ok';
 const pairMobile = vi.fn();
 const mobileSessions = vi.fn();
 const revokeMobileSession = vi.fn();
@@ -44,19 +46,20 @@ vi.mock('@mantine/notifications', () => ({
 
 // The instance tab renders alongside this one and asks who is signed in before
 // it decides whether to offer the password form.
-vi.mock('../auth/AuthProvider', () => ({
-  useAuth: () => ({
+vi.mock('../auth/AuthProvider', () => {
+  const auth = () => ({
     identity: {
       id: 'usr-me',
       kind: 'user',
       display_name: 'me',
       role: 'admin',
-      permissions: { read: true, respond: true, edit: true, admin: true },
+      permissions: { read: true, respond: true, edit: canEdit, admin: true },
       team_scoped: false,
       team_ids: [],
     },
-  }),
-}));
+  });
+  return { useAuth: auth, useOptionalAuth: auth };
+});
 
 function channel(id: string, overrides: Record<string, unknown> = {}) {
   return {
@@ -80,6 +83,12 @@ function renderPage(
   messages: Record<string, unknown>[] = [],
 ) {
   get.mockImplementation((path: string) => {
+    if (path === '/health') {
+      return Promise.resolve({ status: 'ok', db_ok: true, version: 'test', uptime_seconds: 10, worker_cycles_completed: 0 });
+    }
+    if (path === '/api/v1/readiness') {
+      return Promise.resolve({ checks: [{ key: 'worker', severity: workerSeverity, detail: workerSeverity === 'ok' ? 'The standalone worker completed a cycle.' : 'The worker heartbeat is stale.' }] });
+    }
     if (path === '/api/v1/chatops/channels') {
       return Promise.resolve({ items: channels, total: channels.length });
     }
@@ -113,11 +122,44 @@ async function openChatops(user: ReturnType<typeof userEvent.setup>) {
 }
 
 beforeEach(() => {
+  canEdit = true;
+  workerSeverity = 'ok';
   vi.clearAllMocks();
   mobileSessions.mockResolvedValue({ items: [] });
 });
 
+describe('SettingsPage worker diagnostics', () => {
+  it('uses the shared heartbeat even when the API process has no cycles', async () => {
+    renderPage([]);
+    expect(await screen.findByText('The standalone worker completed a cycle.')).toBeInTheDocument();
+    expect(screen.getByText('Worker (shared heartbeat)')).toBeInTheDocument();
+    expect(screen.getByText('Worker cycles in this API process')).toBeInTheDocument();
+    expect(screen.getByText('Last cycle in this API process')).toBeInTheDocument();
+    expect(screen.getByText('0')).toBeInTheDocument();
+  });
+
+  it('shows a stale worker even when the API health is ok', async () => {
+    workerSeverity = 'blocker';
+    renderPage([]);
+    expect(await screen.findByText('The worker heartbeat is stale.')).toBeInTheDocument();
+    expect(screen.getByText('degraded')).toBeInTheDocument();
+  });
+});
+
 describe('SettingsPage ChatOps tab', () => {
+  it('disables channel mutations without edit permission', async () => {
+    canEdit = false;
+    renderPage([channel('ops')]);
+    await openChatops(userEvent.setup());
+    expect(await screen.findByLabelText('Toggle commands')).toBeDisabled();
+    expect(screen.getByLabelText('Toggle notifications')).toBeDisabled();
+    expect(screen.getByLabelText('Incoming webhook for #ops')).toBeDisabled();
+    expect(screen.getByLabelText('Save webhook for #ops')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Add channel' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Delete #ops' })).toBeDisabled();
+    expect(put).not.toHaveBeenCalled();
+  });
+
   it('toggles commands without touching notifications', async () => {
     const user = userEvent.setup();
     renderPage([channel('ops', { notifications_enabled: true, commands_enabled: true })]);

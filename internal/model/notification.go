@@ -224,6 +224,15 @@ func (n Notification) IsRetrying() bool          { return n.Status() == Notifica
 // (e.g. an open circuit breaker) so the next worker cycle re-picks it.
 func (n Notification) ReleaseClaim(pendingStatus string) { n.d.Status = pendingStatus }
 
+// DeferDelivery releases ownership without consuming a provider attempt.
+// next_retry_at is also the not-before time for throttled first deliveries.
+func (n Notification) DeferDelivery(pendingStatus string, until time.Time) {
+	n.ReleaseClaim(pendingStatus)
+	n.d.Extra["next_retry_at"] = until.UTC().Format(time.RFC3339Nano)
+	delete(n.d.Extra, "claimed_at")
+	delete(n.d.Extra, "claimed_by")
+}
+
 // Typed field accessors. Promoted fields read the struct; nullable fields read
 // Extra.
 func (n Notification) Target() string         { return n.d.Target }

@@ -176,6 +176,27 @@ func New(ctx context.Context, s store.PostgreSQLStore, eng *engine.Engine, cfg C
 			return err
 		}
 	}
+	switch srv.chatopsInbound.telegramMode {
+	case "", "webhook":
+	case "mtproto":
+		if !validTelegramID(srv.chatopsInbound.telegramBotID, false) {
+			return fmt.Errorf("MTProto requires the Anomaly Telegram bot token")
+		}
+		if srv.chatopsInbound.telegramAdapterSecret == "" || srv.chatopsInbound.telegramAdapterSecret == srv.chatopsInbound.telegramSecretToken {
+			return fmt.Errorf("MTProto requires a dedicated adapter secret")
+		}
+		tgServer, err := srv.startTelegramListener()
+		if err != nil {
+			return err
+		}
+		defer func() {
+			if err := tgServer.Close(); err != nil {
+				slog.Warn("failed to close Telegram listener", "error", err)
+			}
+		}()
+	default:
+		return fmt.Errorf("unknown Telegram inbound mode")
+	}
 	fd.SetHandler(srv.handler())
 	slog.Info("server started", "addr", cfg.Addr)
 

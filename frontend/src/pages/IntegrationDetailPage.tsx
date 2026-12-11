@@ -32,7 +32,7 @@ import {
 } from '../api/types';
 import { JsonBlock, PageHeader, ProvisionedNotice, QueryState } from '../components/common';
 import { CopyField, ingestUrl } from './IntegrationsPage';
-import { RoleNotice, useCan } from '../auth/permissions';
+import { RoleNotice, useTeamPermission, useCan } from '../auth/permissions';
 import { useI18n } from '../i18n/I18nProvider';
 import { useChannelLabel } from '../i18n/domain';
 
@@ -40,6 +40,7 @@ export function IntegrationDetailPage() {
   const { t } = useI18n();
   const { id } = useParams<{ id: string }>();
   const integration = useItem('integrations', id);
+  const canEdit = useTeamPermission('edit').forTeam(integration.data?.team_id);
 
   return (
     <>
@@ -57,7 +58,7 @@ export function IntegrationDetailPage() {
           </Button>
         }
       />
-      <RoleNotice need="edit" />
+      {!canEdit && <RoleNotice need="edit" />}
       <QueryState query={integration}>
         {(data) => (
           <>
@@ -104,7 +105,7 @@ function OverviewTab({ integration }: { integration: Integration }) {
   const [secret, setSecret] = useState('');
   const secretSet = Boolean(integration.webhook_secret_set);
   const { t } = useI18n();
-  const canEdit = useCan('edit');
+  const canEdit = useTeamPermission('edit').forTeam(integration.team_id);
 
   useEffect(() => {
     setName(integration.name);
@@ -240,7 +241,7 @@ function RoutesTab({ integration }: { integration: Integration }) {
 
   const [routes, setRoutes] = useState<RouteDraft[]>(integration.routes ?? []);
   const { t } = useI18n();
-  const canEdit = useCan('edit');
+  const canEdit = useTeamPermission('edit').forTeam(integration.team_id);
 
   useEffect(() => setRoutes(integration.routes ?? []), [integration]);
 
@@ -337,6 +338,7 @@ function RoutesTab({ integration }: { integration: Integration }) {
             )}
             {route.match_type === 'regex' && (
               <TextInput
+                classNames={{ input: 'nxs-code-input' }}
                 label={t('integration.pattern')}
                 description={t('integration.patternDescription')}
                 value={route.pattern}
@@ -427,7 +429,7 @@ function PolicyTab({ integration }: { integration: Integration }) {
     },
   );
   const { t } = useI18n();
-  const canEdit = useCan('edit');
+  const canEdit = useTeamPermission('edit').forTeam(integration.team_id);
   const channelLabel = useChannelLabel();
 
   useEffect(() => {
@@ -518,7 +520,7 @@ function TemplatesTab({ integration }: { integration: Integration }) {
   const update = useUpdate('integrations');
   const [templates, setTemplates] = useState<Record<string, string>>(integration.templates ?? {});
   const { t } = useI18n();
-  const canEdit = useCan('edit');
+  const canEdit = useTeamPermission('edit').forTeam(integration.team_id);
 
   useEffect(() => setTemplates(integration.templates ?? {}), [integration]);
 
@@ -573,6 +575,7 @@ function TemplatesTab({ integration }: { integration: Integration }) {
               <Textarea
                 autosize
                 minRows={3}
+                classNames={{ input: 'nxs-code-input' }}
                 value={body}
                 onChange={(event) =>
                   setTemplates({ ...templates, [name]: event.currentTarget.value })
@@ -608,11 +611,13 @@ const SAMPLE_PAYLOAD = JSON.stringify(
 
 function DebugTab({ integration }: { integration: Integration }) {
   const { t } = useI18n();
+  const canAdmin = useCan('admin');
   const debug = useDebugRoute();
   const [payload, setPayload] = useState(SAMPLE_PAYLOAD);
   const [parseError, setParseError] = useState<string | null>(null);
 
   const run = () => {
+    if (!canAdmin) return;
     try {
       const parsed = JSON.parse(payload);
       setParseError(null);
@@ -630,6 +635,7 @@ function DebugTab({ integration }: { integration: Integration }) {
             {t('integration.debugHelp')}
           </Text>
           <JsonInput
+            classNames={{ input: 'nxs-code-input' }}
             label={t('integration.payload')}
             autosize
             minRows={10}
@@ -639,7 +645,7 @@ function DebugTab({ integration }: { integration: Integration }) {
             error={parseError}
           />
           <Group justify="flex-end">
-            <Button onClick={run} loading={debug.isPending}>
+            <Button onClick={run} disabled={!canAdmin} loading={debug.isPending}>
               {t('integration.evaluate')}
             </Button>
           </Group>
