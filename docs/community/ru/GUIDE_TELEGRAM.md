@@ -1,5 +1,21 @@
 # Уведомления через Telegram-бота
 
+Для исходящей доставки через TLS-relay см. [настройку GOST в Helm](PROXY.md#telegram-через-встроенный-gost-в-kubernetes).
+
+## Маршруты входящего трафика Telegram
+
+```text
+Webhook (по умолчанию)
+  Telegram ── HTTPS POST ──► публичный ingress ──► API /integrations/v1/chatops/telegram
+
+MTProto
+  Адаптер Telethon ── исходящее FakeTLS-соединение ──► MTProxy ──► Telegram
+  События Telegram ── по установленному соединению ──► адаптер
+  Адаптер ── внутренний ClusterIP :8091 ──► API
+```
+
+В режиме MTProto адаптер получает команды и нажатия кнопок по соединению, которое открыл сам. По нему же адаптер подтверждает нажатие кнопки. Уведомления об алертах worker отправляет через Bot API. [Схемы исходящего трафика](PROXY.md#маршруты-исходящего-трафика-telegram).
+
 ## Перед началом
 
 Создайте бота через BotFather. Попросите тестового адресата запустить бота, узнайте числовой Telegram ID и запишите `NXS_ANOMALY_TELEGRAM_BOT_TOKEN` в секрет приложения. Для общей группы добавьте бота и сохраните ID чата. [Способы установки](INSTALLATION.md). [Создание бота через BotFather](https://core.telegram.org/bots/features#creating-a-new-bot).

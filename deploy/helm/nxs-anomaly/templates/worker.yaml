@@ -45,6 +45,10 @@ spec:
             - name: telemetry
               containerPort: {{ .Values.worker.telemetryPort }}
           env:
+            {{- if (.Values.telegramProxy | default dict).enabled }}
+            - name: NXS_ANOMALY_DELIVERY_PROXY_TELEGRAM_URL
+              value: {{ printf "http://%s:8080" (include "nxs-anomaly.telegramProxyName" .) | quote }}
+            {{- end }}
             {{- include "nxs-anomaly.asteriskEnv" . | nindent 12 }}
             - name: NXS_ANOMALY_WORKER_ADDR
               value: {{ printf ":%v" .Values.worker.telemetryPort | quote }}

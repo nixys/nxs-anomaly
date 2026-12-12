@@ -43,6 +43,18 @@ securityContext:
   capabilities:
     drop: ["ALL"]
 
+# Outgoing Telegram Bot API via a dedicated GOST HTTP proxy and TLS relay.
+telegramProxy:
+  enabled: false
+  image: gogost/gost:3.0.0
+  relayIP: ""            # External IPv4 address of the HAProxy TLS listener
+  relayPort: 8444
+  serverName: ""         # DNS name in the relay certificate
+  caConfigMap: ""        # Optional namespace-local ConfigMap containing ca.crt
+  resources:
+    requests: {cpu: 10m, memory: 16Mi}
+    limits: {cpu: 100m, memory: 64Mi}
+
 # ── Components ────────────────────────────────────────────────────────────────
 # Resource quantities are written the way the API server stores them (cpu: 1,
 # not 1000m). Argo CD compares the rendered manifest with the live object

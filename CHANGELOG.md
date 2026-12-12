@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/), and the project follows
 [semantic versioning](https://semver.org/) since 1.0.0.
 
+## [1.12.8] — 2026-12-12
+
+### Added
+
+- Bundle an optional GOST proxy in both Helm editions for outbound Telegram delivery through a certificate-verified TLS relay. Document all outbound routes and both inbound Telegram modes.
+
 ## [1.12.7] — 2026-12-11
 
 ### Security

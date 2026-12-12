@@ -1,0 +1,99 @@
+{{- if (.Values.telegramProxy | default dict).enabled }}
+{{- $proxy := .Values.telegramProxy }}
+{{- $ctx := dict "ctx" . "component" "telegram-proxy" }}
+{{- $name := include "nxs-anomaly.telegramProxyName" . }}
+{{- $ip := required "telegramProxy.relayIP is required when telegramProxy.enabled=true" $proxy.relayIP }}
+{{- $server := required "telegramProxy.serverName must match the TLS relay certificate" $proxy.serverName }}
+{{- range $component := list .Values.api .Values.worker }}
+{{- range $component.extraEnv }}
+{{- if eq .name "NXS_ANOMALY_DELIVERY_PROXY_TELEGRAM_URL" }}
+{{- fail "remove NXS_ANOMALY_DELIVERY_PROXY_TELEGRAM_URL from extraEnv when enabling telegramProxy" }}
+{{- end }}
+{{- end }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "nxs-anomaly.componentLabels" $ctx | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "nxs-anomaly.componentSelectorLabels" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "nxs-anomaly.componentLabels" $ctx | nindent 8 }}
+    spec:
+      {{- include "nxs-anomaly.imagePullSecrets" . | nindent 6 }}
+      automountServiceAccountToken: false
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: gost
+          image: {{ $proxy.image | quote }}
+          args:
+            - "-L"
+            - "http://:8080"
+            - "-F"
+            - {{ printf "forward+tls://%s:%d?secure=true&serverName=%s%s" $ip (int $proxy.relayPort) $server (ternary "&caFile=/etc/relay-ca/ca.crt" "" (ne $proxy.caConfigMap "")) | quote }}
+          ports:
+            - {name: http, containerPort: 8080}
+          readinessProbe:
+            tcpSocket: {port: http}
+          resources:
+            {{- toYaml $proxy.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          {{- if $proxy.caConfigMap }}
+          volumeMounts:
+            - {name: relay-ca, mountPath: /etc/relay-ca, readOnly: true}
+      volumes:
+        - name: relay-ca
+          configMap:
+            name: {{ $proxy.caConfigMap | quote }}
+            items:
+              - {key: ca.crt, path: ca.crt}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "nxs-anomaly.componentLabels" $ctx | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "nxs-anomaly.componentSelectorLabels" $ctx | nindent 4 }}
+  ports:
+    - {name: http, port: 8080, targetPort: http}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "nxs-anomaly.componentLabels" $ctx | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "nxs-anomaly.componentSelectorLabels" $ctx | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "nxs-anomaly.selectorLabels" . | nindent 14 }}
+            matchExpressions:
+              - {key: app.kubernetes.io/component, operator: In, values: [api, worker]}
+      ports:
+        - {protocol: TCP, port: 8080}
+  egress:
+    - to:
+        - ipBlock: {cidr: {{ printf "%s/32" $ip | quote }}}
+      ports:
+        - {protocol: TCP, port: {{ $proxy.relayPort }}}
+{{- end }}

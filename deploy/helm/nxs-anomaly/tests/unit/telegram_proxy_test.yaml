@@ -1,0 +1,37 @@
+suite: bundled Telegram outbound proxy
+templates:
+  - templates/telegram-proxy.yaml
+tests:
+  - it: is absent by default
+    asserts:
+      - hasDocuments: {count: 0}
+  - it: requires the external listener address
+    set: {telegramProxy.enabled: true}
+    asserts:
+      - failedTemplate:
+          errorMessage: telegramProxy.relayIP is required when telegramProxy.enabled=true
+  - it: verifies the external relay against the selected CA and server name
+    set:
+      telegramProxy.enabled: true
+      telegramProxy.relayIP: 192.0.2.10
+      telegramProxy.serverName: relay.example.org
+      telegramProxy.caConfigMap: relay-ca
+    documentIndex: 0
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].args[3]
+          value: "forward+tls://192.0.2.10:8444?secure=true&serverName=relay.example.org&caFile=/etc/relay-ca/ca.crt"
+      - equal: {path: "spec.template.spec.volumes[0].configMap.name", value: relay-ca}
+  - it: limits traffic to the configured relay even with global policies off
+    set:
+      telegramProxy.enabled: true
+      telegramProxy.relayIP: 192.0.2.10
+      telegramProxy.relayPort: 9443
+      telegramProxy.serverName: relay.example.org
+    documentIndex: 2
+    asserts:
+      - equal: {path: "spec.egress[0].to[0].ipBlock.cidr", value: 192.0.2.10/32}
+      - equal: {path: "spec.egress[0].ports[0].port", value: 9443}
+      - equal:
+          path: spec.ingress[0].from[0].podSelector.matchExpressions[0].values
+          value: [api, worker]

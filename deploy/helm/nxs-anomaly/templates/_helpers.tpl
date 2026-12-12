@@ -392,3 +392,7 @@ imagePullSecrets:
   value: {{ required "asterisk.callerID is required" .Values.asterisk.callerID | quote }}
 {{- end -}}
 {{- end -}}
+
+{{- define "nxs-anomaly.telegramProxyName" -}}
+{{- printf "%s-telegram-proxy" (include "nxs-anomaly.fullname" . | trunc 48 | trimSuffix "-") -}}
+{{- end -}}

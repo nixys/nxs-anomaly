@@ -1,5 +1,21 @@
 # Telegram bot notifications
 
+For outbound delivery through a TLS relay, see [GOST on Kubernetes](PROXY.md#telegram-via-the-bundled-gost-proxy-on-kubernetes).
+
+## Incoming Telegram traffic paths
+
+```text
+Webhook (default)
+  Telegram ── HTTPS POST ──► public ingress ──► API /integrations/v1/chatops/telegram
+
+MTProto
+  Telethon adapter ── outbound FakeTLS ──► MTProxy ──► Telegram
+  Telegram updates ── over the established connection ──► adapter
+  adapter ── internal ClusterIP :8091 ──► API
+```
+
+In MTProto mode the adapter receives commands and button presses on the connection it opened. It also acknowledges callbacks over that connection. Alert notifications still leave the worker through the Bot API. [Outbound traffic diagrams](PROXY.md#outbound-telegram-traffic-paths).
+
 ## Before you begin
 
 Create a bot with BotFather. Have the test recipient start the bot, obtain their numeric Telegram ID and set `NXS_ANOMALY_TELEGRAM_BOT_TOKEN` in the application secret. For a shared chat add the bot and record the chat ID. [Installation options](INSTALLATION.md). [BotFather and bot setup](https://core.telegram.org/bots/features#creating-a-new-bot).

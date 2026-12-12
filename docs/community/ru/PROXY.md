@@ -14,6 +14,59 @@ egress только через один аудируемый хоп, закры�
 осознанно: одно решение на инсталляцию, оно живёт там же, где описан деплой, а не
 в базе и не в UI. Ни миграций, ни объектов, ни отдельных прав.
 
+## Маршруты исходящего трафика Telegram
+
+Для каждого запроса к Bot API выбирается один маршрут. Worker отправляет уведомления об алертах, а API тем же путём отправляет тестовые уведомления. Конечный HTTPS-адрес во всех случаях одинаков.
+
+```text
+Напрямую       API/worker ── HTTPS ─────────────────────────────► api.telegram.org:443
+HTTP(S)-прокси API/worker ── CONNECT через HTTP(S)-прокси ─────► api.telegram.org:443
+SOCKS-прокси   API/worker ── туннель SOCKS5/SOCKS5h ───────────► api.telegram.org:443
+TCP-реле       API/worker ── TCP ──► реле ── сквозной поток ───► api.telegram.org:443
+
+Встроенный GOST
+  API/worker ── HTTP CONNECT ──► Service GOST :8080 в кластере
+              GOST ── внешний TLS ──► внешний relay :8444 (по умолчанию)
+                                    relay ── внутренний TLS ──► api.telegram.org:443
+```
+
+При совпадении с правилом обхода прокси запрос идёт напрямую. У HTTP-прокси метод CONNECT открывает туннель; для HTTPS-прокси дополнительно шифруется соединение до самого прокси. Прозрачное TCP-реле пересылает TLS-рукопожатие приложения с Telegram. При использовании GOST внешний TLS завершается на relay, а внутренняя TLS-сессия приложения — на стороне Telegram. Любой из этих маршрутов можно сочетать с любым входящим режимом. [Схемы входящего трафика](GUIDE_TELEGRAM.md#маршруты-входящего-трафика-telegram).
+
+## Telegram через встроенный GOST в Kubernetes
+
+Включите `telegramProxy.enabled`, если API и worker должны обращаться к Telegram Bot API через внешний TLS-relay. Чарт создаёт Deployment GOST, внутренний Service и NetworkPolicy. На участке до relay GOST устанавливает внешний TLS-туннель. Внутри него API и worker устанавливают своё HTTPS-соединение с Telegram. Для входящих команд используется отдельно настроенный webhook или MTProto.
+
+На внешнем сервере подготовьте TLS-listener с сертификатом, у которого DNS SAN совпадает с `serverName`. Он должен после снятия внешнего TLS пересылать TCP-поток на `api.telegram.org:443`. Например, для HAProxy:
+
+```haproxy
+frontend telegram_tls
+    mode tcp
+    bind :8444 ssl crt /etc/haproxy/certs/relay.pem
+    default_backend telegram_bot_api
+backend telegram_bot_api
+    mode tcp
+    server telegram api.telegram.org:443 check
+```
+
+PEM с сертификатом и закрытым ключом хранится на relay. Разрешите вход на его порт с исходящего адреса кластера, а с relay — DNS и TCP к Telegram на 443. В существующий файл значений Helm добавьте:
+
+```yaml
+telegramProxy:
+  enabled: true
+  relayIP: "192.0.2.10"
+  relayPort: 8444
+  serverName: relay.example.org
+  # caConfigMap: telegram-relay-ca
+```
+
+Замените пример IPv4 и DNS-имя своими. GOST подключается по IP и проверяет сертификат по имени. Если у прежнего relay имя указано только в CN, перевыпустите сертификат с DNS SAN до переключения. Для частного CA создайте ConfigMap в namespace релиза командой `kubectl -n "$NS" create configmap telegram-relay-ca --from-file=ca.crt=relay-ca.pem` и укажите его в `caConfigMap`. После замены CA перезапустите Deployment прокси. Документация проекта описывает параметры проверки TLS. [GOST TLS](https://gost.run/en/tutorials/tls/#client-settings)
+
+После Helm upgrade API и worker получают явную переменную `NXS_ANOMALY_DELIVERY_PROXY_TELEGRAM_URL` с адресом Service на порту 8080. Она имеет приоритет над прежним значением из Secret или ConfigMap. Удалите одноимённую запись из `extraEnv`; проверьте, что `deliveryProxy.noProxy` или `NXS_ANOMALY_DELIVERY_NO_PROXY` не включает Telegram. Остальные каналы используют свои настройки. Образ по умолчанию — `gogost/gost:3.0.0`; для зеркала задайте `telegramProxy.image`.
+
+Отдельная NetworkPolicy создаётся при каждом включении компонента. Она разрешает вход на 8080 для API и worker этого релиза и выход GOST на IPv4 и порт relay. Нужен CNI с поддержкой NetworkPolicy. Если внешние политики ограничивают API и worker, разрешите им DNS и TCP до Service прокси.
+
+Перед переключением проверьте очередь повторных отправок: после восстановления связи возможна отправка старых карточек. Проверьте готовность Deployment по метке `app.kubernetes.io/component=telegram-proxy`, затем отправьте тестовое уведомление в контролируемый чат и проверьте штатную доставку worker со статусом `delivered`. TCP readiness проверяет только локальный порт. При ошибке сверяйте сертификат и CA, доступ к relay и записи его TCP-журнала. Для отката восстановите предыдущие настройки Telegram и выставьте `telegramProxy.enabled: false`, затем примените values обычным Helm upgrade.
+
 ## Переменные
 
 | Переменная | Что задаёт |
