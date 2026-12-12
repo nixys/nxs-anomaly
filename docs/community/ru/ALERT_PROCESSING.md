@@ -177,20 +177,20 @@ Mustache-шаблон, который сохранён на триггере, а
 `action_execution_policy.actionable_alerts: [COMPLETED]` и тем же шаблоном, где
 `"status": "resolved"`.
 
-**Bucket-level мониторы.** Один триггер срабатывает сразу по нескольким бакетам.
-Добавьте в шаблон массив `alerts`, и конверт разберётся как у Alertmanager — N
-алертов в одной транзакции под одним advisory-локом интеграции:
+**Мониторы с группировкой по бакетам.** Если триггер сработал для нескольких бакетов, передайте массив `alerts`. Ниже показан готовый JSON для двух бакетов. При восстановлении используйте те же идентификаторы монитора и триггера и те же значения `bucket_keys`.
 
 ```json
 {
-  "monitor": { "id": "{{ctx.monitor._id}}", "name": "{{ctx.monitor.name}}" },
-  "trigger": { "id": "{{ctx.trigger._id}}", "severity": "{{ctx.trigger.severity}}" },
-  "alerts": [ {{#ctx.newAlerts}} { "bucket_keys": "{{bucket_keys}}" }, {{/ctx.newAlerts}} ]
+  "monitor": {"id": "checkout", "name": "Checkout"},
+  "trigger": {"id": "slow", "severity": "2"},
+  "alerts": [
+    {"bucket_keys": "eu", "status": "firing"},
+    {"bucket_keys": "us", "status": "firing"}
+  ]
 }
 ```
 
-Пустой `alerts: []` — ошибка `400`: конверт без алертов означает сломанный
-шаблон, а не событие, которое нечего обрабатывать.
+Пустой массив `alerts: []` возвращает HTTP 400.
 
 ### 2.7. Kibana Rules и Elasticsearch Watcher
 

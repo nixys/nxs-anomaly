@@ -233,14 +233,17 @@ admin: учётные данные автоматизации обязаны з�
 {
   "status": "ok",
   "db_ok": true,
-  "version": "1.2.3",
+  "version": "dev",
+  "edition": "community",
   "uptime_seconds": 3600,
   "worker_cycles_completed": 720,
   "last_worker_cycle_at": "2026-06-07T12:00:00+00:00"
 }
 ```
 
-При деградации: `status: "degraded"` и `db_ok: false` рядом с `db_error`.
+При ошибке подключения к PostgreSQL API возвращает HTTP 503, `status: "degraded"` и `db_ok: false`. Результат проверки базы кэшируется на 5 секунд. Подробности доступны в журнале API по событию `health_db_ping_failed`.
+
+При остановке API возвращает HTTP 503 с `status: "draining"`. Счётчик `worker_cycles_completed` относится к текущему процессу. Если воркер запущен отдельно, проверяйте его собственный `GET /ready` на порту 8081.
 
 ---
 
@@ -412,7 +415,7 @@ wait_minutes: int }`. Если политика задана, пейджинг �
 | GET | `/api/v1/schedules/{id}/preview?from=<ISO>&to=<ISO>` — интервалы, пробелы, пересечения, `unknown_users`, покрытие (по умолчанию — ближайшие 4 недели) |
 | GET | `/api/v1/schedules/coverage` — постоянная проверка по видимым расписаниям: какие деградировали, какие цепочки через них пейджат, принял ли это шаг. Разграничивается по командам, как и список расписаний. |
 | POST | `/api/v1/schedules/{id}/override` (синоним: `/overrides`) |
-| PUT/PATCH/DELETE | `/api/v1/schedules/{id}/overrides/{override_id}` |
+| PUT/PATCH/DELETE | `/api/v1/schedules/{id}/overrides/{overrideId}` |
 | POST | `/api/v1/integrations/{id}/rotate-key` |
 
 `webhook_secret` интеграции в ответах не возвращается: вместо него есть

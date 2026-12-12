@@ -17,6 +17,6 @@ Pass these settings using the service environment. With Helm use extraConfig for
 
 ## Verify and troubleshoot
 
-In a test chain use a controlled receiver returning HTTP 503. Wait for its retries to exhaust and match the failed delivery ID with the event. Restore the test receiver afterwards. The dead-letter POST is best effort; monitor `dead_letter_delivery_failed` in worker logs.
+In a test chain use a controlled receiver returning HTTP 503. Wait for its retries to exhaust and match the failed delivery ID with the event. Restore the test receiver afterwards. The worker sends the failure report once. Look for `dead_letter_delivery_failed` on transport errors and `dead_letter_non_2xx` when the receiver returns a non-2xx response.
 
 [Escalation and delivery configuration](CONFIGURATION.md) · [Integration catalogue](INTEGRATIONS.md)

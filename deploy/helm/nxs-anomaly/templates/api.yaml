@@ -54,7 +54,7 @@ spec:
             - secretRef:
                 name: {{ include "nxs-anomaly.secretName" . }}
           {{- $caEnv := include "nxs-anomaly.customCAEnv" . | trim }}
-          {{- if or $caEnv .Values.api.extraEnv (.Values.asterisk | default dict).enabled (eq $telegram.mode "mtproto") }}
+          {{- if or (.Values.telegramProxy | default dict).enabled $caEnv .Values.api.extraEnv (.Values.asterisk | default dict).enabled (eq $telegram.mode "mtproto") }}
           # customCA first, extraEnv after: a duplicate name resolves to the last
           # entry, so an explicit SSL_CERT_DIR in extraEnv still wins.
           env:
@@ -66,6 +66,10 @@ spec:
                 secretKeyRef:
                   name: {{ required "telegramInbound.existingSecret is required" $telegram.existingSecret }}
                   key: NXS_ANOMALY_TELEGRAM_ADAPTER_SECRET
+            {{- end }}
+            {{- if (.Values.telegramProxy | default dict).enabled }}
+            - name: NXS_ANOMALY_DELIVERY_PROXY_TELEGRAM_URL
+              value: {{ printf "http://%s:8080" (include "nxs-anomaly.telegramProxyName" .) | quote }}
             {{- end }}
             {{- include "nxs-anomaly.asteriskEnv" . | nindent 12 }}
             {{- with $caEnv }}{{ . | nindent 12 }}{{ end }}

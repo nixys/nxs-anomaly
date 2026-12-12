@@ -139,7 +139,7 @@ run it only when you mean to discard whatever is already there.
 
 `serve` takes `--host`, `--port`, `--poll-interval`, `--no-scheduler`, `--api-key`,
 `--tls-cert` and `--tls-key`; `run-worker` takes `--poll-interval`, `--once` and
-`--worker-addr`. Each flag overrides the environment variable of the same meaning.
+`--worker-addr`. When overriding the address from the environment, set both `--host` and `--port`. Changing either rebuilds the address from both flags. The default `--poll-interval 5` preserves the interval from the environment.
 
 ## Server
 
@@ -149,7 +149,7 @@ run it only when you mean to discard whatever is already there.
 | `NXS_ANOMALY_LISTEN_PORT` | `8080` | listen port |
 | `NXS_ANOMALY_ADDR` | — | the whole `host:port`; overrides the two above |
 | `NXS_ANOMALY_WORKER_ADDR` | `:8081` | where `run-worker` serves `/live`, `/ready` and `/metrics` |
-| `NXS_ANOMALY_TLS_CERT` / `_KEY` | — | serve HTTPS directly; usually TLS ends at the ingress instead |
+| `NXS_ANOMALY_TLS_CERT` / `NXS_ANOMALY_TLS_KEY` | — | serve HTTPS directly; usually TLS ends at the ingress instead |
 | `NXS_ANOMALY_START_SCHEDULER` | `true` | `false` — `serve` runs no worker cycle; run `run-worker` separately |
 | `NXS_ANOMALY_POLL_INTERVAL` | `5` | seconds between worker cycles when nothing wakes it; an ingest wakes the worker at once through PostgreSQL `LISTEN/NOTIFY`; wake-started cycles are at least 200 ms apart, so a storm is handled in batches |
 | `NXS_ANOMALY_WORKER_CYCLE_TIMEOUT_SECONDS` | — (off) | a deadline for one worker cycle; unset or `0` means none — a large delivery backlog can legitimately take long |
@@ -250,11 +250,11 @@ shows the button disabled on the sign-in screen rather than hiding it, and
 
 | Variable | |
 |---|---|
-| `NXS_ANOMALY_NOTIFICATION_MAX_RETRIES` | `3` |
-| `NXS_ANOMALY_NOTIFICATION_RETRY_DELAYS` | `1,5` — minutes between attempts |
-| `NXS_ANOMALY_WEBHOOK_TIMEOUT_SECONDS` | `5` |
-| `NXS_ANOMALY_NOTIFICATION_DELIVERY_CONCURRENCY` | `8` provider calls in parallel per cycle |
-| `NXS_ANOMALY_NOTIFICATION_CLAIM_TIMEOUT_SECONDS` | `300`. A delivery held longer than this is returned to the queue. **It must exceed the worst worker cycle**, or the reaper takes over a delivery still in flight and the notification goes out twice |
+| `NXS_ANOMALY_NOTIFICATION_MAX_RETRIES` | `3` Total attempts including the first send. Defaults to the number of delays plus one. Set to `1` for a single attempt. |
+| `NXS_ANOMALY_NOTIFICATION_RETRY_DELAYS` | `1,5` Wait one minute after the first failure and five minutes after the second. A provider-specified delay takes precedence. |
+| `NXS_ANOMALY_WEBHOOK_TIMEOUT_SECONDS` | `5` Timeout in seconds for a delivery attempt, including Telegram Bot API requests. |
+| `NXS_ANOMALY_NOTIFICATION_DELIVERY_CONCURRENCY` | `8` Maximum concurrent provider calls per worker. Set to `1` for sequential delivery. Values below one fall back to `8`. |
+| `NXS_ANOMALY_NOTIFICATION_CLAIM_TIMEOUT_SECONDS` | `625` Seconds before another worker can reclaim a delivery with default settings. Calculated as `max(300, ceil(2 × 500 × timeout / concurrency))`. A shorter lease can lead to duplicate delivery. |
 | `NXS_ANOMALY_DEAD_LETTER_WEBHOOK_URL` | where to report a notification that has permanently failed |
 | `NXS_ANOMALY_WORKER_HEARTBEAT_URL` | an external dead-man's switch (healthchecks.io, Cronitor, an Uptime Kuma push monitor). The worker sends it a `GET` after a successful cycle, at most once a minute; when the pings stop, the worker, its database or the network is down. See [ALERTING_RULES.md](ALERTING_RULES.md) |
 | `NXS_ANOMALY_NOTIFY_ON_RESOLVE` | `false`. With it on, whoever was woken is told the alert closed — the recipients come from the group, not from who happens to be on call now |

@@ -176,21 +176,20 @@ trigger, add a second action with
 `action_execution_policy.actionable_alerts: [COMPLETED]` and the same template
 with `"status": "resolved"`.
 
-**Bucket-level monitors.** One trigger fires for several buckets at once. Add an
-`alerts` array to the template and the envelope is taken apart the way an
-Alertmanager one is — N alerts in one transaction under one advisory lock on the
-integration:
+**Bucket-level monitors.** When several buckets trigger at once, send an `alerts` array. The example shows the rendered JSON for two buckets. On recovery, keep the same monitor ID, trigger ID and `bucket_keys` values.
 
 ```json
 {
-  "monitor": { "id": "{{ctx.monitor._id}}", "name": "{{ctx.monitor.name}}" },
-  "trigger": { "id": "{{ctx.trigger._id}}", "severity": "{{ctx.trigger.severity}}" },
-  "alerts": [ {{#ctx.newAlerts}} { "bucket_keys": "{{bucket_keys}}" }, {{/ctx.newAlerts}} ]
+  "monitor": {"id": "checkout", "name": "Checkout"},
+  "trigger": {"id": "slow", "severity": "2"},
+  "alerts": [
+    {"bucket_keys": "eu", "status": "firing"},
+    {"bucket_keys": "us", "status": "firing"}
+  ]
 }
 ```
 
-An empty `alerts: []` is a `400`: an envelope with no alerts in it means a broken
-template, not an event with nothing to do.
+An empty `alerts: []` array returns HTTP 400.
 
 ### 2.7. Kibana Rules and Elasticsearch Watcher
 

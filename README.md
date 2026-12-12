@@ -150,7 +150,8 @@ For support and feedback please contact me:
 
 For more information about the product and Enterprise edition:
 
-- Website: [nxs-anomaly.ru](https://nxs-anomaly.ru/)
+- Documentation: [nxs-anomaly.ru](https://nxs-anomaly.ru/)
+- Site: [https://nixys.ru/tools/nxs-anomaly/](https://nixys.ru/tools/nxs-anomaly/)
 
 For news and discussions subscribe the channels:
 

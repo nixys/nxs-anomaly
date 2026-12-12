@@ -14,7 +14,7 @@ Prepare a reachable proxy supporting the transport of the chosen channel. Determ
 NXS_ANOMALY_DELIVERY_PROXY_TELEGRAM_URL=http://proxy.example.org:3128
 ```
 
-Pass these settings using the service environment. With Helm use extraConfig for non-secret values and the application Secret for credentials. Recreate the affected API and worker processes after changing their environment.
+For an external proxy, set `deliveryProxy.channels.telegram` in Helm. Store URLs with passwords in the application Secret. For bundled GOST, follow [TLS setup and certificate issuance](PROXY.md#telegram-via-the-bundled-gost-proxy-on-kubernetes).
 
 ## Verify and troubleshoot
 

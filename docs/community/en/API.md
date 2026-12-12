@@ -235,14 +235,17 @@ The `/health` response:
 {
   "status": "ok",
   "db_ok": true,
-  "version": "1.2.3",
+  "version": "dev",
+  "edition": "community",
   "uptime_seconds": 3600,
   "worker_cycles_completed": 720,
   "last_worker_cycle_at": "2026-06-07T12:00:00+00:00"
 }
 ```
 
-When degraded: `status: "degraded"` and `db_ok: false` alongside `db_error`.
+If the PostgreSQL check fails, the API returns HTTP 503 with `status: "degraded"` and `db_ok: false`. The API caches the check for five seconds. Search its logs for `health_db_ping_failed` to see the underlying error.
+
+During shutdown the API returns HTTP 503 with `status: "draining"`. The `worker_cycles_completed` counter is local to the process. For a separate worker, check its own `GET /ready` endpoint on port 8081.
 
 ---
 
@@ -351,7 +354,7 @@ The practical configuration guide is in [CONFIGURATION.md](CONFIGURATION.md).
 | GET | `/api/v1/schedules/{id}/preview?from=<ISO>&to=<ISO>` — intervals, gaps, overlaps, `unknown_users`, coverage (the next 4 weeks by default) |
 | GET | `/api/v1/schedules/coverage` — a standing check across visible schedules: which have degraded, which chains page through them, and whether that has been acknowledged. |
 | POST | `/api/v1/schedules/{id}/override` (synonym: `/overrides`) |
-| PUT/PATCH/DELETE | `/api/v1/schedules/{id}/overrides/{override_id}` |
+| PUT/PATCH/DELETE | `/api/v1/schedules/{id}/overrides/{overrideId}` |
 | POST | `/api/v1/integrations/{id}/rotate-key` |
 
 An integration's `webhook_secret` is never returned: responses carry

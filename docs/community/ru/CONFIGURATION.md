@@ -40,7 +40,7 @@
 ```bash
 export API=http://localhost:8080
 export KEY='REPLACE_WITH_API_KEY'
-alias api='curl -sS -H "X-API-Key: $KEY" -H "Content-Type: application/json"'
+api() { curl --fail-with-body -sS -H "X-API-Key: $KEY" -H "Content-Type: application/json" "$@"; }
 ```
 
 ## Порядок настройки
@@ -141,14 +141,15 @@ api -X POST "$API/api/v1/schedules" -d '{
 
 ### Ограничение по часам
 
-Если дежурство только в рабочие часы, добавьте `restriction`. **Вне окна
-дежурного нет вообще** — это пробел в покрытии, а не «дежурит предыдущий»:
+Добавьте поле `restriction` внутрь `rotation`. В этом примере по будням с 10:00 до 19:00 действует ротация. В остальное время она никого не назначает.
 
 ```json
-"restriction": {
-  "start": "10:00",
-  "end": "19:00",
-  "days": ["mon", "tue", "wed", "thu", "fri"]
+{
+  "restriction": {
+    "start": "10:00",
+    "end": "19:00",
+    "days": ["mon", "tue", "wed", "thu", "fri"]
+  }
 }
 ```
 
@@ -156,15 +157,13 @@ api -X POST "$API/api/v1/schedules" -d '{
 
 ### Покрытие и почему это важно
 
-Расписание с дырой не пейджит никого ровно тогда, когда это нужнее всего, и
-делает это молча. Поэтому движок проверяет покрытие в двух местах:
+Проверьте, есть ли периоды без дежурного.
 
 ```bash
 api "$API/api/v1/schedules/coverage"
 ```
 
-Кроме того, **прикрепить расписание с пробелом к цепочке эскалации нельзя** —
-см. шаг `NOTIFY_SCHEDULE`.
+По умолчанию шаг `NOTIFY_SCHEDULE` требует покрытия ближайших семи дней. Если вы допускаете перерывы, укажите в шаге `allow_uncovered: true`.
 
 ### Подмены (override)
 
@@ -198,8 +197,7 @@ api "$API/api/v1/schedules/{id}/preview"
 Цепочка — упорядоченный список шагов. Движок идёт по ним сверху вниз, пока не
 упрётся в `WAIT`/`REPEAT` или не дойдёт до конца.
 
-**Тип шага задаётся полем `kind`.** Поле `type` не читается — шаг с ним молча
-не совпадёт ни с одним обработчиком и будет пропущен.
+В каждом шаге укажите `kind`. Если передать только `type` или указать неизвестный тип шага, API отклонит цепочку с ошибкой `unsupported escalation step`.
 
 ```bash
 api -X POST "$API/api/v1/escalation-chains" -d '{
@@ -232,10 +230,7 @@ api -X POST "$API/api/v1/escalation-chains" -d '{
 
 ### Нюансы, на которых обычно спотыкаются
 
-**`NOTIFY_SCHEDULE` требует покрытого расписания.** Если в ближайшие семь дней
-есть пробел, создание цепочки завершится ошибкой. Это намеренный гейт: шаг с
-дырой не пейджит никого и выглядит при этом как исправно отработавший. Осознанно
-обойти можно, но только явно:
+При создании цепочки с пробелами в расписании API вернёт ошибку. В следующем примере шаг допускает пробелы. Если в момент выполнения никто не дежурит, этот шаг никому не отправит уведомление.
 
 ```json
 {"kind": "NOTIFY_SCHEDULE", "schedule_id": "sch_...", "allow_uncovered": true}
@@ -245,8 +240,8 @@ api -X POST "$API/api/v1/escalation-chains" -d '{
 `team_id` (без него — все пользователи) с `on_duty: true`, затем из них — группа
 с наивысшим `priority`. Если дежурных нет:
 
-- `fallback_to_all: true` (по умолчанию) — пейджатся все кандидаты;
-- `fallback_to_all: false` — не пейджится никто, в timeline группы появляется
+- `fallback_to_all: true` (по умолчанию) — уведомление получают все кандидаты;
+- `fallback_to_all: false` — уведомление не получает никто. В истории группы появляется
   `no_duty_users`.
 
 **`REPEAT` считает повторы по группе.** `from_position` — индекс шага с нуля.
@@ -881,12 +876,12 @@ api "$API/api/v1/delivery-attempts?notification_id={notification_id}"
 |---|---|
 | `integration must contain exactly one default route` | В `routes` ноль или больше одного `is_default` |
 | Создание цепочки падает на `NOTIFY_SCHEDULE` | В расписании пробел в ближайшие 7 дней. Закройте дыру или задайте `allow_uncovered: true` осознанно |
-| Шаг «выполняется», но никого не уведомляет | Тип шага задан полем `type` вместо `kind` |
+| При сохранении цепочки появляется `unsupported escalation step` | Проверьте поле `kind` и название шага |
 | Уведомления со статусом `skipped` / `not_configured` | Канал не настроен в окружении (нет токена бота, SMTP и т.п.) |
 | `channel_blocked_by_policy` | Канал запрещён через `NXS_ANOMALY_BLOCKED_CHANNELS` |
 | `destination_not_allowlisted` | Адрес назначения не входит в `NXS_ANOMALY_EGRESS_ALLOWLIST` |
 | Уведомление «ушло», но человек ничего не получил | У пользователя пустые `notification_targets` → fallback `log` |
-| `NOTIFY_DUTY_USERS` пейджит всех подряд | Ни у кого нет `on_duty: true`, сработал `fallback_to_all` |
+| `NOTIFY_DUTY_USERS` уведомляет всех участников | Ни у кого нет `on_duty: true`, сработал `fallback_to_all` |
 | В timeline `notify_skipped_unknown_users` | Расписание ссылается на удалённого пользователя |
 | `TRIGGER_WEBHOOK` не проходит в production | SSRF-гейт: адрес приватный, loopback или link-local |
 | `delivery proxy ... is misconfigured` | Опечатка в `NXS_ANOMALY_DELIVERY_PROXY_*_URL`; напрямую сервис в этом случае намеренно не отправляет |

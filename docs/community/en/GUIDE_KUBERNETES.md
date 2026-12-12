@@ -6,10 +6,15 @@ Prepare kubectl access to the target cluster, Helm, the chart for your edition, 
 
 ## Connect and configure
 
-1. From the checkout root set RELEASE and NS to the target release and namespace.
-2. In values.yaml enable existingSecret and set its name.
-3. Add frontend ingress or use port forwarding for a local check.
-4. Render first, inspect resources and install.
+From the repository root, set `RELEASE` to the release name and `NS` to an existing namespace. Add the following block to `values.yaml` using the name of the application Secret. Enable one secret source.
+
+```yaml
+existingSecret:
+  enabled: true
+  name: nxs-anomaly
+```
+
+Inspect the rendered resources before installing and running the tests. For UI access configure [Ingress](GUIDE_INGRESS.md) or use `kubectl port-forward`.
 
 ```bash
 helm template "$RELEASE" deploy/helm/nxs-anomaly -n "$NS" -f values.yaml

@@ -43,7 +43,7 @@ flowchart LR
 | `notification_delivery_attempts` | `nxs_anomaly_notification_delivery_attempts` | Аудит попыток доставки |
 | `notification_policy_runs` | `nxs_anomaly_notification_policy_runs` | Активные прогоны личных политик уведомлений; эфемерны, `done` пруним |
 
-Типизированные колонки перечислены в `store.TypedColumns`. При добавлении поля, по которому нужен быстрый lookup или индекс, нужно синхронно обновить миграцию, `TypedColumns` и `typedValues`.
+Типизированные колонки перечислены в `store.TypedColumns`. При добавлении поля, по которому нужен быстрый lookup или индекс, нужно синхронно обновить миграцию, `TypedColumns` и `TypedValues()`.
 
 ## Пользователи и команды
 
@@ -387,7 +387,7 @@ stateDiagram-v2
 | `RESOLVE` | Разрешить группу |
 | `REPEAT` | Вернуться к предыдущему шагу ограниченное число раз |
 
-`RunWorkerCycle` является полным scheduler entrypoint: обрабатывает due escalation, flush batch-уведомлений, доставки, retry и TTL-архивацию. `ProcessDueEscalations` — ручной узкий endpoint: due escalation + scheduled retries.
+`RunWorkerCycle` выполняет полный цикл воркера. Он обрабатывает эскалации, отправляет накопленные пакеты и отдельные уведомления, повторяет неудачные попытки и архивирует устаревшие данные. При ручном вызове `ProcessDueEscalations` выполняются только эскалации и запланированные повторы.
 
 ## Уведомления и доставка
 
@@ -414,16 +414,13 @@ Notification — задача доставки или запись о логич
 Статусы:
 - `delivered` — провайдер принял уведомление. Ставится **только** после успешного
   вызова адаптера: уведомление не может родиться доставленным;
-- `delivery_scheduled` — нужно выполнить адаптер доставки;
-- `delivering` — уведомление заклеймлено воркером и доставляется прямо сейчас (claim-then-deliver, миграция 0017); зависший дольше `NXS_ANOMALY_NOTIFICATION_CLAIM_TIMEOUT_SECONDS` возвращается reaper'ом в очередь;
-- `retry_scheduled` — доставка упала и ждёт retry;
-- `retrying` — retry заклеймлен воркером и выполняется прямо сейчас (та же claim-семантика, что и `delivering`);
-- `failed` — retry исчерпаны или контекст доставки потерян;
-- `skipped` — **терминальный**: у канала нет транспорта на этой инсталляции, уведомление
-  вообще не передавалось провайдеру, ретраев не будет. Причина — в `provider_status`
-  (`not_configured`). Это не «доставлено» (никто ничего не получил) и не «упало»
-  (ничего не ломалось);
-- `batched` — notification ждёт flush batch-а.
+- `delivery_scheduled` — уведомление ожидает первой попытки отправки;
+- `delivering` — воркер взял уведомление в работу. Если обработка длится дольше `NXS_ANOMALY_NOTIFICATION_CLAIM_TIMEOUT_SECONDS`, уведомление вернётся в очередь;
+- `retry_scheduled` — после ошибки назначена следующая попытка;
+- `retrying` — воркер выполняет повторную отправку;
+- `failed` — попытки исчерпаны или данные для отправки больше недоступны;
+- `skipped` — отправка пропущена без повтора. Причина в `provider_status`. Проверьте настройку канала при `not_configured`, ограничения канала при `channel_blocked_by_policy` и допустимые адреса при `destination_not_allowlisted` или `blocked_destination`.
+- `batched` — уведомление ожидает отправки в составе пакета.
 
 ### Каналы и их транспорт
 
@@ -435,7 +432,8 @@ Notification — задача доставки или запись о логич
 | `email` | SMTP | `skipped`, если нет `NXS_ANOMALY_SMTP_HOST` |
 | `call` | Asterisk AMI | `skipped`, если не настроен ни один инстанс |
 | `mobile` | push-relay оператора (`NXS_ANOMALY_MOBILE_PUSH_URL`), ACK = 2xx; `POST /api/v1/users/{id}/test-push` проверяет его вживую | `skipped` |
-| `chatops` | incoming webhook канала (`webhook_url`) | `skipped` |
+| `chatops` | Входящий вебхук Slack или Mattermost. Для чата Telegram используется канал `telegram` | `skipped` |
+| `issue` | Создание задачи в Redmine или отправка HTTP-запроса в трекер | Для шага `CREATE_ISSUE` обязателен `url` |
 
 ### Контракт push-relay
 

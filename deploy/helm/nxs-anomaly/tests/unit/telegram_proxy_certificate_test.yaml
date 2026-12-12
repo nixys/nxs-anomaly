@@ -1,0 +1,34 @@
+suite: Telegram relay certificate issuance
+templates:
+  - templates/telegram-proxy-certificate.yaml
+release:
+  name: nxs-anomaly
+tests:
+  - it: requires no cert-manager resources by default
+    asserts:
+      - hasDocuments: {count: 0}
+  - it: prepares a server certificate before switching traffic
+    set:
+      telegramProxy.autoCertificate: true
+      telegramProxy.serverName: relay.example.org
+    asserts:
+      - hasDocuments: {count: 4}
+      - equal:
+          path: spec.dnsNames
+          value: [relay.example.org]
+        documentIndex: 3
+      - equal:
+          path: spec.issuerRef.name
+          value: nxs-anomaly-telegram-proxy-ca
+        documentIndex: 3
+      - equal:
+          path: spec.secretName
+          value: nxs-anomaly-telegram-proxy-tls
+        documentIndex: 3
+  - it: rejects IP literals in DNS SANs
+    set:
+      telegramProxy.autoCertificate: true
+      telegramProxy.serverName: 192.0.2.10
+    asserts:
+      - failedTemplate:
+          errorMessage: telegramProxy.serverName must be a DNS name

@@ -42,17 +42,10 @@ of the suite. All profiles are declared in one list in
 
 ## Acceptance rules (the harness exits 1)
 
-- **p95 ingest→first-attempt below 10 s** for every profile except
-  `provider_timeout`, where the delay is injected deliberately and what is being
-  checked is the absence of loss rather than latency;
-- **no more duplicates than reclaims**
-  (`double_deliveries <= reclaimed_stale_claims`), multi-worker included. On
-  healthy profiles there are no reclaims and the threshold is zero. On
-  `worker_kill` it cannot be zero: a worker killed between the POST to the
-  provider and the save leaves a claim, the reaper returns it, and the resend is
-  at-least-once working as designed rather than a defect. A duplicate with no
-  reclaim behind it means two workers held one notification — a real loss of
-  exclusivity, and that is what must fail;
+- Only `baseline` profiles require the 95th percentile of time from ingest to the first delivery attempt to stay below 10 seconds.
+- No ingest errors are allowed. The provider must receive exactly the expected set of group and recipient pairs. PostgreSQL must record the expected number of deliveries.
+- Every profile requires `double_deliveries <= reclaimed_stale_claims`. With no reclaimed deliveries, any duplicate fails the test.
+- In `worker_kill`, at least one interrupted delivery must be reclaimed. The test allows zero duplicates.
 - **zero loss** — with the backlog drained, every group was delivered;
 - **the backlog drains** within `-drain-timeout`: all four in-flight statuses are
   empty, including both transitional claims (`delivering`, `retrying`).
@@ -81,7 +74,7 @@ go run -tags loadtest ./tests/loadtest \
   -alerts 2000 -rate 200 -workers 2 -recipients 3 -scenario baseline
 ```
 
-Each profile prints a JSON report (`p95_seconds`, `double_deliveries`,
+Each profile prints a JSON report (`latency_p95_seconds`, `double_deliveries`,
 `reclaimed_stale_claims`, `backlog_drained`, `pass`, …).
 
 ## The measured envelope
@@ -138,8 +131,7 @@ What it says:
   are reclaimed and re-sent by the second replica. The duplicates are exactly the
   ones the reclaims explain (3 out of 4500 in the run above): a notification the
   killed worker had already handed to the provider but had not yet saved arrives
-  twice. That is the price of at-least-once, not a defect; a zero here would mean
-  the kill touched nothing.
+  twice. This can happen with at-least-once delivery.
 - **Absolute numbers depend heavily on the machine.** The run behind the table
   above and the run before the LoadSpec fix were made on the same machine under
   different background load: ~73 s against 204.6 s. That comparison on its own is
@@ -161,7 +153,7 @@ peaks in the hundreds of alerts per minute:
 | Component | Replicas | CPU (req/limit) | Memory (req/limit) | Notes |
 |---|---|---|---|---|
 | API (`serve --no-scheduler`) | 2 | 100m / 500m | 128Mi / 256Mi | scales horizontally |
-| Worker (`run-worker`) | 1–2 | 200m / 1000m | 128Mi / 256Mi | the claim model allows several replicas without duplicates |
+| Worker (`run-worker`) | 1–2 | 200m / 1000m | 128Mi / 256Mi | replicas share the queue and may resend after a failure |
 | PostgreSQL | 1 (+HA to taste) | 500m / 2000m | 512Mi / 2Gi | the hot path is claiming and upserting notifications |
 
 The database pool is set by `NXS_ANOMALY_DB_POOL_MIN`/`_MAX`; if

@@ -53,6 +53,8 @@ pg_dump --format=custom --file=nxs-anomaly-$(date -u +%Y%m%dT%H%M%SZ).dump \
 (страница Setup, `GET /api/v1/readiness`) не может наблюдать ваши копии — об этом
 должна сообщить сама джоба, которая их делает:
 
+В окружении задачи резервного копирования задайте `NXS_ANOMALY_URL` (адрес API) и `NXS_ANOMALY_ADMIN_API_KEY` (ключ администратора). Выполняйте запрос только после успешного создания копии.
+
 ```bash
 curl -fsS -X POST "$NXS_ANOMALY_URL/api/v1/backups/report" \
   -H "X-API-Key: $NXS_ANOMALY_ADMIN_API_KEY" \

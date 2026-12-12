@@ -6,10 +6,15 @@
 
 ## Подключение и настройка
 
-1. Из корня репозитория задайте RELEASE и NS для релиза и namespace.
-2. В values.yaml включите existingSecret и укажите имя.
-3. Настройте внешний доступ к frontend или используйте port-forward для локальной проверки.
-4. Проверьте результат рендера и установите чарт.
+Выполните команды из корня репозитория. Задайте имя релиза в `RELEASE` и существующий namespace в `NS`. Добавьте блок в `values.yaml`, подставив имя Secret приложения. Выберите один источник секретов.
+
+```yaml
+existingSecret:
+  enabled: true
+  name: nxs-anomaly
+```
+
+Проверьте манифесты, затем выполните установку и тесты. Для доступа к интерфейсу настройте [Ingress](GUIDE_INGRESS.md) или используйте `kubectl port-forward`.
 
 ```bash
 helm template "$RELEASE" deploy/helm/nxs-anomaly -n "$NS" -f values.yaml
