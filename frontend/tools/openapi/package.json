@@ -1,0 +1,12 @@
+{
+  "name": "nxs-anomaly-openapi-tools",
+  "private": true,
+  "scripts": {
+    "openapi:types": "openapi-typescript ../../../docs/openapi.json -o ../../src/api/schema.d.ts",
+    "openapi:check": "openapi-typescript ../../../docs/openapi.json -o /tmp/nxs-anomaly-schema.d.ts && diff -u ../../src/api/schema.d.ts /tmp/nxs-anomaly-schema.d.ts"
+  },
+  "devDependencies": {
+    "openapi-typescript": "^7.13.0",
+    "typescript": "^5.9.3"
+  }
+}

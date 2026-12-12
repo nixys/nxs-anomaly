@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "nxs-anomaly native API",
-    "version": "1.12.6",
+    "version": "1.12.7",
     "description": "The native /api/v1 contract for nxs-anomaly (API, worker, frontend). This is the authoritative contract; the Grafana-compatibility surface under /api/internal/v1 is a compatibility shim and is NOT part of this contract. The core payloads — user, team, schedule, escalation chain, integration, alert group, alert, notification, delivery attempt — are modelled field by field, with `required` reflecting exactly the keys the engine writes unconditionally; every one still allows additional properties because the underlying storage is JSONB. Remaining resources use the open `Entity` schema. Drift between this document and the router is gated by internal/server/openapi_contract_test.go, and the frontend compiles against types generated from this file (frontend/src/api/schema.d.ts).",
     "license": {
       "name": "Apache-2.0"
@@ -3507,6 +3507,7 @@
           "permissions",
           "team_scoped",
           "team_ids",
+          "teamlead_ids",
           "locale",
           "timezone"
         ],
@@ -3549,6 +3550,7 @@
             "description": "IANA zone the person's timestamps are rendered in. Empty for a non-user principal, in which case the UI uses the browser zone."
           },
           "permissions": {
+            "description": "Permissions granted by the base role. Team-specific grants are listed separately in teamlead_ids.",
             "type": "object",
             "required": [
               "read",
@@ -3580,7 +3582,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Teams for which the signed-in user has delegated teamlead rights."
+            "description": "IDs of teams the user leads. Delegation applies even when team scoping is disabled. May be null when there are no assignments."
           },
           "team_scoped": {
             "type": "boolean"
@@ -4405,7 +4407,7 @@
             "additionalProperties": {
               "type": "string"
             },
-            "description": "Notification text templates keyed by channel name (telegram, email, webhook, sms, phone); the \"default\" key applies to channels without their own template. Variables: title, severity, reason, group_id, status, user_name, user_username — written as {{ .title }}, {{ title }} or the CamelCase aliases {{ .Title }}, {{ .GroupID }}. An empty object clears all templates and restores the built-in format."
+            "description": "Alert notification templates for telegram and email. If the channel template is empty or missing, the worker uses default and then the built-in format. Variables include title, severity, reason, group_id, status, labels, label_<key>, user_name and user_username. Template examples include {{ .title }}, {{ title }} and {{ .GroupID }}. An empty object clears all templates and restores the built-in format."
           },
           "team_id": {
             "type": [

@@ -12,17 +12,21 @@ The page split mirrors Grafana OnCall, adapted to the nxs-anomaly domain model.
 
 | Page | Route | Backend |
 |---|---|---|
-| Home | `/` | alert-groups, notifications, users, integrations |
+| Home | `/` | `/api/v1/overview` |
 | Alert groups | `/alert-groups`, `/alert-groups/:id` | list/get, acknowledge, unacknowledge, resolve, unresolve, silence, bulk actions, timeline |
 | Alerts | `/alerts` | `/api/v1/alerts` |
 | Users | `/users` | users CRUD, duty-on / duty-off |
 | Teams | `/teams` | teams CRUD |
 | Integrations | `/integrations`, `/integrations/:id` | integrations CRUD, rotate-key, routes, notification policy, templates, `routes/debug/{key}` |
-| Escalation chains | `/escalation-chains` | chains CRUD with a step editor for all 10 step kinds |
+| Escalation chains | `/escalation-chains` | chains CRUD and escalation step editor |
 | Schedules | `/schedules`, `/schedules/:id` | schedules CRUD, shifts, overrides, on-call |
 | Notifications | `/notifications` | notifications, delivery-attempts, `escalations/run` |
-| Insights | `/insights` | filtered counts + `/api/v1/history` |
-| Settings | `/settings` | `/health`, ChatOps channels & messages, Grafana plugin registrations |
+| Insights | `/insights` | `/api/v1/insights/summary` and `/api/v1/history` |
+| Maintenance | `/maintenance` | scheduled maintenance windows |
+| Audit | `/audit` | administrative audit trail |
+| Setup and readiness | `/setup`, `/readiness` | setup wizard and readiness checks |
+| Reports (Enterprise) | `/reports` | on-call quality reports |
+| Settings | `/settings` | health and readiness, ChatOps channels and messages, active sessions and mobile pairing |
 
 OnCall's "Outgoing webhooks" page has no counterpart entity here — outgoing
 webhooks are a `TRIGGER_WEBHOOK` escalation step, so their runtime lives on the
@@ -31,11 +35,11 @@ Notifications page and their configuration in the chain editor.
 ## Development
 
 ```bash
-npm install
+npm ci
 npm run dev          # http://localhost:3100
 ```
 
-Vite proxies `/api`, `/health`, and ingestion paths to `http://localhost:8080`.
+Vite proxies `/api`, `/health`, `/live` and `/integrations/v1` to `http://localhost:8080`.
 Point it elsewhere with `NXS_ANOMALY_API_URL`:
 
 ```bash
@@ -46,18 +50,10 @@ Other scripts: `npm run typecheck`, `npm run build`, `npm run preview`.
 
 ### If `npm test` cannot start
 
-On a glibc machine the tests may fail before running a single case, with a
-rolldown binding error. The cause is not the machine: the lockfile carries both
-`@rolldown/binding-linux-x64-gnu` and `-musl` and **neither declares a `libc`
-field**, so npm cannot tell them apart by platform — an install done in the CI
-image (`node:22-alpine`) leaves only the musl one behind.
-
-A fresh `npm ci` installs both and works. Repairing an existing tree in place
-usually does not: `npm install` into it hits `EACCES` if any of it was ever
-created as root.
+If Rolldown reports a missing native binding after switching platforms, run the following in `frontend/` on the machine that runs the tests. This reinstalls the dependencies for its OS and libc.
 
 ```bash
-rm -rf node_modules && npm ci && npm test
+npm ci && npm test
 ```
 
 ## Authentication
@@ -71,7 +67,7 @@ deployment offers, then `GET /api/v1/auth/me` who the browser is:
   `localStorage` and sent as `X-API-Key`;
 - **SSO (OIDC)** — Enterprise only; Community shows the button disabled with the
   reason;
-- **anonymous** — no authentication configured; the UI goes straight in.
+- **anonymous** — disabled by default. Setting `NXS_ANOMALY_ALLOW_ANONYMOUS=true` grants admin access to unauthenticated callers for local development.
 
 A `401` from `/auth/me` shows the sign-in screen and drops a stored key that no
 longer works. Any other failure means the API is unreachable, not that the
@@ -89,9 +85,9 @@ docker build -t nxs-anomaly-frontend ./frontend
 docker run -p 3100:8080 -e NXS_ANOMALY_API_UPSTREAM=api.internal:8080 nxs-anomaly-frontend
 ```
 
-CI builds the image with BuildKit (`buildctl-daemonless.sh`) exactly like the Go
+GitLab CI builds the image with BuildKit (`buildctl-daemonless.sh`) exactly like the Go
 image — same `.buildkit` job template, its own registry build cache under
-`<image>-frontend:buildcache`. The `npm ci` layer is keyed on `package-lock.json`,
+`$FRONTEND_IMAGE_NAME:buildcache`. The `npm ci` layer is keyed on `package-lock.json`,
 so dependency installation is restored from that cache whenever the lockfile is
 unchanged. To reproduce a CI build locally:
 

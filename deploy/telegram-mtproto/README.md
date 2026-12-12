@@ -12,15 +12,22 @@ GitLab CI публикует образ `ghcr.io/nixys/nxs-anomaly/nxs-anomaly-t
 | MTPROXY_HOST, MTPROXY_SECRET | Хост прокси и FakeTLS-секрет с маркером ee в hex, base64url или ссылке t.me/proxy |
 | NXS_ANOMALY_TELEGRAM_ADAPTER_SECRET | Случайный секрет для внутреннего listener Go API, отдельный от секрета вебхука |
 
-Пример значений для **тестового** релиза (адрес и образ замените своими).
+Пример Helm values для установки с настроенным Vault Secrets Operator. Сначала добавьте запись с пятью ключами в Vault и примените блок `extraSecrets` в режиме `webhook`. Путь задаётся относительно KV mount приложения. Когда у `VaultStaticSecret` появится условие `SecretSynced=True`, переходите к переключению. Подставьте digest опубликованного образа и фактический CIDR прокси.
 
 ```yaml
 networkPolicy:
   enabled: true
+vaultSecretOperator:
+  enabled: true
+  extraSecrets:
+    telegram-mtproto:
+      path: apps/anomaly/telegram-mtproto
+      destination:
+        name: anomaly-test-telegram
 telegramInbound:
   mode: mtproto
   existingSecret: anomaly-test-telegram
-  image: ghcr.io/nixys/nxs-anomaly/nxs-anomaly-telegram-enterprise:<commit-sha>
+  image: "registry.example.org/anomaly/telegram-receiver@sha256:<digest>"
   proxyCIDR: 192.0.2.1/32
   proxyPort: 443
 ```
@@ -44,7 +51,26 @@ Deployment использует одну реплику, Recreate и файло�
 1. Согласуйте окно и тестовые группы с владельцем. Предварительно установите совместимые API, worker и chart в режиме webhook. Подготовьте обе версии values, источник секрета вебхука, исходный сертификат при его использовании и источник явно заданного ip_address. Поле ip_address из getWebhookInfo может быть результатом DNS.
 2. Непосредственно перед окном сохраните getWebhookInfo в закрытое хранилище. Зафиксируйте URL, max_connections, allowed_updates, has_custom_certificate, pending_update_count, время и последнюю ошибку. Уточните исходные параметры setWebhook у владельца. secret_token Telegram обратно не выдаёт. Приостановите внешнюю автоматизацию регистрации и согласуйте обработку остатка очереди.
 3. При ненулевой очереди предпочтительно дождаться подтверждённой обработки старым получателем. Если доставка по вебхуку всё ещё невозможна, согласуйте с владельцем ручной повтор конкретных операций со сверкой состояния. Не включайте одновременно автоматическое повторное применение остатка через Bot API и MTProto.
-4. Вызовите deleteWebhook с drop_pending_updates=false. Подтвердите пустой URL. Примените режим mtproto. Проверьте одну Ready-реплику, затем выполните проверку на старой и новой карточках. Очередь Bot API и подтверждение обработки по MTProto проверяются раздельно.
+4. Вызовите `deleteWebhook` с `drop_pending_updates=false`. Успешный ответ содержит `"result": true`. Затем вызовите `getWebhookInfo` и проверьте `"url": ""`. Счётчик `pending_update_count` может остаться положительным. Для проверки MTProto сделайте новое нажатие после запуска адаптера; сохранённое обновление Bot API требует отдельной сверки.
+   Примените режим `mtproto`. Проверьте ревизию values в Argo CD, режим `NXS_ANOMALY_TELEGRAM_INBOUND_MODE=mtproto` у API, сессионный PVC в состоянии `Bound` и одну реплику адаптера в состоянии `Ready`. В этом режиме HTTP-обработчик прежнего вебхука возвращает 404. Завершите проверку реальным нажатием **Ack** на старой и новой тестовых карточках, как описано выше.
 5. Для отката сначала остановите адаптер и дождитесь завершения пода. Синхронизируйте режим webhook на всех API-репликах. Восстановите setWebhook с исходными URL, secret_token, allowed_updates, max_connections и исходными настройками сертификата/IP. Сверьте getWebhookInfo, счётчик ожидающих событий, исходящую карточку и реальный результат нажатия. Исходный тайм-аут может повториться. Публичный маршрут сохраняется для отката.
+
+Команды для шага 4 (Bash, curl и jq). Используйте токен действующего бота из Secret приложения. Вторая команда выводит только адрес вебхука и размер очереди.
+
+```bash
+(
+  set +x
+  set -euo pipefail
+  : "${NXS_ANOMALY_TELEGRAM_BOT_TOKEN:?}"
+  telegram() {
+    local method=$1
+    shift
+    printf 'url = "https://api.telegram.org/bot%s/%s"\n' "$NXS_ANOMALY_TELEGRAM_BOT_TOKEN" "$method" |
+      curl -q --silent --show-error --fail --config - "$@"
+  }
+  telegram deleteWebhook --data 'drop_pending_updates=false' | jq -e '.ok and .result'
+  telegram getWebhookInfo | jq -e 'select(.ok) | .result | {url, pending_update_count}'
+)
+```
 
 [События Telethon](https://docs.telethon.dev/en/stable/modules/events.html) · [Подтверждение callback](https://core.telegram.org/method/messages.setBotCallbackAnswer) · [Управление вебхуком](https://core.telegram.org/bots/api#deletewebhook)

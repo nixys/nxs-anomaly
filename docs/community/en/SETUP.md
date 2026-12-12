@@ -7,7 +7,8 @@ For prepared env files, systemd, Compose and Kubernetes, start with
 ## Requirements
 
 - Docker, or a reachable PostgreSQL 14+
-- Go 1.27 and Node.js 24.15+ (LTS) — only to build from source
+- Building the backend from source requires Go 1.27.5 or later.
+- Frontend CI uses Node.js 24.x (24.15.0 or later in that series). See `frontend/package.json` for all supported versions.
 
 ## Docker Compose
 
@@ -100,7 +101,7 @@ work](#seeing-it-work)) adds demo users, a schedule and an integration to look
 at; it is a way to see the shape of the product, not a step the first run
 needs.
 
-The frontend is a separate build (Node.js 24.15+ (LTS)):
+The frontend is a separate build:
 
 ```bash
 cd frontend
@@ -378,6 +379,8 @@ attaches it to the same group instead of opening a second one; sending it with
   the worker.
 
 ## Telegram delivery pacing
+
+These limits apply to outbound notifications. For commands and button presses, choose a webhook or MTProto through MTProxy in the [Telegram guide](GUIDE_TELEGRAM.md).
 
 Migration `0039_delivery_cooldown.sql` adds the shared cooldown to PostgreSQL rate buckets. Apply migrations before starting the updated workers.
 

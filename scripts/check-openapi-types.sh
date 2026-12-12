@@ -2,7 +2,7 @@
 # check-openapi-types.sh — frontend/src/api/schema.d.ts must match docs/openapi.json.
 #
 # Why this runs in pre-commit: schema.d.ts is generated from docs/openapi.json by
-# `npm run openapi:types`, and the test:frontend:openapi CI job fails the pipeline
+# `npm run openapi:types`, and the test:openapi CI job fails the pipeline
 # when the two drift apart. Editing the spec without regenerating is easy to do and
 # costs a full pipeline to find out about — see v0.1.69, where the openapi.json
 # change for the ingest pipeline field shipped without the regenerated types.
@@ -19,10 +19,9 @@ set -eu
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 
-# Same inputs the test:frontend:openapi job watches: the spec, the generated file,
-# and package.json — the generator version lives there.
+# Match the spec, generated types and dependency manifests watched by test:openapi.
 if ! git -C "${ROOT_DIR}" diff --cached --name-only --diff-filter=ACMR \
-	| grep -qE '^docs/openapi\.json$|^frontend/src/api/schema\.d\.ts$|^frontend/package\.json$'; then
+	| grep -qE '^docs/openapi\.json$|^frontend/src/api/schema\.d\.ts$|^frontend/(package(-lock)?|tools/openapi/package)\.json$'; then
 	exit 0
 fi
 

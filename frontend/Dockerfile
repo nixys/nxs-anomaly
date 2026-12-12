@@ -5,6 +5,7 @@ WORKDIR /app
 # Dependencies first: this layer is reused by the registry build cache whenever
 # package-lock.json is unchanged.
 COPY package.json package-lock.json ./
+COPY tools/openapi/package.json ./tools/openapi/package.json
 RUN npm ci
 
 COPY tsconfig.json vite.config.ts index.html ./

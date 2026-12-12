@@ -17,10 +17,12 @@ trap 'rm -rf "$work"' EXIT
 for p in package.json package-lock.json tsconfig.json vite.config.ts index.html src; do
   cp -R "$here/$p" "$work/"
 done
+mkdir -p "$work/tools/openapi"
+cp "$here/tools/openapi/package.json" "$work/tools/openapi/"
 cd "$work"
 
 build_pass() {
-  rm -rf node_modules dist
+  rm -rf node_modules tools/openapi/node_modules dist
   npm ci --no-audit --no-fund >/dev/null
   # tsc -b --noEmit then vite build. Keep the output instead of discarding it: a
   # type error printed to stdout used to vanish into /dev/null, leaving the job

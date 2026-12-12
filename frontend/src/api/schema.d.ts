@@ -3236,14 +3236,15 @@ export interface components {
             locale: "" | "ru-RU" | "en-US";
             /** @description IANA zone the person's timestamps are rendered in. Empty for a non-user principal, in which case the UI uses the browser zone. */
             timezone: string;
+            /** @description Permissions granted by the base role. Team-specific grants are listed separately in teamlead_ids. */
             permissions: {
                 read: boolean;
                 respond: boolean;
                 edit: boolean;
                 admin: boolean;
             };
-            /** @description Teams for which the signed-in user has delegated teamlead rights. */
-            teamlead_ids?: string[] | null;
+            /** @description IDs of teams the user leads. Delegation applies even when team scoping is disabled. May be null when there are no assignments. */
+            teamlead_ids: string[] | null;
             team_scoped: boolean;
             team_ids: string[] | null;
         };
@@ -3459,7 +3460,7 @@ export interface components {
             legacy_pool: {
                 [key: string]: unknown;
             } | null;
-            /** @description Notification text templates keyed by channel name (telegram, email, webhook, sms, phone); the "default" key applies to channels without their own template. Variables: title, severity, reason, group_id, status, user_name, user_username — written as {{ .title }}, {{ title }} or the CamelCase aliases {{ .Title }}, {{ .GroupID }}. An empty object clears all templates and restores the built-in format. */
+            /** @description Alert notification templates for telegram and email. If the channel template is empty or missing, the worker uses default and then the built-in format. Variables include title, severity, reason, group_id, status, labels, label_<key>, user_name and user_username. Template examples include {{ .title }}, {{ title }} and {{ .GroupID }}. An empty object clears all templates and restores the built-in format. */
             templates: {
                 [key: string]: string;
             } | null;
