@@ -4,10 +4,23 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/), and the project follows
 [semantic versioning](https://semver.org/) since 1.0.0.
 
-## [Unreleased]
+## [1.12.7] — 2026-12-11
+
+### Security
+
+- Build with Go 1.27.5 and update `golang.org/x/net` to v0.65.0 for the December security fixes in HTTP, multipart and JSON processing.
+
+### Changed
+
+- Update ClickHouse, OpenTelemetry and the Go dependency tree, the web UI and documentation build dependencies, and Telethon in the Telegram adapter. The frontend now builds with TypeScript 7. The OpenAPI generator uses its supported TypeScript 5 compiler in a separate npm workspace.
+
+- Document base and delegated roles in both editions, the two Telegram command receivers and the notification channels that render integration templates. Align OpenAPI and Helm schemas with the server and chart values.
 
 ### Fixed
 
+- Publish the documentation chart in a separate Helm job so a chart retry can reuse the published image.
+- Restore the documentation site's client-side page bundles and check their links during the build.
+- Run npm dependency reports for the frontend and documentation site in Node.js jobs.
 - Show the selected team and preview its members for `NOTIFY_TEAM` escalation steps.
 
 ## [1.12.6] — 2026-12-08

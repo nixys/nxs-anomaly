@@ -674,9 +674,7 @@ That step alone is enough for **personal notifications**: give the user a
 1](#1-users)) — delivery goes through the Bot API's `sendMessage` with no webhook
 setup at all.
 
-The `Acknowledge` / `Resolve` buttons under such a notification are the separate
-row in the table above: they need steps 4–5 (without a webhook there is nowhere for
-Telegram to report a press), but not step 6.
+For `Acknowledge` and `Resolve` in a direct message, configure the webhook in steps 4–5 or [receive button presses through MTProto](GUIDE_TELEGRAM.md). Step 6 applies only to shared chats.
 
 **3. For a shared chat — find the chat id.** (Not needed for personal
 notifications and the buttons under them: the service writes to a direct message by

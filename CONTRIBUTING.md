@@ -57,19 +57,17 @@ go vet ./...
 go test -race -count=1 ./...
 ```
 
-Integration tests need a real PostgreSQL — the helper script spins one up in Docker:
+Integration tests need a dedicated PostgreSQL database. The helper uses the DSN in `NXS_ANOMALY_TEST_DATABASE_URL` when set. Otherwise it starts a temporary database in Docker.
 
 ```sh
 tests/run_postgres_integration.sh
 ```
 
-Linter is golangci-lint v2.15.0. Build it from source with your own Go toolchain, not
-golangci-lint's own image — every golangci-lint release through v2.15.0 is still built
-with go1.26.3, which cannot read the export-data format go1.27.3 produces:
+CI builds golangci-lint v2.15.0 with the project Go toolchain. From the repository root, use the Go version specified in `go.mod` to install and run it.
 
 ```sh
-GOFLAGS=-mod=mod go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
-golangci-lint run --timeout=15m ./...
+GOBIN="$(go env GOPATH)/bin" GOFLAGS=-mod=mod go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
+"$(go env GOPATH)/bin/golangci-lint" run --timeout=15m ./...
 ```
 
 Documentation is gated too, by names rather than by prose:
@@ -82,7 +80,7 @@ It checks that every migration has a row in `docs/community/en/MIGRATIONS.md`, t
 metric named in the docs is registered in a `metrics.go`, that every table it names is
 created by a migration, and that relative links resolve.
 
-Frontend (Node.js 24.15+ (LTS), from `frontend/`):
+For frontend checks, run the following from `frontend/`. CI uses Node.js 24.x (24.15.0 or later in that series).
 
 ```sh
 npm ci
@@ -98,11 +96,7 @@ GOVULNCHECK=$(go env GOPATH)/bin/govulncheck scripts/vuln-gate.sh   # go install
 cd frontend && node scripts/audit-gate.mjs --level=high --omit-dev
 ```
 
-`.github/workflows/ci.yml` runs all of the above — `go`, `lint`, `govulncheck`,
-`postgres-integration`, `docs`, `frontend`, `helm` — on every push to `main` and every pull
-request, including from forks (no publish credentials are needed or granted for it).
-`.github/workflows/security-nightly.yml` reruns the two dependency gates on a schedule,
-independent of pushes.
+On pushes to `main` and on pull requests, `.github/workflows/ci.yml` runs Go build, vet, tests, lint, govulncheck, PostgreSQL integration, documentation checks, frontend typecheck/tests/build and Helm checks. The scheduled `.github/workflows/security-nightly.yml` runs govulncheck and the frontend production dependency audit.
 
 ### What NOT to commit
 

@@ -218,11 +218,7 @@ Which channels read a template and which do not, and the full list of variables,
 are in
 [ALERT_PROCESSING.md](ALERT_PROCESSING.md#5-notification-templates).
 
-`templates` is an object of the form `{"<channel>": "<go template>"}`. The key is
-a channel name (`telegram`, `email`, `webhook`, `sms`, `phone`); the `default` key
-applies when a channel has no template of its own. An empty value, or a missing
-key, means the notification is rendered with the built-in format
-`[severity] title` + `reason` + `Alert group: <id>`.
+For Telegram and email notifications the worker looks up the `telegram` or `email` key in `templates`. If the channel template is empty or missing, the worker uses `default`. If that is also empty, the built-in formatter uses the title, severity and available alert details.
 
 The available variables:
 
@@ -233,6 +229,7 @@ The available variables:
 | `reason` | Why the notification was sent (escalation, resolve, and so on) |
 | `group_id` | The alert group ID |
 | `status` | The group status (default `open`) |
+| `labels`, `label_<key>` | Formatted labels and the value of an individual label, such as `label_pod` |
 | `user_name` | The recipient's name |
 | `user_username` | The recipient's username |
 

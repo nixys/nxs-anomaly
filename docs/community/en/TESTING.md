@@ -67,7 +67,7 @@ context.
 
 ## Frontend
 
-Node.js 24.15+ (LTS) is required:
+CI uses Node.js 24.x (24.15.0 or later in that series). See `frontend/package.json` for all supported versions.
 
 ```bash
 cd frontend
@@ -101,13 +101,15 @@ directory from an Alpine environment into a glibc one or the other way round.
 
 ## Browser end-to-end
 
+Start a dedicated PostgreSQL test database and export its DSN as `NXS_ANOMALY_TEST_DATABASE_URL`. Playwright starts the Go API and Vite.
+
 ```bash
 cd frontend
 npm run e2e:install
 npm run e2e
 ```
 
-Playwright starts a real Go API, PostgreSQL and Vite. The scenarios:
+The suite covers the following scenarios.
 
 - the responder flow: sign in → ingest → acknowledge → resolve → delivery;
 - first-time setup through the interface;
@@ -117,8 +119,7 @@ Playwright starts a real Go API, PostgreSQL and Vite. The scenarios:
 - setup, readiness and the backup report.
 
 The map, and how to run it in a container under WSL, are in
-`frontend/e2e/README.md`. The suite is sequential: the readiness scenario mutates
-the shared database and has to stay last.
+`frontend/e2e/README.md`. The suite uses one worker. The readiness test records a stale backup timestamp and then a fresh one on each run.
 
 ## Helm, deployment and disaster recovery
 
@@ -172,6 +173,7 @@ For a documentation change:
 ```bash
 git diff --check
 bash scripts/check-docs.sh
+bash scripts/check-docs-parity.sh
 ```
 
 For a Go or backend change:

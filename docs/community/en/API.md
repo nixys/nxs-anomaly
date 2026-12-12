@@ -132,18 +132,29 @@ once the break-glass account is no longer needed.
 
 ### Roles
 
-| Role | Can |
-|---|---|
-| `viewer` | read everything |
-| `responder` | + acknowledge / unacknowledge / resolve / reopen / silence |
-| `editor` | + create and change configuration (integrations, chains, schedules, teams) |
-| `admin` | + access management, the audit trail, forced escalation and route debugging |
+The matrix shows permissions for a signed-in user in the web UI and API. The last column shows a user with the base role `viewer` who is also a team lead. “Led teams only” means the teams where that user is assigned as lead. An alert group belongs to the team that owns its integration.
 
-The roles are ordered: each includes everything the previous one grants.
+| Action | `viewer` | `responder` | `editor` | `admin` | `viewer` + team lead |
+|---|---|---|---|---|---|
+| View alert groups, integrations and schedules within scope | Yes | Yes | Yes | Yes | Yes |
+| View the readiness report | Yes | Yes | Yes | Yes | Yes |
+| Change own local password, language and time zone, manage own sessions and pair a phone | Yes | Yes | Yes | Yes | Yes |
+| Acknowledge, unacknowledge, resolve, reopen and silence alert groups | No | Yes | Yes | Yes | Led teams only |
+| Configure integrations, schedules and on-call overrides, ChatOps channels and maintenance windows | No | No | Yes | Yes | Led teams only |
+| Change a team’s name and membership | No | No | Yes | Yes | Led teams only |
+| Create and delete teams | No | No | Yes | Yes | No |
+| Configure escalation chains | No | No | Yes | Yes | No |
+| Create users, change their roles and assign team leads | No | No | No | Yes | No |
+| Register a mobile device or issue a mobile session for another user | No | No | No | Yes | No |
+| Read the audit trail and export or erase a user’s personal data | No | No | No | Yes | No |
+| Trigger escalation processing and debug routes | No | No | No | Yes | No |
+| Acknowledge readiness blockers and report a backup | No | No | No | Yes | No |
+
+With `NXS_ANOMALY_TEAM_SCOPING` enabled, access to team-owned resources also depends on which team owns them. Administrators can access resources across all teams. A lead assignment adds permissions to any base role and also applies when team scoping is disabled.
 
 ### Team leads {#teamleads}
 
-Under **Teams**, an administrator selects a member as **Team lead** (`teamlead_id` in the API). Each team has one lead, and a user can lead several teams. The assignment adds configuration and alert permissions for those teams to the user’s existing role, even when team scoping is disabled. Use a base role of `viewer` for someone who should edit only their own teams. Clearing the assignment or removing the member revokes the grant on the next request.
+Under **Teams**, an administrator selects a member as **Team lead** (`teamlead_id` in the API). A team can have at most one lead. A user can lead several teams. The assignment adds configuration and alert permissions for those teams to the user’s existing role, even when team scoping is disabled. Use a base role of `viewer` for someone who should edit only their own teams. Clearing the assignment or removing the member revokes the grant on the next request.
 
 For example, Anna belongs to teams A and B. With the base role `viewer` and a lead assignment on A, she can edit team A’s integrations, schedules and ChatOps channels and acknowledge alerts from its integrations. Her access to team B and unowned resources follows her usual read scope. Global settings still require the appropriate base role.
 
@@ -440,9 +451,7 @@ disappeared is refused. Integrations without a team stay available to everyone.
 newest as `id`/`title`/`severity`/`status`, with `open_count` and `truncated`), `alerts [page]` (a list with a button
 per group), `ack <id>`, `resolve <id>`, `duty on|off`, `duty take [schedule id]
 [hours]`, `priority [username] <high|medium|low>`, `oncall <schedule id>`, `help`.
-The Telegram reply is returned as a `sendMessage` method call in the webhook
-response body — otherwise Telegram ignores it and the typed command answers
-nothing. No second call to the Bot API is needed.
+In webhook mode, Anomaly replies to a text command by returning a `sendMessage` method in the HTTP response. In MTProto mode, the adapter receives the internal API response and sends the reply to the same chat. [Telegram setup](GUIDE_TELEGRAM.md).
 
 **The alert list.** `alerts` returns the open groups available to the caller,
 newest first, 5 to a page. The page number rides in `callback_data` (`alerts:2`)

@@ -18,7 +18,7 @@
 #   chart version        X.Y.Z       chart versions must be SemVer, hence no `v`
 #   openapi info.version X.Y.Z
 #
-# The `v` on the image tag is not cosmetic: `release:helm-chart` packages with
+# The `v` on the image tag is not cosmetic: `release:chart:package` packages with
 # `--app-version "$CI_COMMIT_TAG"` and `.buildkit` pushes `${IMAGE_NAME}:${CI_COMMIT_TAG}`,
 # both with the prefix. A committed appVersion without it makes `helm install` from
 # a git checkout resolve an image tag that was never published.

@@ -1,2 +1,2 @@
-Telethon==1.45.0
+Telethon==1.46.0
 tgnet @ https://github.com/nsdkinx/tgnet/archive/4f3ebe77c65fcb77afa5404926b13e38f5c4f43e.zip

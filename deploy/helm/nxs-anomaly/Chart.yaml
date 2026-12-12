@@ -22,9 +22,9 @@ icon: https://raw.githubusercontent.com/nixys/nxs-anomaly/main/frontend/logo/log
 # scripts/check-version.sh. `appVersion` keeps the `v` because image.tag defaults
 # to it and the published image tags are the git tag verbatim (v0.1.29); the chart
 # version cannot, because chart versions must be SemVer. The release job
-# (release:helm-chart) repackages with the same pair.
-version: 1.12.6
-appVersion: "v1.12.6"
+# (release:chart:package) repackages with the same pair.
+version: 1.12.7
+appVersion: "v1.12.7"
 home: https://github.com/nixys/nxs-anomaly
 sources:
   - https://github.com/nixys/nxs-anomaly

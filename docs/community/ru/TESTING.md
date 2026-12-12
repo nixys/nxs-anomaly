@@ -67,7 +67,7 @@ worker (тот же, что использует readiness) и отказыва�
 
 ## Фронтенд
 
-Требуется Node.js 24.15+ (LTS):
+CI использует Node.js 24.x (от 24.15.0). Все поддерживаемые версии указаны в `frontend/package.json`.
 
 ```bash
 cd frontend
@@ -102,13 +102,15 @@ npm run openapi:types
 
 ## Браузерные end-to-end тесты
 
+Запустите отдельную тестовую базу PostgreSQL и экспортируйте её DSN в `NXS_ANOMALY_TEST_DATABASE_URL`. Playwright сам запускает Go API и Vite.
+
 ```bash
 cd frontend
 npm run e2e:install
 npm run e2e
 ```
 
-Playwright запускает настоящий Go API, PostgreSQL и Vite. Сценарии:
+Сценарии охватывают следующие операции.
 
 - работа дежурного: вход → ingest → acknowledge → resolve → доставка;
 - первоначальная настройка через интерфейс;
@@ -118,8 +120,7 @@ Playwright запускает настоящий Go API, PostgreSQL и Vite. С�
 - первоначальная настройка, readiness и отчёт о резервной копии.
 
 Карта сценариев и запуск в контейнере под WSL описаны в
-`frontend/e2e/README.md`. Набор последовательный: сценарий readiness изменяет
-общую БД и должен оставаться последним.
+`frontend/e2e/README.md`. Тесты выполняются в один поток. Сценарий готовности сам записывает сначала устаревшую, затем свежую отметку резервного копирования.
 
 ## Helm, развёртывание и аварийное восстановление
 
@@ -175,6 +176,7 @@ Unit-тесты Helm проверяют workloads, режимы секретов
 ```bash
 git diff --check
 bash scripts/check-docs.sh
+bash scripts/check-docs-parity.sh
 ```
 
 Для изменения Go или backend:

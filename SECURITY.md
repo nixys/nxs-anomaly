@@ -69,7 +69,7 @@ Any single default can be overridden with its explicit env var.
 ### Verifying a release
 
 Tagged release images and the OCI Helm chart are published from `.github/workflows/release.yml`
-with a CycloneDX SBOM and a **keyless** cosign signature — there is no key to obtain or pin.
+with **keyless** cosign signatures. The backend and frontend images also carry signed CycloneDX SBOM attestations.
 The signature carries the workflow that produced it, tied to this repository and the tag:
 
 ```bash
@@ -86,7 +86,7 @@ cosign verify \
   "ghcr.io/nixys/nxs-anomaly:${CHART_VERSION}"
 ```
 
-Add `verify-attestation --type cyclonedx` in place of `verify` for the SBOM attestation.
+For an image reference, replace `verify` with `verify-attestation --type cyclonedx` to verify its SBOM attestation.
 Keyless works here — and would not for a self-hosted CI system — because public Sigstore's
 trust root covers `github.com`'s OIDC issuer. The `verify` job in `release.yml` re-runs both
 commands above against the just-published artifacts **with no registry credentials**, so a
@@ -146,6 +146,8 @@ older, already-published chart versions keep verifying against the key that actu
 
 ### Dependency policy
 
+For a Go finding in `stdlib`, update the Go patch version in `go.mod`, the builder image and the CI toolchain. For a finding in an external module, update the affected dependency and regenerate `vendor/`. Rerun `scripts/vuln-gate.sh` with the same Go version as CI.
+
 Two gates, one per ecosystem, built the same way:
 
 | | Go | Frontend |
@@ -153,7 +155,7 @@ Two gates, one per ecosystem, built the same way:
 | Scanner | `govulncheck` | `npm audit` |
 | Gate | `scripts/vuln-gate.sh` | `frontend/scripts/audit-gate.mjs` |
 | Allowlist | `.vuln-allowlist.json` | `frontend/.audit-allowlist.json` |
-| Workflow job | `ci.yml` → `govulncheck` | `ci.yml` → `frontend` |
+| Workflow job | `ci.yml` and `security-nightly.yml` → `govulncheck` | `security-nightly.yml` → `frontend-audit` |
 
 Both fail on any unaccepted finding, and both fail when an accepted one is past its
 `reviewBy` date — an exception that nobody re-reads is a silence, not a decision. Every
