@@ -1,19 +1,100 @@
 # A proxy for outbound delivery
 
-This document is about one question: **how to send notifications when the
-provider is unreachable from the network the service runs in**. A blocked
-messenger, egress permitted only through one audited hop, a cluster closed to the
-outside — from delivery's point of view these are the same thing.
+Configure a proxy for the installation or for an individual channel. Give the API and worker the same settings so test notifications and scheduled deliveries follow the same route.
 
-Without a proxy such a notification behaves predictably badly: it fails at
-connect, goes to retry, exhausts its attempts and lands in the dead letter. The
-alert never arrives, and in the timeline it looks like a problem on the
-provider's side.
+## Outbound Telegram traffic paths
 
-It is configured through environment variables, like the rest of the delivery
-credentials. That is deliberate: one decision per installation, living where the
-deployment is described rather than in the database or the interface. No
-migrations, no objects, no separate permissions.
+Choose one route per Bot API request. The worker sends alert notifications; the API uses the same route for test notifications. Each line ends at the same HTTPS endpoint.
+
+```text
+Direct         API/worker ── HTTPS ────────────────────────────► api.telegram.org:443
+HTTP(S) proxy  API/worker ── CONNECT via HTTP(S) proxy ─────────► api.telegram.org:443
+SOCKS proxy    API/worker ── SOCKS5/SOCKS5h tunnel ─────────────► api.telegram.org:443
+TCP relay      API/worker ── TCP ──► fixed relay ── passthrough ► api.telegram.org:443
+
+Bundled GOST
+  API/worker ── HTTP CONNECT ──► GOST Service :8080 (cluster)
+             GOST ── outer TLS ──► external relay :8444 (default)
+                                 relay ── inner TLS stream ──► api.telegram.org:443
+```
+
+A matching bypass rule sends traffic directly. With an HTTP proxy, CONNECT opens the tunnel; an HTTPS proxy additionally encrypts the connection to the proxy. The transparent TCP relay forwards the application's Telegram TLS handshake. In the GOST deployment the external relay terminates the outer TLS connection, while the application's TLS session ends at Telegram. Either inbound mode can accompany any outbound path. [Incoming traffic diagrams](GUIDE_TELEGRAM.md#incoming-telegram-traffic-paths).
+
+## Telegram via the bundled GOST proxy on Kubernetes
+
+In Kubernetes, GOST accepts HTTP CONNECT from the API and worker on port 8080. HAProxy on the external relay terminates the outer TLS connection and forwards the stream to `api.telegram.org:443`. Restrict relay ingress to the cluster egress addresses. Allow DNS and outbound TCP 443 to Telegram from the relay.
+
+### Issue certificates before switching traffic
+
+If HAProxy already has a certificate, skip to CA selection. For automatic issuance, install cert-manager with the `cert-manager.io/v1` CRDs. For a new installation, add the following settings and sync the release. Replace the example address and name. GOST connects by IP and verifies the name against the certificate DNS SAN.
+
+```yaml
+telegramProxy:
+  enabled: false
+  autoCertificate: true
+  relayIP: "192.0.2.10"
+  relayPort: 8444
+  serverName: relay.example.org
+  caConfigMap: ""
+```
+
+Helm creates two `Issuer` and two `Certificate` resources in the release namespace. cert-manager issues a dedicated ten-year CA and a 365-day server certificate. With `enabled: false`, issuance runs independently of GOST. For an existing proxy keep `enabled: true` and the current `caConfigMap` during migration.
+
+### Install and renew the relay certificate
+
+Substitute your namespace, proxy Service name and `serverName` in the verification command. Run this Bash example on a trusted machine. The exported `relay.pem` contains the server private key. Verification requires only the public CA certificate.
+
+```bash
+set -euo pipefail
+NS=nxs-anomaly-prod
+PROXY=nxs-anomaly-telegram-proxy
+kubectl -n "$NS" wait --for=condition=Ready "certificate/$PROXY-tls" --timeout=180s
+umask 077
+DIR=$(mktemp -d)
+kubectl -n "$NS" get secret "$PROXY-ca" -o jsonpath='{.data.tls\.crt}' |
+  base64 -d > "$DIR/ca.crt"
+kubectl -n "$NS" get secret "$PROXY-tls" -o json |
+  python3 -c 'import base64,json,sys
+data=json.load(sys.stdin)["data"]
+for field in ("tls.crt","tls.key"):
+    sys.stdout.buffer.write(base64.b64decode(data[field]))' > "$DIR/relay.pem"
+openssl verify -purpose sslserver -verify_hostname relay.example.org \
+  -CAfile "$DIR/ca.crt" "$DIR/relay.pem"
+openssl x509 -in "$DIR/relay.pem" -noout -dates -fingerprint -sha256
+echo "$DIR"
+```
+
+Transfer `relay.pem` over SSH to the external host. Back up the current PEM, then install the new one at the path in the HAProxy `bind` directive with mode `0640` and owner `root:haproxy`. For a new installation add these sections to the HAProxy configuration.
+
+```text
+frontend telegram_tls
+    mode tcp
+    bind :8444 ssl crt /etc/haproxy/certs/relay.pem
+    default_backend telegram_bot_api
+backend telegram_bot_api
+    mode tcp
+    server telegram api.telegram.org:443 check
+```
+
+Run `sudo haproxy -c -f /etc/haproxy/haproxy.cfg`. If validation succeeds, run `sudo systemctl reload haproxy`. Remove the temporary local private key copy after verification. If the switch fails, restore the previous PEM, validate and reload again.
+
+Thirty days before expiry cert-manager updates the `<Service name>-tls` Secret and generates a new key. **Repeat the PEM export and installation on HAProxy after every renewal.** Monitor the expiry date on the running server. When changing CAs, put both public certificates into the existing ConfigMap's `ca.crt`, restart GOST, then replace the server PEM. Once the new connection works, clear `caConfigMap` to use the generated CA.
+
+### Select the CA and start GOST
+
+- A configured `caConfigMap` takes precedence. GOST reads its `ca.crt` entry. Use this for staged CA changes.
+- With an empty `caConfigMap` and `autoCertificate: true`, the chart mounts only the public `tls.crt` field from the CA Secret. Back up the CA securely and restrict Secret access in the namespace.
+- With an empty `caConfigMap` and `autoCertificate: false`, GOST uses the image trust store. For an external private CA, create a ConfigMap with a `ca.crt` key and set its name in `caConfigMap`.
+
+After installing the PEM, set `telegramProxy.enabled: true` and apply the values. To roll back routing, restore the previous `enabled` value and delivery settings. Keep `autoCertificate: true` for ongoing renewals.
+
+On Helm upgrade, both API and worker receive an explicit `NXS_ANOMALY_DELIVERY_PROXY_TELEGRAM_URL` pointing to the Service on port 8080. It takes precedence over existing Secret and ConfigMap entries. Remove duplicate entries from `extraEnv` and check that `deliveryProxy.noProxy` or `NXS_ANOMALY_DELIVERY_NO_PROXY` does not bypass the proxy for Telegram. Other channels follow their own settings. The default image is `gogost/gost:3.0.0`; set `telegramProxy.image` for a registry mirror.
+
+The component always installs its own NetworkPolicy. It allows ingress on 8080 from this release's API and worker and restricts proxy egress to the configured relay IPv4 and port. Use a CNI that enforces NetworkPolicy. If your own policies isolate the API and worker, allow DNS and TCP to the proxy Service.
+
+If the pod stays in `ContainerCreating`, inspect events with `kubectl describe pod`. For `FailedMount`, check the ConfigMap name. If the previous ConfigMap is missing and you are switching to the generated CA, explicitly set `caConfigMap: ""` and `autoCertificate: true`. Wait for both Certificate resources to become ready.
+
+Before switching, inspect pending retries because restoring connectivity can deliver old notifications. Check Deployment readiness using the label `app.kubernetes.io/component=telegram-proxy`, send a test notification to a controlled chat, and confirm a normal worker delivery reaches `delivered`. TCP readiness checks only the local listener. For failures, check the relay certificate, CA, connectivity and TCP logs.
 
 ## The variables
 
@@ -57,7 +138,7 @@ a connection error instead of an answer.
 The most common way around a block is not a proxy but a bare TCP relay on an
 outside machine:
 
-```haproxy
+```text
 frontend telegram_api
     bind *:443
     mode tcp
@@ -171,11 +252,9 @@ delivery pod reaches the outside network anyway.
 The dead-letter notification (`NXS_ANOMALY_DEAD_LETTER_WEBHOOK_URL`) also goes
 through the `webhook` channel's proxy.
 
-**ChatOps uses its platform's proxy.** A Telegram ChatOps channel writes to
-`api.telegram.org`, so with `..._TELEGRAM_URL` set it uses that one — otherwise
-an operator who configured a proxy for a blocked Telegram would get working
-personal notifications and a silent ChatOps channel. An explicit
-`..._CHATOPS_URL` — `direct` included — beats that inference.
+**Telegram chats.** Notifications to shared chats and individual users both use the `telegram` channel. If only personal notifications arrive, check `notifications_enabled`, team membership and the numeric chat ID in `name`. For incoming commands, use the same ID in `external_id`.
+
+For Slack and Mattermost ChatOps webhooks, an explicit `NXS_ANOMALY_DELIVERY_PROXY_CHATOPS_URL` takes precedence over the platform proxy.
 
 **`email` and `call` are not HTTP.** An HTTP proxy is a request-level mechanism,
 and SMTP and AMI have no requests. If an HTTP proxy applies to those channels —
@@ -313,7 +392,7 @@ but something terminating TLS — nginx routing by `Host`, for instance — and 
 | `tcp relay ... needs an explicit port` | The `tcp` scheme has no default port: `tcp://relay.example.com:443` |
 | `webhook` notifications reach the wrong recipient | A `tcp://` relay was assigned to a channel with a variable address — it is blind to the destination (see `delivery_proxy_relay_on_variable_destination`) |
 | `tls: failed to verify certificate` through a `tcp://` relay | The relay leads to a different provider, or TLS is terminated somewhere on the way. Verification is against the provider's host — that is the point of the scheme, and it should not be turned off |
-| The ChatOps channel is silent while personal notifications work | `..._CHATOPS_URL=direct` was set explicitly, and it beats the platform's proxy |
+| Slack or Mattermost ChatOps webhook is unreachable | `..._CHATOPS_URL=direct` was set explicitly, and it beats the platform's proxy |
 | `blocked webhook host ... resolves to non-public address` with a proxy configured | The host is in `NXS_ANOMALY_DELIVERY_NO_PROXY` and went direct, where the guard applies in full |
 | `destination_not_allowlisted` | Nothing to do with the proxy: the address is not in `NXS_ANOMALY_EGRESS_ALLOWLIST`, which is checked for proxied channels too |
 | The chart fails to render with "a delivery proxy URL with a password…" | A URL with a password cannot go into a ConfigMap — move the variable into the application's Secret |

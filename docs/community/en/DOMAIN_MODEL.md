@@ -49,7 +49,7 @@ indexes and hot-path queries.
 | `notification_policy_runs` | `nxs_anomaly_notification_policy_runs` | Active runs of personal notification policies; ephemeral, `done` ones are pruned |
 
 The typed columns are listed in `store.TypedColumns`. When adding a field that
-needs a fast lookup or an index, the migration, `TypedColumns` and `typedValues`
+needs a fast lookup or an index, the migration, `TypedColumns` and `TypedValues()`
 have to be updated together.
 
 ## Users and teams
@@ -461,10 +461,7 @@ The statuses:
 - `retrying` — a retry claimed by a worker and running right now (the same claim
   semantics as `delivering`);
 - `failed` — the retries are exhausted, or the delivery context was lost;
-- `skipped` — **terminal**: the channel has no transport on this installation, the
-  notification was never handed to a provider, and there will be no retries. The
-  reason is in `provider_status` (`not_configured`). This is not "delivered"
-  (nobody received anything) and not "failed" (nothing broke);
+- `skipped` — delivery stops without a retry. Check `provider_status`. Inspect the channel configuration for `not_configured`, channel policy for `channel_blocked_by_policy` and destination rules for `destination_not_allowlisted` or `blocked_destination`.
 - `batched` — the notification is waiting for its batch to flush.
 
 ### Channels and their transports
@@ -477,7 +474,8 @@ The statuses:
 | `email` | SMTP | `skipped` without `NXS_ANOMALY_SMTP_HOST` |
 | `call` | Asterisk AMI | `skipped` if no instance is configured |
 | `mobile` | the operator's push relay (`NXS_ANOMALY_MOBILE_PUSH_URL`), ACK = 2xx; `POST /api/v1/users/{id}/test-push` checks it live | `skipped` |
-| `chatops` | the channel's incoming webhook (`webhook_url`) | `skipped` |
+| `chatops` | Slack or Mattermost incoming webhook. Telegram chats use the `telegram` channel | `skipped` |
+| `issue` | Redmine or a generic HTTP tracker | `CREATE_ISSUE` requires a `url` |
 
 ### The push-relay contract
 

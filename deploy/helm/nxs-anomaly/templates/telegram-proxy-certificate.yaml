@@ -1,0 +1,73 @@
+{{- $proxy := .Values.telegramProxy | default dict }}
+{{- if $proxy.autoCertificate }}
+{{- $name := include "nxs-anomaly.telegramProxyName" . }}
+{{- $server := required "telegramProxy.serverName is required for certificate issuance" $proxy.serverName }}
+{{- if or (gt (len $server) 253) (regexMatch "^[0-9.]+$" $server) }}
+{{- fail "telegramProxy.serverName must be a DNS name" }}
+{{- end }}
+{{- range splitList "." $server }}
+{{- if not (regexMatch "^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$" .) }}
+{{- fail "telegramProxy.serverName must be a DNS name" }}
+{{- end }}
+{{- end }}
+{{- $labels := include "nxs-anomaly.componentLabels" (dict "ctx" . "component" "telegram-proxy") }}
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: {{ $name }}-bootstrap
+  labels:
+    {{- $labels | nindent 4 }}
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ $name }}-ca
+  labels:
+    {{- $labels | nindent 4 }}
+spec:
+  isCA: true
+  commonName: {{ $name | trunc 60 }} CA
+  secretName: {{ $name }}-ca
+  duration: 87600h
+  renewBefore: 2160h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Never
+  issuerRef:
+    name: {{ $name }}-bootstrap
+    kind: Issuer
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: {{ $name }}-ca
+  labels:
+    {{- $labels | nindent 4 }}
+spec:
+  ca:
+    secretName: {{ $name }}-ca
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ $name }}-tls
+  labels:
+    {{- $labels | nindent 4 }}
+spec:
+  secretName: {{ $name }}-tls
+  dnsNames:
+    - {{ $server | quote }}
+  duration: 8760h
+  renewBefore: 720h
+  usages: [digital signature, server auth]
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  issuerRef:
+    name: {{ $name }}-ca
+    kind: Issuer
+{{- end }}

@@ -17,6 +17,10 @@ analytics. This chart installs Community only.
 [Quickstart](#quickstart) · [Production](#production-installation) ·
 [Configuration](#configuration-reference) · [Support](#support-and-contributing)
 
+## Telegram outbound proxy
+
+Enable `telegramProxy.enabled` to install a GOST Deployment, ClusterIP Service and NetworkPolicy for the API and worker. Set `telegramProxy.autoCertificate` to issue and renew the relay certificate with cert-manager. Install the PEM manually on HAProxy after each renewal. See [the outbound proxy guide](../../../docs/community/en/PROXY.md#telegram-via-the-bundled-gost-proxy-on-kubernetes) for the relay configuration, CA trust, verification and rollback.
+
 ## Prerequisites
 
 - A Kubernetes cluster and `kubectl` access with permission to create the chart's resources.

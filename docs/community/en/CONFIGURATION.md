@@ -39,7 +39,7 @@ be touched.
 ```bash
 export API=http://localhost:8080
 export KEY='REPLACE_WITH_API_KEY'
-alias api='curl -sS -H "X-API-Key: $KEY" -H "Content-Type: application/json"'
+api() { curl --fail-with-body -sS -H "X-API-Key: $KEY" -H "Content-Type: application/json" "$@"; }
 ```
 
 ## The order of configuration
@@ -140,15 +140,15 @@ api -X POST "$API/api/v1/schedules" -d '{
 
 ### Restricting the hours
 
-If duty only covers working hours, add a `restriction`. **Outside the window there
-is nobody on call at all** — that is a gap in coverage, not "the previous person
-stays on":
+Add `restriction` inside `rotation`. This rotation assigns an engineer on weekdays from 10:00 to 19:00. Outside this window the rotation assigns nobody.
 
 ```json
-"restriction": {
-  "start": "10:00",
-  "end": "19:00",
-  "days": ["mon", "tue", "wed", "thu", "fri"]
+{
+  "restriction": {
+    "start": "10:00",
+    "end": "19:00",
+    "days": ["mon", "tue", "wed", "thu", "fri"]
+  }
 }
 ```
 
@@ -156,15 +156,13 @@ An empty `days` means "every day". The times are in the schedule's `timezone`.
 
 ### Coverage, and why it matters
 
-A schedule with a hole in it pages nobody exactly when it matters most, and does
-so silently. So the engine checks coverage in two places:
+Check for periods with no engineer on call.
 
 ```bash
 api "$API/api/v1/schedules/coverage"
 ```
 
-On top of that, **a schedule with a gap cannot be attached to an escalation
-chain** — see the `NOTIFY_SCHEDULE` step.
+By default, `NOTIFY_SCHEDULE` requires coverage for the next seven days. Set `allow_uncovered: true` on the step to accept gaps.
 
 ### Overrides
 
@@ -198,8 +196,7 @@ The response shows the intervals four weeks ahead, the gaps, the overlaps and
 A chain is an ordered list of steps. The engine walks them top to bottom until it
 hits a `WAIT`/`REPEAT` or reaches the end.
 
-**The step type is set by the `kind` field.** The `type` field is not read — a step
-using it silently matches no handler and is skipped.
+Set `kind` on every step. If you supply only `type` or use an unknown step name, the API rejects the chain with `unsupported escalation step`.
 
 ```bash
 api -X POST "$API/api/v1/escalation-chains" -d '{
@@ -232,10 +229,7 @@ api -X POST "$API/api/v1/escalation-chains" -d '{
 
 ### The details people usually trip over
 
-**`NOTIFY_SCHEDULE` requires a covered schedule.** If there is a gap in the next
-seven days, creating the chain fails. That is a deliberate gate: a step with a hole
-pages nobody while looking as though it ran correctly. It can be bypassed
-knowingly, but only explicitly:
+The API rejects a chain with gaps in schedule coverage by default. The following step accepts gaps. If nobody is on call when it runs, this step sends no notification.
 
 ```json
 {"kind": "NOTIFY_SCHEDULE", "schedule_id": "sch_...", "allow_uncovered": true}
@@ -901,7 +895,7 @@ Route preview calculates recipients for `NOTIFY_USER`, `NOTIFY_TEAM`, `NOTIFY_SC
 |---|---|
 | `integration must contain exactly one default route` | `routes` has zero, or more than one, `is_default` |
 | Creating a chain fails on `NOTIFY_SCHEDULE` | The schedule has a gap in the next 7 days. Close the hole, or set `allow_uncovered: true` knowingly |
-| A step "runs" but notifies nobody | The step type was given as `type` instead of `kind` |
+| Saving a chain returns `unsupported escalation step` | Check the `kind` field and the step name |
 | Notifications with status `skipped` / `not_configured` | The channel is not configured in the environment (no bot token, no SMTP, and so on) |
 | `channel_blocked_by_policy` | The channel is forbidden through `NXS_ANOMALY_BLOCKED_CHANNELS` |
 | `destination_not_allowlisted` | The destination is not in `NXS_ANOMALY_EGRESS_ALLOWLIST` |

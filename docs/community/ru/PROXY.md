@@ -1,18 +1,100 @@
 # Прокси для исходящей доставки
 
-Этот документ — про один вопрос: **как отправлять уведомления, когда провайдер
-недоступен из сети, где работает сервис**. Заблокированный мессенджер,
-egress только через один аудируемый хоп, закрытый наружу кластер — с точки зрения
-доставки это одно и то же.
+Прокси задаётся для всей установки или отдельного канала. Используйте одинаковые настройки у API и worker, чтобы тестовые и штатные уведомления проходили по одному маршруту.
 
-Без прокси такое уведомление ведёт себя предсказуемо плохо: падает на установке
-соединения, уходит в retry, исчерпывает попытки и попадает в dead letter. То есть
-алерт не доходит вообще, а в timeline это выглядит как проблема на стороне
-провайдера.
+## Маршруты исходящего трафика Telegram
 
-Настраивается переменными окружения, как и остальные креды доставки. Это
-осознанно: одно решение на инсталляцию, оно живёт там же, где описан деплой, а не
-в базе и не в UI. Ни миграций, ни объектов, ни отдельных прав.
+Для каждого запроса к Bot API выбирается один маршрут. Worker отправляет уведомления об алертах, а API тем же путём отправляет тестовые уведомления. Конечный HTTPS-адрес во всех случаях одинаков.
+
+```text
+Напрямую       API/worker ── HTTPS ─────────────────────────────► api.telegram.org:443
+HTTP(S)-прокси API/worker ── CONNECT через HTTP(S)-прокси ─────► api.telegram.org:443
+SOCKS-прокси   API/worker ── туннель SOCKS5/SOCKS5h ───────────► api.telegram.org:443
+TCP-реле       API/worker ── TCP ──► реле ── сквозной поток ───► api.telegram.org:443
+
+Встроенный GOST
+  API/worker ── HTTP CONNECT ──► Service GOST :8080 в кластере
+              GOST ── внешний TLS ──► внешний relay :8444 (по умолчанию)
+                                    relay ── внутренний TLS ──► api.telegram.org:443
+```
+
+При совпадении с правилом обхода прокси запрос идёт напрямую. У HTTP-прокси метод CONNECT открывает туннель; для HTTPS-прокси дополнительно шифруется соединение до самого прокси. Прозрачное TCP-реле пересылает TLS-рукопожатие приложения с Telegram. При использовании GOST внешний TLS завершается на relay, а внутренняя TLS-сессия приложения — на стороне Telegram. Любой из этих маршрутов можно сочетать с любым входящим режимом. [Схемы входящего трафика](GUIDE_TELEGRAM.md#маршруты-входящего-трафика-telegram).
+
+## Telegram через встроенный GOST в Kubernetes
+
+В Kubernetes GOST принимает HTTP CONNECT от API и worker на порту 8080. Внешний сервер HAProxy завершает TLS-туннель GOST и передаёт поток на `api.telegram.org:443`. Разрешите вход на порт relay только с исходящих адресов кластера. Самому relay нужен доступ к DNS и Telegram по TCP 443.
+
+### Выпуск до переключения трафика
+
+Если сертификат уже установлен на HAProxy, переходите к разделу о выборе CA. Для автоматического выпуска установите cert-manager с CRD `cert-manager.io/v1`. При первом развёртывании добавьте в values следующий блок и синхронизируйте релиз. Замените IP и имя сервера своими. GOST подключается по IP и сверяет имя с DNS SAN сертификата.
+
+```yaml
+telegramProxy:
+  enabled: false
+  autoCertificate: true
+  relayIP: "192.0.2.10"
+  relayPort: 8444
+  serverName: relay.example.org
+  caConfigMap: ""
+```
+
+Чарт создаёт два ресурса `Issuer` и два `Certificate` в namespace релиза. cert-manager выпускает отдельный CA на 10 лет и серверный сертификат на 365 дней. При `enabled: false` выпуск работает независимо от GOST. Для уже работающего прокси сохраните `enabled: true` и текущий `caConfigMap` до завершения перехода.
+
+### Установка и продление
+
+В примере используются namespace `nxs-anomaly-prod` и имя Service `nxs-anomaly-telegram-proxy`. Подставьте свои значения и имя из `serverName` в команду проверки. Выполните в Bash на доверенной машине. Файл `relay.pem` содержит закрытый ключ сервера. Для проверки нужен только публичный сертификат CA.
+
+```bash
+set -euo pipefail
+NS=nxs-anomaly-prod
+PROXY=nxs-anomaly-telegram-proxy
+kubectl -n "$NS" wait --for=condition=Ready "certificate/$PROXY-tls" --timeout=180s
+umask 077
+DIR=$(mktemp -d)
+kubectl -n "$NS" get secret "$PROXY-ca" -o jsonpath='{.data.tls\.crt}' |
+  base64 -d > "$DIR/ca.crt"
+kubectl -n "$NS" get secret "$PROXY-tls" -o json |
+  python3 -c 'import base64,json,sys
+data=json.load(sys.stdin)["data"]
+for field in ("tls.crt","tls.key"):
+    sys.stdout.buffer.write(base64.b64decode(data[field]))' > "$DIR/relay.pem"
+openssl verify -purpose sslserver -verify_hostname relay.example.org \
+  -CAfile "$DIR/ca.crt" "$DIR/relay.pem"
+openssl x509 -in "$DIR/relay.pem" -noout -dates -fingerprint -sha256
+echo "$DIR"
+```
+
+Передайте `relay.pem` по SSH на внешний сервер. Сохраните прежний PEM, установите новый по пути из директивы `bind` с правами `0640` для `root:haproxy`. Для новой установки добавьте в конфигурацию HAProxy следующие секции.
+
+```text
+frontend telegram_tls
+    mode tcp
+    bind :8444 ssl crt /etc/haproxy/certs/relay.pem
+    default_backend telegram_bot_api
+backend telegram_bot_api
+    mode tcp
+    server telegram api.telegram.org:443 check
+```
+
+Проверьте конфигурацию командой `sudo haproxy -c -f /etc/haproxy/haproxy.cfg`. Если проверка прошла, выполните `sudo systemctl reload haproxy`. Удалите временную копию закрытого ключа с рабочей машины после проверки. При ошибке верните сохранённый PEM и повторите проверку и reload.
+
+За 30 дней до истечения срока cert-manager обновляет Secret `<имя Service>-tls` и создаёт новый ключ. **При каждом продлении повторите экспорт и установку PEM на HAProxy.** Проверяйте срок именно на работающем сервере. При смене CA заранее добавьте оба публичных сертификата в `ca.crt` существующего ConfigMap, перезапустите GOST и только затем меняйте PEM. После проверки нового соединения очистите `caConfigMap`, чтобы перейти на автоматически выпущенный CA.
+
+### Выбор CA и запуск GOST
+
+- При заполненном `caConfigMap` GOST читает ключ `ca.crt` из указанного ConfigMap. Этот вариант имеет приоритет и позволяет сменить CA поэтапно.
+- При пустом `caConfigMap` и `autoCertificate: true` чарт монтирует только публичное поле `tls.crt` из Secret CA. Храните резервную копию CA в защищённом хранилище и ограничьте доступ к Secret в namespace.
+- При пустом `caConfigMap` и `autoCertificate: false` GOST использует корневые сертификаты образа. Для внешнего частного CA создайте ConfigMap с ключом `ca.crt` и задайте его имя в `caConfigMap`.
+
+После установки PEM включите `telegramProxy.enabled: true` и примените values. Для отката маршрута верните предыдущее значение `enabled` и прежние параметры доставки. Сохраните `autoCertificate: true`, если требуется дальнейшее продление.
+
+После Helm upgrade API и worker получают явную переменную `NXS_ANOMALY_DELIVERY_PROXY_TELEGRAM_URL` с адресом Service на порту 8080. Она имеет приоритет над прежним значением из Secret или ConfigMap. Удалите одноимённую запись из `extraEnv`; проверьте, что `deliveryProxy.noProxy` или `NXS_ANOMALY_DELIVERY_NO_PROXY` не включает Telegram. Остальные каналы используют свои настройки. Образ по умолчанию — `gogost/gost:3.0.0`; для зеркала задайте `telegramProxy.image`.
+
+Отдельная NetworkPolicy создаётся при каждом включении компонента. Она разрешает вход на 8080 для API и worker этого релиза и выход GOST на IPv4 и порт relay. Нужен CNI с поддержкой NetworkPolicy. Если внешние политики ограничивают API и worker, разрешите им DNS и TCP до Service прокси.
+
+Если под остаётся в `ContainerCreating`, посмотрите события через `kubectl describe pod`. При ошибке `FailedMount` проверьте имя ConfigMap. Если переходите на автоматически выпущенный CA и прежнего ConfigMap нет, явно задайте `caConfigMap: ""` и `autoCertificate: true`. Дождитесь готовности обоих Certificate.
+
+Перед переключением проверьте очередь повторных отправок: после восстановления связи возможна отправка старых карточек. Проверьте готовность Deployment по метке `app.kubernetes.io/component=telegram-proxy`, затем отправьте тестовое уведомление в контролируемый чат и проверьте штатную доставку worker со статусом `delivered`. TCP readiness проверяет только локальный порт. При ошибке сверяйте сертификат и CA, доступ к relay и записи его TCP-журнала.
 
 ## Переменные
 
@@ -55,7 +137,7 @@ egress только через один аудируемый хоп, закры�
 Самый частый способ обойти блокировку — не прокси, а голый TCP-релей на внешней
 машине:
 
-```haproxy
+```text
 frontend telegram_api
     bind *:443
     mode tcp
@@ -165,11 +247,9 @@ Egress к прокси в NetworkPolicy чарта уже разрешён — �
 Через прокси канала `webhook` идёт также dead-letter-уведомление
 (`NXS_ANOMALY_DEAD_LETTER_WEBHOOK_URL`).
 
-**ChatOps использует прокси своей платформы.** Telegram-канал ChatOps пишет на
-`api.telegram.org`, поэтому при заданном `..._TELEGRAM_URL` он использует его же —
-иначе оператор, настроивший прокси для заблокированного Telegram, получил бы
-работающие личные уведомления и молчащий ChatOps-канал. Явно заданный
-`..._CHATOPS_URL` (в том числе `direct`) сильнее этого вывода.
+**Чаты Telegram.** Для оповещений в общих чатах и личных сообщениях используется канал `telegram`. Если личные уведомления приходят, а групповые нет, проверьте `notifications_enabled`, привязку команды и числовой ID чата в `name`. Для входящих команд тот же ID должен быть в `external_id`.
+
+Для вебхуков ChatOps в Slack и Mattermost явно заданный `NXS_ANOMALY_DELIVERY_PROXY_CHATOPS_URL` имеет приоритет над настройками платформы.
 
 **`email` и `call` не HTTP.** HTTP-прокси — механизм уровня запроса, а у SMTP и
 AMI запросов нет. Если для этих каналов действует HTTP-прокси (например,
@@ -307,7 +387,7 @@ curl --resolve api.telegram.org:8443:127.0.0.1 \
 | `tcp relay ... needs an explicit port` | У схемы `tcp` нет порта по умолчанию: `tcp://relay.example.com:443` |
 | Уведомления канала `webhook` приходят не тому получателю | На канал с переменным адресом назначен `tcp://`-релей — он слеп к назначению (см. `delivery_proxy_relay_on_variable_destination`) |
 | `tls: failed to verify certificate` через `tcp://`-релей | Релей ведёт не в того провайдера, либо где-то по пути TLS всё-таки терминируется. Проверка идёт против хоста провайдера — это и есть смысл схемы, отключать её не нужно |
-| ChatOps-канал молчит, личные уведомления идут | Явно задан `..._CHATOPS_URL=direct` и он сильнее прокси платформы |
+| Вебхук ChatOps в Slack или Mattermost недоступен | Явно задан `..._CHATOPS_URL=direct` и он сильнее прокси платформы |
 | `blocked webhook host ... resolves to non-public address` при заданном прокси | Хост попал в `NXS_ANOMALY_DELIVERY_NO_PROXY` и пошёл напрямую — там гейт действует полностью |
 | `destination_not_allowlisted` | Прокси ни при чём: адрес не входит в `NXS_ANOMALY_EGRESS_ALLOWLIST`, который проверяется и для проксированных каналов |
 | Чарт падает на рендере с «a delivery proxy URL with a password…» | URL с паролем нельзя класть в ConfigMap — перенесите переменную в Secret приложения |

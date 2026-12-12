@@ -138,7 +138,7 @@ go run ./cmd/nxs-anomaly print-state         # созданные данные �
 
 `serve` принимает `--host`, `--port`, `--poll-interval`, `--no-scheduler`, `--api-key`,
 `--tls-cert` и `--tls-key`; `run-worker` — `--poll-interval`, `--once` и
-`--worker-addr`. Каждый флаг переопределяет переменную окружения с тем же смыслом.
+`--worker-addr`. Если адрес задан через окружение, задавайте `--host` и `--port` вместе. При изменении любого из них CLI собирает адрес из обоих флагов. При `--poll-interval 5` сохраняется интервал из окружения.
 
 ## Сервер
 
@@ -148,7 +148,7 @@ go run ./cmd/nxs-anomaly print-state         # созданные данные �
 | `NXS_ANOMALY_LISTEN_PORT` | `8080` | Порт прослушивания |
 | `NXS_ANOMALY_ADDR` | — | Полный `host:port`; переопределяет два значения выше |
 | `NXS_ANOMALY_WORKER_ADDR` | `:8081` | Адрес `/live`, `/ready` и `/metrics` команды `run-worker` |
-| `NXS_ANOMALY_TLS_CERT` / `_KEY` | — | Прямое обслуживание HTTPS; обычно TLS завершается на ingress |
+| `NXS_ANOMALY_TLS_CERT` / `NXS_ANOMALY_TLS_KEY` | — | Прямое обслуживание HTTPS; обычно TLS завершается на ingress |
 | `NXS_ANOMALY_START_SCHEDULER` | `true` | `false` — `serve` не выполняет worker cycle; запускайте `run-worker` отдельно |
 | `NXS_ANOMALY_POLL_INTERVAL` | `5` | Секунды между циклами worker при отсутствии пробуждений; ingest немедленно будит worker через PostgreSQL `LISTEN/NOTIFY`; запуски по пробуждению разделены минимум 200 мс, чтобы обрабатывать шторм пакетами |
 | `NXS_ANOMALY_WORKER_CYCLE_TIMEOUT_SECONDS` | — (выкл) | Предельная длительность одного worker cycle; пусто или `0` — без ограничения: большой backlog доставки законно может обрабатываться долго |
@@ -249,11 +249,11 @@ HTTP timeouts и `NXS_ANOMALY_SESSION_TTL_SECONDS` минимум равен `1`
 
 | Переменная | Назначение |
 |---|---|
-| `NXS_ANOMALY_NOTIFICATION_MAX_RETRIES` | `3` |
-| `NXS_ANOMALY_NOTIFICATION_RETRY_DELAYS` | `1,5` — минуты между попытками |
-| `NXS_ANOMALY_WEBHOOK_TIMEOUT_SECONDS` | `5` |
-| `NXS_ANOMALY_NOTIFICATION_DELIVERY_CONCURRENCY` | `8` параллельных вызовов провайдера за цикл |
-| `NXS_ANOMALY_NOTIFICATION_CLAIM_TIMEOUT_SECONDS` | `300`. Доставка с более долгим claim возвращается в очередь. **Значение должно превышать худший worker cycle**, иначе reaper перехватит ещё выполняемую доставку и уведомление уйдёт дважды |
+| `NXS_ANOMALY_NOTIFICATION_MAX_RETRIES` | `3` Всего попыток с учётом первой отправки. По умолчанию это число интервалов плюс один. При значении `1` повторов нет. |
+| `NXS_ANOMALY_NOTIFICATION_RETRY_DELAYS` | `1,5` Интервалы в минутах. После первой ошибки воркер ждёт минуту, после второй — пять минут. Указанная провайдером задержка имеет приоритет. |
+| `NXS_ANOMALY_WEBHOOK_TIMEOUT_SECONDS` | `5` Таймаут в секундах для одной попытки доставки, включая запросы к Telegram Bot API. |
+| `NXS_ANOMALY_NOTIFICATION_DELIVERY_CONCURRENCY` | `8` Максимум одновременных запросов к провайдерам на воркер. Для последовательной отправки задайте `1`. При значении меньше единицы применяется `8`. |
+| `NXS_ANOMALY_NOTIFICATION_CLAIM_TIMEOUT_SECONDS` | `625` Срок обработки в секундах при стандартных настройках. Формула по умолчанию — `max(300, ceil(2 × 500 × таймаут / параллелизм))`. Затем другой воркер может забрать уведомление. Слишком короткий срок приводит к дублям. |
 | `NXS_ANOMALY_DEAD_LETTER_WEBHOOK_URL` | Куда сообщать об окончательно неудачной доставке |
 | `NXS_ANOMALY_WORKER_HEARTBEAT_URL` | Внешний dead-man's switch (healthchecks.io, Cronitor, push monitor Uptime Kuma). Worker отправляет `GET` после успешного цикла не чаще раза в минуту; прекращение ping означает отказ worker, БД либо сети. См. [ALERTING_RULES.md](ALERTING_RULES.md) |
 | `NXS_ANOMALY_NOTIFY_ON_RESOLVE` | `false`. При включении закрытие алерта сообщается тем, кого разбудили: получатели берутся из группы, а не из текущего состава дежурных |

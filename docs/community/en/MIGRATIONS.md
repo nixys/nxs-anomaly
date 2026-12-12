@@ -35,7 +35,7 @@ In order:
 3. create `nxs_anomaly_schema_migrations` if it does not exist;
 4. sort `migrations/*.sql` by file name;
 5. for each file, check whether its version is recorded;
-6. apply the missing ones, each in its own transaction;
+6. run each pending migration in its own transaction unless it starts with `-- nxs:no-transaction`.
 7. record the applied version;
 8. release the advisory lock.
 
@@ -105,15 +105,7 @@ A version is the file name without its `.sql` extension:
 
 ## The connection to the store code
 
-`internal/store/store.go` defines:
-
-- `EntityTables` — collection name → PostgreSQL table;
-- `TypedColumns` — the extra typed columns written on upsert;
-- `typedValues` — the values for those columns.
-
-Adding or removing a typed column in a migration means updating `TypedColumns`
-and `typedValues` in the same change. Integration tests cover this path, because
-the store writes through the real migrations.
+In `internal/store/store.go`, `EntityTables` maps collections to PostgreSQL tables. `TypedColumns` lists the typed columns in write order. The corresponding model in `internal/model` must return values in that same order from `TypedValues()`.
 
 The domain entities, their relationships and their life cycles are described in
 [DOMAIN_MODEL.md](DOMAIN_MODEL.md). Migrations must stay compatible with that
@@ -125,7 +117,7 @@ projection of the hot-path fields.
 1. Create the next file in order:
 
 ```text
-internal/store/migrations/0040_short_description.sql
+internal/store/migrations/0041_short_description.sql
 ```
 
 2. Make the operations idempotent where you can:
@@ -138,8 +130,7 @@ CREATE INDEX IF NOT EXISTS nxs_anomaly_example_idx
     ON nxs_anomaly_alert_groups (example);
 ```
 
-3. If it adds a typed column, update `TypedColumns` and `typedValues` in
-   `store.go`.
+3. When changing typed columns, update `TypedColumns` and the model’s `TypedValues()` method.
 
 4. Add or update the tests covering the new path through the schema.
 

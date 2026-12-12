@@ -54,6 +54,8 @@ a WAL archive and a dump in object storage are invisible to it. So the readiness
 check (the Setup page, `GET /api/v1/readiness`) cannot observe your backups — the
 job that makes them has to say so:
 
+Set `NXS_ANOMALY_URL` to the API base URL and `NXS_ANOMALY_ADMIN_API_KEY` to an admin key in the backup job environment. Send this request only after the backup succeeds.
+
 ```bash
 curl -fsS -X POST "$NXS_ANOMALY_URL/api/v1/backups/report" \
   -H "X-API-Key: $NXS_ANOMALY_ADMIN_API_KEY" \

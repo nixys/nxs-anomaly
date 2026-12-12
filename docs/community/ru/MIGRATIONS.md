@@ -34,7 +34,7 @@ store.NewPostgreSQLStore(ctx)
 3. Создать `nxs_anomaly_schema_migrations` если не существует;
 4. Отсортировать `migrations/*.sql` по имени файла;
 5. Для каждого файла — проверить наличие версии в `nxs_anomaly_schema_migrations`;
-6. Применить пропущенные миграции в отдельных транзакциях;
+6. Выполнить каждый новый файл в отдельной транзакции, кроме файлов с первой строкой `-- nxs:no-transaction`.
 7. Записать применённую версию;
 8. Освободить advisory lock.
 
@@ -103,13 +103,7 @@ CREATE TABLE IF NOT EXISTS nxs_anomaly_schema_migrations (
 
 ## Связь с кодом store
 
-`internal/store/store.go` определяет:
-
-- `EntityTables` — отображение имени коллекции → таблица PostgreSQL;
-- `TypedColumns` — дополнительные типизированные колонки, записываемые при upsert;
-- `typedValues` — значения для этих колонок.
-
-При добавлении или удалении типизированной колонки в миграции нужно синхронно обновить `TypedColumns` и `typedValues`. Integration-тесты покрывают этот путь, так как store пишет через реальные миграции.
+В `internal/store/store.go` карта `EntityTables` связывает коллекции с таблицами PostgreSQL. `TypedColumns` задаёт имена и порядок типизированных колонок. Метод `TypedValues()` соответствующей модели из `internal/model` должен вернуть значения в том же порядке.
 
 Описание доменных сущностей, их связей и жизненных циклов находится в [DOMAIN_MODEL.md](DOMAIN_MODEL.md). Миграции должны сохранять совместимость с этой моделью: таблицы хранят полный JSONB-документ, а типизированные колонки являются индексируемым представлением hot-path полей.
 
@@ -118,7 +112,7 @@ CREATE TABLE IF NOT EXISTS nxs_anomaly_schema_migrations (
 1. Создать следующий по порядку файл:
 
 ```text
-internal/store/migrations/0040_short_description.sql
+internal/store/migrations/0041_short_description.sql
 ```
 
 2. Сделать операции идемпотентными где возможно:
@@ -131,7 +125,7 @@ CREATE INDEX IF NOT EXISTS nxs_anomaly_example_idx
     ON nxs_anomaly_alert_groups (example);
 ```
 
-3. Если миграция добавляет типизированную колонку — обновить `TypedColumns` и `typedValues` в `store.go`.
+3. При изменении типизированных колонок обновите `TypedColumns` и метод модели `TypedValues()`.
 
 4. Добавить или обновить тесты, покрывающие новый путь в схеме.
 

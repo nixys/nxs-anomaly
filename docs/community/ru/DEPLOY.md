@@ -294,21 +294,11 @@ skipped/shift, coverage) не экспонировались вовсе, пот�
 выводит реплику из readiness. Порог простоя — `NXS_ANOMALY_WORKER_STALL_TIMEOUT_SECONDS`
 (по умолчанию `max(30s, 4×poll)`).
 
-Несколько реплик worker'а безопасны. Доставка и ретраи выбираются атомарным claim
-(`SELECT … FOR UPDATE SKIP LOCKED`, уникальный `worker_id` на процесс), эскалация
-шардируется по интеграции через per-shard advisory-локи, а брошенные claim-ы
-реклеймятся (`ReclaimStaleClaims`). Отсутствие двойной доставки под конкуренцией
-подтверждено `TestMultiWorkerNoDoubleDelivery` и профилями `worker_kill`/`retry_storm`
-нагрузочного harness (см. [CAPACITY.md](./CAPACITY.md)). Конкуренция — не то же, что
-крах: реплика, убитая между отправкой провайдеру и сохранением, отдаёт claim реапперу,
-и уведомление уходит второй раз. Это at-least-once, гарантия здесь именно такая, и
-harness сверяет дубли с числом реклеймов, а не с нулём. Единственная реплика лишь
-упрощает порядок событий, но не является требованием корректности.
+Можно запускать несколько реплик воркера. PostgreSQL выдаёт каждое уведомление одной реплике через `FOR UPDATE SKIP LOCKED`. Воркеры параллельно выполняют эскалации разных интеграций.
 
-При `SIGTERM` worker не стартует новые циклы, даёт текущему `RunWorkerCycle`
-завершиться и штатно гасит телеметрийный HTTP-сервер. API-сервер при shutdown
-останавливает приём новых HTTP-запросов через `http.Server.Shutdown` и также ждёт
-встроенный scheduler, если он включён.
+Если воркер завершится после отправки, но до сохранения результата, другая реплика заберёт уведомление после истечения срока обработки и отправит его повторно. Учитывайте возможность дублей при настройке вебхуков. Поведение при сбоях проверяют [нагрузочные сценарии](CAPACITY.md).
+
+При `SIGTERM` воркер завершает текущий цикл и останавливает HTTP-сервер телеметрии. API прекращает принимать новые запросы после паузы `NXS_ANOMALY_SHUTDOWN_DRAIN_SECONDS` и ожидает завершения активных запросов.
 
 ### Service
 
@@ -363,7 +353,7 @@ GET /metrics
 | `nxs_anomaly_notifications_delivered_by_provider_total` | counter | Успешные доставки по каналу (`provider`); в паре с `_delivery_errors_by_provider_total` даёт per-provider success-ratio SLI |
 | `nxs_anomaly_oldest_due_escalation_age_seconds` | gauge | Возраст самой старой просроченной группы |
 | `nxs_anomaly_oldest_pending_delivery_age_seconds` | gauge | Возраст самого старого `delivery_scheduled` |
-| `nxs_anomaly_stale_claims_reclaimed_total` | counter | Реклейм брошенных claim-ов (краш worker'а/короткий claim-timeout) |
+| `nxs_anomaly_stale_claims_reclaimed_total` | counter | Сколько зависших отправок вернулось в очередь после истечения срока обработки |
 | `nxs_anomaly_worker_cycles_skipped_total` | counter | Пропущенные циклы (предыдущий ещё выполнялся) — сигнал, что worker не успевает |
 | `nxs_anomaly_worker_cycle_stage_duration_seconds` | histogram | Латентность стадии worker-цикла (`stage`) |
 | `nxs_anomaly_worker_panics_total` | counter | Паники, восстановленные в worker-goroutine'ах, по стадии (`stage`) |
