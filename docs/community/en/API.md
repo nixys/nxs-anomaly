@@ -643,6 +643,26 @@ at once, without waiting for the poll interval.
 | POST | `/api/v1/routes/debug/{key}` — preview routing and notifications for a payload |
 | POST | `/api/v1/escalations/run` — run a pass over due escalations by hand |
 
+### Business impact
+
+[Configure alert costs](BUSINESS_IMPACT.md) covers rates, business hours, degradation and CSV export.
+
+A signed-in web session is required. API keys, mobile sessions and anonymous access with authentication disabled cannot access financial data.
+
+An administrator assigns a manager under **Business impact → Financial managers**. The grant applies to the selected team and keeps integration permissions unchanged. Start with Viewer for a manager who only needs to edit financial settings. Reload after assignment.
+
+1. Add a service under **Business services**. Set RUB rates per minute, an IANA time zone, working days and one shift. Select all days and equal times for 24/7 coverage. Overnight shifts belong to their starting weekday.
+2. Add signals from integrations owned by the team. Enter exact labels one per line, for example `alertname=PostgreSQLDown` and `env=prod`. All labels in a rule must match. Overlapping signals use the highest active percentage. At 500 RUB/min, ten minutes at 50% cost an estimated 2,500 RUB.
+3. Open **Estimated losses**, select dates and export CSV. Filters use the browser time zone. Minutes and costs cover only the reporting interval. Costs add across services, so assign each revenue loss to a single service.
+
+Tracking starts with the first matching event received after setup. Send recovery for every signal with the same `fingerprint` or `dedupe_key`. If neither is present, keep the grouping key and labels stable except for `status`. The app uses source timestamps (`starts_at`, `ends_at`) or receipt time. ACK, manual resolution and disabling new outages leave active estimates running. Missing recovery events leave the estimate open. Rates and rules are fixed at outage start. Maintenance excludes only the overlapping interval on covered integrations. Shared notifications contain no amounts.
+
+| Method | Path |
+|---|---|
+| GET | `/api/v1/business-impact` returns the catalog and report. Optional filters include `team_id`, `group_id`, `from`, `to` (RFC3339, exclusive end, up to 366 days). Filtering by group selects its entire service outage |
+| POST | `/api/v1/business-impact` creates a service or updates by `id`. Amounts use kopecks, shift times use minutes since midnight, Monday is 1 |
+| POST | `/api/v1/business-impact/managers` lets an administrator set `team_id`, `user_id` and `enabled` to grant or revoke access |
+
 ### Readiness
 
 | Method | Path |

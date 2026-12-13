@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "nxs-anomaly native API",
-    "version": "1.12.10",
+    "version": "1.13.1",
     "description": "The native /api/v1 contract for nxs-anomaly (API, worker, frontend). This is the authoritative contract; the Grafana-compatibility surface under /api/internal/v1 is a compatibility shim and is NOT part of this contract. The core payloads — user, team, schedule, escalation chain, integration, alert group, alert, notification, delivery attempt — are modelled field by field, with `required` reflecting exactly the keys the engine writes unconditionally; every one still allows additional properties because the underlying storage is JSONB. Remaining resources use the open `Entity` schema. Drift between this document and the router is gated by internal/server/openapi_contract_test.go, and the frontend compiles against types generated from this file (frontend/src/api/schema.d.ts).",
     "license": {
       "name": "Apache-2.0"
@@ -944,6 +944,138 @@
           },
           "400": {
             "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/v1/business-impact": {
+      "get": {
+        "summary": "Service catalog and scoped financial estimates for up to 366 days",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImpactReport"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Business impact access denied"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/From"
+          },
+          {
+            "$ref": "#/components/parameters/To"
+          },
+          {
+            "in": "query",
+            "name": "group_id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "team_id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "post": {
+        "summary": "Create or update a business service as manager or admin",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Business impact access denied"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImpactService"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/business-impact/managers": {
+      "post": {
+        "summary": "Grant or revoke team financial management as administrator",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Business impact access denied"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "team_id",
+                  "user_id",
+                  "enabled"
+                ],
+                "properties": {
+                  "team_id": {
+                    "type": "string"
+                  },
+                  "user_id": {
+                    "type": "string"
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -3496,6 +3628,404 @@
         },
         "additionalProperties": false
       },
+      "ImpactService": {
+        "type": "object",
+        "required": [
+          "team_id",
+          "name",
+          "enabled",
+          "rate",
+          "off_rate",
+          "timezone",
+          "days",
+          "start",
+          "end",
+          "rules"
+        ],
+        "properties": {
+          "team_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "rate": {
+            "type": "integer"
+          },
+          "off_rate": {
+            "type": "integer"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "start": {
+            "type": "integer"
+          },
+          "end": {
+            "type": "integer"
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "integration_id",
+                "labels",
+                "percent"
+              ],
+              "properties": {
+                "integration_id": {
+                  "type": "string"
+                },
+                "labels": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                },
+                "percent": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100
+                }
+              }
+            }
+          },
+          "id": {
+            "type": "string"
+          },
+          "thresholds": {
+            "type": "array",
+            "uniqueItems": true,
+            "description": "Enterprise. Cumulative outage loss thresholds in kopecks, fixed at opening.",
+            "items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          },
+          "depends_on": {
+            "type": "array",
+            "uniqueItems": true,
+            "description": "Enterprise. Direct technical dependencies within the same team. Cycles are rejected.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "revenue_group": {
+            "type": "string",
+            "description": "Enterprise. Services sharing this nonempty team-local name account for one loss at the highest effective rate."
+          }
+        },
+        "description": "RUB kopecks per minute. ISO weekdays and local minutes from midnight. Equal start/end covers the whole day. Omit id to create."
+      },
+      "ImpactReport": {
+        "type": "object",
+        "required": [
+          "catalog",
+          "rows",
+          "total",
+          "admin",
+          "from",
+          "to"
+        ],
+        "properties": {
+          "catalog": {
+            "type": "object",
+            "required": [
+              "teams",
+              "users",
+              "sources",
+              "managers",
+              "services"
+            ],
+            "properties": {
+              "teams": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "name",
+                    "team_id"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "team_id": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "users": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "name",
+                    "team_id"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "team_id": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "sources": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "name",
+                    "team_id"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "team_id": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "managers": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "name",
+                    "team_id"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "team_id": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "services": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ImpactService"
+                }
+              }
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "service_id",
+                "name",
+                "started_at",
+                "ended_at",
+                "seconds",
+                "cost",
+                "current_rate",
+                "percent",
+                "groups"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "service_id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "started_at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "ended_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time"
+                },
+                "seconds": {
+                  "type": "integer"
+                },
+                "cost": {
+                  "type": "integer"
+                },
+                "current_rate": {
+                  "type": "integer"
+                },
+                "percent": {
+                  "type": "integer"
+                },
+                "groups": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "analysis": {
+                  "type": "object",
+                  "required": [
+                    "before_ack",
+                    "after_ack",
+                    "without_ack",
+                    "cumulative_cost",
+                    "reached_threshold",
+                    "next_threshold",
+                    "excluded_cost"
+                  ],
+                  "properties": {
+                    "before_ack": {
+                      "type": "integer"
+                    },
+                    "after_ack": {
+                      "type": "integer"
+                    },
+                    "without_ack": {
+                      "type": "integer"
+                    },
+                    "cumulative_cost": {
+                      "type": "integer"
+                    },
+                    "reached_threshold": {
+                      "type": "integer"
+                    },
+                    "next_threshold": {
+                      "type": "integer"
+                    },
+                    "first_ack_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "revenue_group": {
+                      "type": "string"
+                    },
+                    "excluded_cost": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "total": {
+            "type": "integer"
+          },
+          "admin": {
+            "type": "boolean"
+          },
+          "from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "trend": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "date",
+                "cost"
+              ],
+              "properties": {
+                "date": {
+                  "type": "string"
+                },
+                "cost": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "by_service": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          },
+          "peak": {
+            "type": "integer"
+          },
+          "analytics_source": {
+            "type": "string"
+          },
+          "previous": {
+            "type": "object",
+            "required": [
+              "from",
+              "to",
+              "total",
+              "count"
+            ],
+            "properties": {
+              "from": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "to": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "total": {
+                "type": "integer"
+              },
+              "count": {
+                "type": "integer"
+              }
+            }
+          },
+          "excluded_cost": {
+            "type": "integer",
+            "description": "Overlapping losses excluded from the period total in kopecks."
+          }
+        }
+      },
       "Identity": {
         "type": "object",
         "description": "The principal behind the current request, as the backend sees it. `team_scoped` lets the UI explain an empty list as a boundary rather than as \"nothing has happened yet\".",
@@ -3573,6 +4103,9 @@
               }
             },
             "additionalProperties": false
+          },
+          "business_impact": {
+            "type": "boolean"
           },
           "teamlead_ids": {
             "type": [

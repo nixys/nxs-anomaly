@@ -287,6 +287,7 @@ func orderClause(collection string, spec SortSpec) string {
 
 // State is a snapshot of all in-memory collections loaded from the database.
 type State struct {
+	ImpactChanges    []ImpactChange
 	Users            map[string]map[string]any
 	Teams            map[string]map[string]any
 	Schedules        map[string]map[string]any

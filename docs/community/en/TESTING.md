@@ -135,6 +135,20 @@ tests/pitr_drill.sh
 tests/run_load_test.sh
 ```
 
+To measure downtime accounting, set `NXS_ANOMALY_TEST_DATABASE_URL` to a disposable PostgreSQL database. **The test clears the database.** Run it alone. It compares two runs of 800 events across four integrations, first without rules and then with 100 services. Review ingestion p50 and p95 and report duration. The test verifies a total of RUB 200,000 for 400 outages.
+
+```bash
+NXS_ANOMALY_IMPACT_LOAD=1 go test -count=1 -v -run '^TestBusinessImpactLoad$' ./tests
+```
+
+For a one-minute run, set `NXS_ANOMALY_IMPACT_LOAD=150` in the same command. The test schedules 150 events/s for 100 services and measures latency from scheduled arrival to completion, including queueing. It expects 4,500 outages totalling RUB 2,250,000. It calls the engine directly, without HTTP or notification delivery.
+
+For the HTTP delivery test, put `initdb` and `pg_ctl` on PATH and run as a non-root user. The test creates a temporary PostgreSQL cluster on a local Unix socket, crashes it after the first accepted alert and checks HTTP 503 with `Retry-After`. The sender retries after restart. Two workers must deliver 4,500 notifications to local recipients without duplicates. After all signals recover, the test expects 100 outages totalling RUB 800,000. The test HTTP handler runs without TLS or rate limiting. The report is checked through the engine.
+
+```bash
+NXS_ANOMALY_IMPACT_HTTP=1 go test -tags loadtest -count=1 -timeout 4m -v -run '^TestImpactHTTPRestart$' ./tests/loadtest
+```
+
 The Helm unit tests check workloads, secret modes, the production preflight,
 rate-limit scaling, NetworkPolicy, the datastores, Istio and the Gateway API, and
 the acceptance hook. The kind scenarios run install and upgrade, network policy

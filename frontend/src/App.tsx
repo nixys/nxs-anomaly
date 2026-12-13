@@ -52,6 +52,7 @@ const NotificationsPage = lazy(() =>
     default: m.NotificationsPage,
   })),
 );
+const ImpactPage = lazy(() => import('./pages/ImpactPage'));
 const InsightsPage = lazy(() =>
   import('./pages/InsightsPage').then((m) => ({ default: m.InsightsPage })),
 );
@@ -183,6 +184,7 @@ export function App() {
             </Deferred>
           }
         />
+        <Route path="business-impact" element={<Deferred><ImpactPage /></Deferred>} />
         <Route
           path="insights"
           element={
