@@ -121,6 +121,7 @@ var advisoryLock = map[string]int64{
 
 // Engine is the OnCall business logic engine.
 type Engine struct {
+	impactStore   store.ImpactStore
 	store         store.PostgreSQLStore
 	deliveryCfg   DeliveryConfig
 	templateCache sync.Map    // "integrationID:channel" → templateCacheEntry; lazy, TTL-bounded
@@ -222,10 +223,12 @@ type OutboxProducer interface {
 // Delivery adapter config is loaded from environment variables once at startup.
 func New(s store.PostgreSQLStore) *Engine {
 	cache := newRefCache()
+	impactDB, _ := s.(store.ImpactStore)
 	cfg := DeliveryConfigFromEnv()
 	cfg.warnClaimTimeoutRisk()
 	cfg.proxies.logStartup()
 	return &Engine{
+		impactStore:           impactDB,
 		store:                 refInvalidatingStore{PostgreSQLStore: s, cache: cache},
 		refCache:              cache,
 		ingestGate:            newIngestGate(),

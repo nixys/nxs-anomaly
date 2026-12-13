@@ -27,6 +27,18 @@ func (srv *Server) routeAPI(w http.ResponseWriter, r *http.Request) {
 	eng := srv.eng
 
 	switch {
+	case method == http.MethodGet && path == "/api/v1/business-impact":
+		w.Header().Set("Cache-Control", "private, no-store")
+		q := r.URL.Query()
+		v, err := eng.BusinessImpact(ctx, q.Get("from"), q.Get("to"), q.Get("team_id"), q.Get("group_id"))
+		writeResult(w, http.StatusOK, v, err)
+	case method == http.MethodPost && (path == "/api/v1/business-impact" || path == "/api/v1/business-impact/managers"):
+		body, ok := readJSON(w, r)
+		if !ok {
+			return
+		}
+		v, err := eng.SaveBusinessImpact(ctx, body, path == "/api/v1/business-impact/managers")
+		writeResult(w, http.StatusOK, v, err)
 	case method == http.MethodGet && path == "/api/v1/overview":
 		v, err := eng.Overview(ctx)
 		writeResult(w, http.StatusOK, v, err)

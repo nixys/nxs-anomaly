@@ -102,6 +102,8 @@ A version is the file name without its `.sql` extension:
 | `0038_drop_alert_groups_next_run_json_idx` | Drops the unused expression index on `data->>'next_run_at'` of alert groups (`CONCURRENTLY`, no transaction); the typed due index answers that lookup. |
 | `0039_delivery_cooldown` | Shared Telegram delivery cooldown in rate buckets (`blocked_until`). |
 | `0040_telegram_events` | Stores the inbound MTProto event key and command result for replay. |
+| `0041_business_impact` | Adds manager grants, service settings, rate snapshots, outage signals and maintenance history. |
+| `0042_impact_ack` | Records the first outage acknowledgement, including retained group history. |
 
 ## The connection to the store code
 

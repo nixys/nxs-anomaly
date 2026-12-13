@@ -4,6 +4,20 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/), and the project follows
 [semantic versioning](https://semver.org/) since 1.0.0.
 
+## [1.13.1] — 2026-12-13
+
+### Added
+
+- Estimate service downtime costs from monitoring signals, business calendars, maintenance windows and partial degradation. Administrators and delegated team managers can configure rates and export reports as CSV from an authenticated web session.
+
+### Fixed
+
+- When a PostgreSQL restart breaks a pooled connection during a write, webhook ingestion now returns HTTP 503 with `Retry-After` so senders can retry.
+
+### Upgrade
+
+- Apply PostgreSQL migrations 0041 and 0042 before starting the new API and workers. Configure services after all replicas have been upgraded. Historical alerts are not replayed.
+
 ## [1.12.10] — 2026-12-13
 
 ### Fixed

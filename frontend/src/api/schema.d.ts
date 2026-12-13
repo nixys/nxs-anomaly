@@ -1116,6 +1116,140 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business-impact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Service catalog and scoped financial estimates for up to 366 days */
+        get: {
+            parameters: {
+                query?: {
+                    from?: components["parameters"]["From"];
+                    to?: components["parameters"]["To"];
+                    group_id?: string;
+                    team_id?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ImpactReport"];
+                    };
+                };
+                /** @description Business impact access denied */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        /** Create or update a business service as manager or admin */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ImpactService"];
+                };
+            };
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id: string;
+                        };
+                    };
+                };
+                /** @description Business impact access denied */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business-impact/managers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Grant or revoke team financial management as administrator */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        team_id: string;
+                        user_id: string;
+                        enabled: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id: string;
+                        };
+                    };
+                };
+                /** @description Business impact access denied */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/insights/summary": {
         parameters: {
             query?: never;
@@ -3221,6 +3355,108 @@ export interface components {
             /** @description Whether this build contains the OIDC provider at all. False with oidc=false means the edition has no single sign-on; true with oidc=false means nobody has configured it here. */
             sso_available: boolean;
         };
+        /** @description RUB kopecks per minute. ISO weekdays and local minutes from midnight. Equal start/end covers the whole day. Omit id to create. */
+        ImpactService: {
+            team_id: string;
+            name: string;
+            enabled: boolean;
+            rate: number;
+            off_rate: number;
+            timezone: string;
+            days: number[];
+            start: number;
+            end: number;
+            rules: {
+                integration_id: string;
+                labels: {
+                    [key: string]: string;
+                };
+                percent: number;
+            }[];
+            id?: string;
+            /** @description Enterprise. Cumulative outage loss thresholds in kopecks, fixed at opening. */
+            thresholds?: number[];
+            /** @description Enterprise. Direct technical dependencies within the same team. Cycles are rejected. */
+            depends_on?: string[];
+            /** @description Enterprise. Services sharing this nonempty team-local name account for one loss at the highest effective rate. */
+            revenue_group?: string;
+        };
+        ImpactReport: {
+            catalog: {
+                teams: {
+                    id: string;
+                    name: string;
+                    team_id: string;
+                }[];
+                users: {
+                    id: string;
+                    name: string;
+                    team_id: string;
+                }[] | null;
+                sources: {
+                    id: string;
+                    name: string;
+                    team_id: string;
+                }[];
+                managers: {
+                    id: string;
+                    name: string;
+                    team_id: string;
+                }[] | null;
+                services: components["schemas"]["ImpactService"][];
+            };
+            rows: {
+                id: string;
+                service_id: string;
+                name: string;
+                /** Format: date-time */
+                started_at: string;
+                /** Format: date-time */
+                ended_at: string | null;
+                seconds: number;
+                cost: number;
+                current_rate: number;
+                percent: number;
+                groups: string[];
+                analysis?: {
+                    before_ack: number;
+                    after_ack: number;
+                    without_ack: number;
+                    cumulative_cost: number;
+                    reached_threshold: number;
+                    next_threshold: number;
+                    /** Format: date-time */
+                    first_ack_at?: string;
+                    revenue_group?: string;
+                    excluded_cost: number;
+                };
+            }[];
+            total: number;
+            admin: boolean;
+            /** Format: date-time */
+            from: string;
+            /** Format: date-time */
+            to: string;
+            trend?: {
+                date: string;
+                cost: number;
+            }[];
+            by_service?: {
+                [key: string]: number;
+            };
+            peak?: number;
+            analytics_source?: string;
+            previous?: {
+                /** Format: date-time */
+                from: string;
+                /** Format: date-time */
+                to: string;
+                total: number;
+                count: number;
+            };
+            /** @description Overlapping losses excluded from the period total in kopecks. */
+            excluded_cost?: number;
+        };
         /** @description The principal behind the current request, as the backend sees it. `team_scoped` lets the UI explain an empty list as a boundary rather than as "nothing has happened yet". */
         Identity: {
             id: string;
@@ -3243,6 +3479,7 @@ export interface components {
                 edit: boolean;
                 admin: boolean;
             };
+            business_impact?: boolean;
             /** @description IDs of teams the user leads. Delegation applies even when team scoping is disabled. May be null when there are no assignments. */
             teamlead_ids: string[] | null;
             team_scoped: boolean;

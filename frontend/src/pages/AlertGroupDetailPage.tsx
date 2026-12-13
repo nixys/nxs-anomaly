@@ -1,3 +1,4 @@
+import { useOptionalAuth } from '../auth/AuthProvider';
 import { useReferences, referenceIds } from '../api/hooks';
 import {
   Alert,
@@ -50,6 +51,7 @@ export function AlertGroupDetailPage() {
   const { t } = useI18n();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const canViewImpact = useOptionalAuth()?.identity?.business_impact;
   const group = useItem('alert-groups', id);
   const alerts = useList('alerts', { alert_group_id: id, limit: 200 }, { enabled: Boolean(id) });
   const notifications = useList(
@@ -87,6 +89,11 @@ export function AlertGroupDetailPage() {
             >
               {t('common.back')}
             </Button>
+            {id && canViewImpact && (
+              <Button component={Link} to={`/business-impact?group_id=${encodeURIComponent(id)}`} variant="light">
+                {t('nav.impact')}
+              </Button>
+            )}
             {id && canRespond && (
               <>
                 <Button

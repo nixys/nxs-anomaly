@@ -129,6 +129,10 @@ func (s *pgStore) updateCollections(ctx context.Context, loads []LoadSpec, saveC
 		}
 	}
 
+	if err := saveImpactChanges(ctx, tx, state.ImpactChanges); err != nil {
+		return nil, fmt.Errorf("save impact: %w", err)
+	}
+
 	// Audit records the mutator enrolled go in the same transaction as the state
 	// change: either both commit or neither does. A DB failure here rolls the
 	// whole operation back rather than leaving a committed change unaudited.

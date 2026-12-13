@@ -349,7 +349,22 @@ func (e *Engine) ingestPrepared(ctx context.Context, integration map[string]any,
 					results = append(results, map[string]any{"result": "duplicate"})
 					continue
 				}
-				results = append(results, e.ingestOneLocked(state, integration, p, ts, maintenance, addOutbox))
+				result := e.ingestOneLocked(state, integration, p, ts, maintenance, addOutbox)
+				results = append(results, result)
+				if alert, ok := result["alert"].(map[string]any); ok {
+					// Grouping may intentionally collapse several monitored instances.
+					// Keep their source identities independent for financial recovery.
+					key := utils.StrVal(alert, "fingerprint")
+					if key == "" {
+						key = utils.StrVal(p.payload, "dedupe_key")
+					}
+					if key == "" {
+						labels := copyStringMap(p.labels)
+						delete(labels, "status")
+						key = p.dedupeKey + "|" + labelSetFingerprint(labels)
+					}
+					state.ImpactChanges = append(state.ImpactChanges, store.ImpactChange{Alert: alert, Key: key, Resolved: resolvedStatuses[p.status]})
+				}
 			}
 			return results, nil
 		}, lockKey)

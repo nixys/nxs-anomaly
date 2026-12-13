@@ -29,6 +29,10 @@ Tables scroll horizontally inside their container on small screens. Page
 headers and setup cards stack their controls rather than compress their labels.
 Keyboard focus remains visible; both application themes are supported.
 
+## Business impact
+
+[Configure alert costs](BUSINESS_IMPACT.md) covers rates, business hours, degradation and CSV export.
+
 ## Respond to your first incident
 
 Open the alert groups list, select an open group and check its integration, original labels and event time. Follow the selected chain to its notification step in the timeline. Find the intended recipient's attempt in history to verify delivery.

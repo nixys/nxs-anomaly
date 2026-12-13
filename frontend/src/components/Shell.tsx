@@ -17,6 +17,7 @@ import {
 import { useDisclosure, useHotkeys, useLocalStorage, useMediaQuery, useReducedMotion } from '@mantine/hooks';
 import {
   IconAdjustments,
+  IconChartBar,
   IconLock,
   IconCheck,
   IconHeartRateMonitor,
@@ -70,6 +71,7 @@ const NAV = [
   // same people, ahead of time.
   { to: '/maintenance', labelKey: 'nav.maintenance', icon: IconTool , section: 'nav.sectionOnCall' },
   { to: '/notifications', labelKey: 'nav.notifications', icon: IconBell , section: 'nav.sectionRespond' },
+  { to: '/business-impact', labelKey: 'nav.impact', icon: IconChartBar, impactOnly: true, section: 'nav.sectionReview' },
   { to: '/insights', labelKey: 'nav.insights', icon: IconChartHistogram , section: 'nav.sectionReview' },
   // Only where the edition ships reports: a community install would show an
   // empty page that no setting can fill (the Enterprise page explains why).
@@ -93,6 +95,7 @@ const NAV = [
   icon: typeof IconHome;
   end?: boolean;
   adminOnly?: boolean;
+  impactOnly?: boolean;
   gatedOnly?: boolean;
   reportsOnly?: boolean;
   section: NavLabelKey;
@@ -259,6 +262,7 @@ export function Shell() {
 
   const visibleNav = NAV.filter(
     (item) =>
+      (!item.impactOnly || identity?.business_impact) &&
       (!item.adminOnly || identity?.permissions.admin) &&
       (!item.gatedOnly || hasGatedFeatures) &&
       (!item.reportsOnly || hasReports),
