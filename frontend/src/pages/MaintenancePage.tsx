@@ -12,6 +12,7 @@ import {
   Text,
   TextInput,
   Textarea,
+  SimpleGrid,
 } from '@mantine/core';
 import { IconPlus } from '@tabler/icons-react';
 import { useCreate, useDelete } from '../api/hooks';
@@ -226,7 +227,7 @@ function CreateWindowModal({ opened, onClose }: { opened: boolean; onClose: () =
           onChange={setIntegrationIds}
           searchable
         />
-        <Group grow>
+        <SimpleGrid className="nxs-field-grid" type="container" cols={{ base: 1, '28rem': 2 }}>
           <TextInput
             label={t('maintenance.from')}
             type="datetime-local"
@@ -239,7 +240,7 @@ function CreateWindowModal({ opened, onClose }: { opened: boolean; onClose: () =
             value={endsAt}
             onChange={(event) => setEndsAt(event.currentTarget.value)}
           />
-        </Group>
+        </SimpleGrid>
         <Group justify="flex-end" gap="xs">
           <Button variant="default" onClick={onClose}>
             {t('common.cancel')}

@@ -450,7 +450,7 @@ function PolicyTab({ integration }: { integration: Integration }) {
             setPolicy({ ...policy, channels: value as NotificationTargetType[] })
           }
         />
-        <SimpleGrid cols={{ base: 1, sm: 2 }}>
+        <SimpleGrid className="nxs-field-grid" type="container" cols={{ base: 1, '32rem': 2 }}>
           <NumberInput
             label={t('integration.batchTimeout')}
             description={t('integration.batchDisabled')}

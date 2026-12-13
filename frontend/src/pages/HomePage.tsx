@@ -61,7 +61,7 @@ export function HomePage() {
         {overview.data ? t('overview.stale') : t('overview.unavailable')}
         <Button variant="subtle" size="xs" ml="sm" loading={overview.isFetching} onClick={() => void overview.refetch()}>{t('overview.retry')}</Button>
       </Alert>}
-      <SimpleGrid cols={{ base: 2, sm: 4 }} mb="lg">
+      <SimpleGrid type="container" cols={{ base: 1, '20rem': 2, '46rem': 4 }} mb="lg">
         <StatTile
           label={t('home.openTile')}
           value={open.data?.total}
@@ -105,7 +105,7 @@ export function HomePage() {
             emptyLabel={t('home.nothingFiring')}
           >
             {(data) => (
-              <Table.ScrollContainer minWidth={600}>
+              <div className="nxs-overview-table">
                 <Table highlightOnHover verticalSpacing="sm">
                   <Table.Thead>
                     <Table.Tr>
@@ -118,7 +118,7 @@ export function HomePage() {
                   <Table.Tbody>
                     {data.items.map((group) => (
                       <Table.Tr key={group.id}>
-                        <Table.Td>
+                        <Table.Td data-label={t('common.title')}>
                           <Stack gap={4}>
                             <Anchor
                               component={Link}
@@ -131,10 +131,10 @@ export function HomePage() {
                             <Labels labels={group.labels} />
                           </Stack>
                         </Table.Td>
-                        <Table.Td>
+                        <Table.Td data-label={t('common.severity')}>
                           <SeverityBadge severity={group.severity} />
                         </Table.Td>
-                        <Table.Td>
+                        <Table.Td data-label={t('common.integration')}>
                           <Text size="sm">
                             {/* A directly-paged group belongs to no integration. */}
                             {group.integration_id
@@ -142,19 +142,19 @@ export function HomePage() {
                               : EMPTY_VALUE}
                           </Text>
                         </Table.Td>
-                        <Table.Td>
+                        <Table.Td data-label={t('home.lastAlert')}>
                           <RelativeTime value={group.last_received_at ?? group.created_at} />
                         </Table.Td>
                       </Table.Tr>
                     ))}
                   </Table.Tbody>
                 </Table>
-              </Table.ScrollContainer>
+              </div>
             )}
           </QueryState>
         </Paper>
 
-        <Stack gap="lg">
+        <Stack gap="lg" className="nxs-wrap-content">
           <Paper withBorder p="lg">
             <Group justify="space-between" mb="md">
               <Title order={5}>{t('home.onCallNow')}</Title>

@@ -10,6 +10,7 @@ import {
   List,
   Modal,
   Stack,
+  SimpleGrid,
   Text,
   Textarea,
   ThemeIcon,
@@ -67,12 +68,12 @@ function CheckCard({ check }: { check: ReadinessCheck }) {
   const Icon = meta.icon;
   return (
     <Card withBorder padding="md">
-      <Group justify="space-between" align="flex-start" wrap="nowrap">
-        <Group align="flex-start" wrap="nowrap" gap="sm">
+      <Group justify="space-between" align="flex-start">
+        <Group align="flex-start" wrap="nowrap" gap="sm" style={{ flex: '1 1 22rem', minWidth: 0 }}>
           <ThemeIcon color={meta.color} variant="light" size="md" radius="xl">
             <Icon size={16} />
           </ThemeIcon>
-          <div>
+          <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
             <Text fw={600}>
               {locale === 'ru-RU' ? (localizedTitles[check.key] ?? check.title) : check.title}
             </Text>
@@ -199,7 +200,7 @@ export function ReadinessPage() {
           const ack = data.acknowledgement;
           return (
             <Stack gap="lg">
-              <Group grow align="stretch">
+              <SimpleGrid type="container" cols={{ base: 1, '42rem': 3 }}>
                 <StatTile
                   label={t('readiness.blockers')}
                   value={String(data.blockers)}
@@ -215,7 +216,7 @@ export function ReadinessPage() {
                   value={data.production_ready ? t('readiness.allowed') : t('readiness.blocked')}
                   color={data.production_ready ? 'teal' : 'red'}
                 />
-              </Group>
+              </SimpleGrid>
 
               {data.blockers > 0 && !data.production_ready && (
                 <Alert color="red" icon={<IconExclamationCircle size={18} />} title={t('readiness.notReady')}>
