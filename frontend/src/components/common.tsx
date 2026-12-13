@@ -379,7 +379,7 @@ export function Labels({ labels }: { labels: Record<string, string> | null | und
   const entries = Object.entries(labels ?? {});
   if (entries.length === 0) return <Text c="dimmed">{EMPTY_VALUE}</Text>;
   return (
-    <Group gap={4}>
+    <Group gap={4} className="nxs-labels">
       {entries.map(([key, value]) => (
         <Badge key={key} variant="default" tt="none" size="sm" style={{ fontWeight: 400 }}>
           {key}={String(value)}

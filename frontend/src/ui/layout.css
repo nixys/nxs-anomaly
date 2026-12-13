@@ -83,7 +83,26 @@
   .nxs-setup-step-copy { width: 100%; }
 }
 
-.nxs-stat-tile { padding: var(--mantine-spacing-md); }
+.nxs-wrap-content, .nxs-page-header {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.nxs-labels { min-width: 0; max-width: 100%; }
+.nxs-labels .mantine-Badge-root {
+  height: auto;
+  min-height: var(--badge-height);
+  max-width: 100%;
+}
+.nxs-labels .mantine-Badge-label {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1rem;
+}
+.nxs-stat-tile {
+  padding: var(--mantine-spacing-md);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .nxs-stat-value { font-size: 30px; }
 
 /* Data views share the same type scale and keyboard focus indicator. */
@@ -103,14 +122,41 @@
 
 @media (max-width: 47.99em) {
   .nxs-stat-tile { padding: 8px 12px; }
-  .nxs-stat-tile > .mantine-Stack-root {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 4px 8px;
-  }
-  .nxs-stat-hint { grid-column: 1 / -1; line-height: 1.25; }
+  .nxs-stat-hint { line-height: 1.25; }
   .nxs-stat-value { font-size: 24px; }
+}
+
+/* Share label and value tracks so a wrapped heading never shifts one count. */
+@supports (grid-template-rows: subgrid) {
+  .mantine-SimpleGrid-root:has(> .nxs-stat-tile) { grid-auto-rows: auto; }
+  .nxs-stat-tile {
+    display: grid;
+    grid-row: span 3;
+    grid-template-rows: subgrid;
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 0.5rem;
+  }
+  .nxs-stat-tile > .mantine-Stack-root { display: contents; }
+  .nxs-stat-tile .mantine-Group-root { align-self: start; }
+}
+@media (max-width: 26em) {
+  .nxs-stat-tile .mantine-Group-root { gap: 0.25rem; }
+  .nxs-stat-tile .mantine-Group-root .mantine-Text-root { font-size: 0.6875rem; }
+}
+.nxs-overview-table { container-type: inline-size; }
+.nxs-overview-table td { overflow-wrap: anywhere; }
+@container (max-width: 40rem) {
+  .nxs-overview-table table, .nxs-overview-table tbody { display: block; }
+  .nxs-overview-table thead { position: absolute; clip-path: inset(50%); width: 1px; overflow: hidden; }
+  .nxs-overview-table tr { display: grid; gap: 0.5rem; padding-block: 0.75rem; }
+  .nxs-overview-table td { display: block; padding: 0; min-width: 0; border: 0; }
+  .nxs-overview-table td:not(:first-child)::before {
+    content: attr(data-label);
+    display: block;
+    font-size: var(--mantine-font-size-xs);
+    color: var(--mantine-color-dimmed);
+  }
+  .nxs-overview-table tbody tr + tr { border-top: 1px solid var(--mantine-color-default-border); }
 }
 
 /* Match the search field to the first column and reserve space below pagination. */
@@ -154,3 +200,48 @@
 }
 
 .nxs-code-input { font-family: var(--mantine-font-family-monospace); }
+
+/* A row shares label height even when a translation wraps. Keep help below
+   the control, including dynamic reference-search hints. */
+.nxs-field-grid > * { min-width: 0; }
+.nxs-field-grid > .mantine-InputWrapper-root > .mantine-InputWrapper-description {
+  order: 1;
+}
+@supports (grid-template-rows: subgrid) {
+  .nxs-field-grid.mantine-SimpleGrid-root { row-gap: 0; }
+  .nxs-field-grid > .mantine-InputWrapper-root:has(> .mantine-Input-wrapper) {
+    display: grid;
+    grid-row: span 4;
+    grid-template-rows: subgrid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    padding-block-end: var(--mantine-spacing-sm);
+  }
+  .nxs-field-grid > .mantine-InputWrapper-root > .mantine-InputWrapper-label {
+    margin-bottom: 0.25rem;
+  }
+  .nxs-field-grid > .mantine-InputWrapper-root > .mantine-Input-wrapper {
+    grid-row: 2;
+    align-self: start;
+  }
+  .nxs-field-grid > .mantine-InputWrapper-root > .mantine-InputWrapper-description {
+    grid-row: 3;
+    margin-top: 0.25rem;
+  }
+  .nxs-field-grid > .mantine-InputWrapper-root > .mantine-InputWrapper-error {
+    grid-row: 4;
+    margin-top: 0.25rem;
+  }
+  .nxs-field-grid > .mantine-Group-root { grid-row: span 4; }
+}
+
+.nxs-sign-in .mantine-Button-root {
+  height: auto;
+  min-height: var(--button-height);
+}
+.nxs-sign-in .mantine-Button-label {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.25rem;
+  padding-block: 0.5rem;
+}

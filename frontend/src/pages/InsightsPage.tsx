@@ -106,28 +106,30 @@ export function InsightsPage() {
       />
 
       <Paper withBorder p="md" mb="lg">
-        <Group gap="sm" align="flex-end">
-          <ReferenceSelect
-            label={t('common.integration')}
-            description={t('insights.scopeDescription')}
-            placeholder={t('insights.allIntegrations')}
-            clearable
-            searchable
-            resource="integrations"
-            value={integration}
-            onChange={(value) => patch({ integration: value })}
-            w={260}
-          />
-          <Select
-            label={t('insights.range')}
-            description={t('insights.rangeDescription')}
-            data={RANGES.map(({ value, labelKey }) => ({ value, label: t(labelKey) }))}
-            value={range}
-            onChange={(value) => patch({ range: value ?? '7d' })}
-            allowDeselect={false}
-            w={200}
-          />
-          <Text size="sm" c="dimmed" ml="auto">
+        <Group gap="sm" align="flex-start">
+          <div style={{ flex: '1 1 30rem', maxWidth: '36rem', minWidth: 0 }}>
+            <SimpleGrid className="nxs-field-grid" type="container" cols={{ base: 1, '30rem': 2 }} spacing="sm">
+              <ReferenceSelect
+                label={t('common.integration')}
+                description={t('insights.scopeDescription')}
+                placeholder={t('insights.allIntegrations')}
+                clearable
+                searchable
+                resource="integrations"
+                value={integration}
+                onChange={(value) => patch({ integration: value })}
+              />
+              <Select
+                label={t('insights.range')}
+                description={t('insights.rangeDescription')}
+                data={RANGES.map(({ value, labelKey }) => ({ value, label: t(labelKey) }))}
+                value={range}
+                onChange={(value) => patch({ range: value ?? '7d' })}
+                allowDeselect={false}
+              />
+            </SimpleGrid>
+          </div>
+          <Text size="sm" c="dimmed" ml="auto" style={{ alignSelf: 'center' }}>
             {t('insights.groupsInRange', { count: history.data?.total ?? 0 })}
           </Text>
         </Group>
@@ -136,7 +138,7 @@ export function InsightsPage() {
       <Text size="sm" c="dimmed" mb="xs">
         {t('insights.currentTotals', { scope: integration ? t('insights.selectedScope') : '' })}
       </Text>
-      <SimpleGrid cols={{ base: 2, sm: 4 }} mb="lg">
+      <SimpleGrid type="container" cols={{ base: 1, '20rem': 2, '46rem': 4 }} mb="lg">
         <StatTile
           label={t('insights.open')}
           value={groups.open ?? 0}

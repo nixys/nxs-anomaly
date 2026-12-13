@@ -58,11 +58,11 @@ function FeatureCard({ capability }: { capability: Capability }) {
   const name = names[capability.name] ?? capability.name;
 
   return (
-    <Card withBorder padding="md">
+    <Card withBorder padding="md" className="nxs-wrap-content">
       <Stack gap="xs">
-        <Group justify="space-between" wrap="nowrap">
+        <Group justify="space-between" gap="xs">
           <Group gap="xs" wrap="nowrap">
-            <Icon size={18} />
+            <Icon size={18} style={{ flexShrink: 0 }} />
             <Text fw={600}>{name}</Text>
           </Group>
           <Badge color={state.color} variant="light">

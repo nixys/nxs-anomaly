@@ -62,7 +62,7 @@ export function SignInScreen() {
 
   return (
     <Center mih="100vh" px="md">
-      <Paper withBorder p="xl" radius="md" w={420}>
+      <Paper className="nxs-sign-in" withBorder p={{ base: 'md', xs: 'xl' }} radius="md" w="100%" maw={420} miw={0}>
         <form onSubmit={submit}>
           <Stack gap="lg">
             <Group gap="sm">

@@ -18,6 +18,7 @@ import {
   Text,
   TextInput,
   Tooltip,
+  SimpleGrid,
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import {
@@ -413,7 +414,7 @@ function UserModal({
             onChange={(event) => setForm({ ...form, username: event.currentTarget.value })}
           />
         )}
-        <Group grow>
+        <SimpleGrid className="nxs-field-grid" type="container" cols={{ base: 1, '28rem': 2 }}>
           <TextInput
             label={t('users.email')}
             value={form.email}
@@ -424,11 +425,11 @@ function UserModal({
             value={form.phone}
             onChange={(event) => setForm({ ...form, phone: event.currentTarget.value })}
           />
-        </Group>
+        </SimpleGrid>
         {/* The chat account ids are what attribute an acknowledge from a chat to
             this person rather than to the bot, and what let duty and priority be
             run from that chat at all. */}
-        <Group grow>
+        <SimpleGrid className="nxs-field-grid" type="container" cols={{ base: 1, '32rem': 3 }}>
           <TextInput
             label={t('users.telegramId')}
             description={t('users.chatIdHint')}
@@ -445,8 +446,8 @@ function UserModal({
             value={form.mattermost_id}
             onChange={(event) => setForm({ ...form, mattermost_id: event.currentTarget.value })}
           />
-        </Group>
-        <Group grow>
+        </SimpleGrid>
+        <SimpleGrid className="nxs-field-grid" type="container" cols={{ base: 1, '28rem': 2 }}>
           <TextInput
             label={t('common.timezone')}
             value={form.timezone}
@@ -459,7 +460,7 @@ function UserModal({
             onChange={(value) => setForm({ ...form, priority: (value ?? 'medium') as Priority })}
             allowDeselect={false}
           />
-        </Group>
+        </SimpleGrid>
 
         <Select
           label={t('users.role')}

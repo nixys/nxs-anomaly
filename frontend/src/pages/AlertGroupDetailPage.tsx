@@ -154,7 +154,7 @@ export function AlertGroupDetailPage() {
 
       <QueryState query={group}>
         {(data) => (
-          <Stack gap="md">
+          <Stack gap="md" className="nxs-wrap-content">
             <DeliveryHealthBanner notifications={notifications.data?.items ?? []} />
             <Summary group={data} />
 
@@ -357,7 +357,7 @@ function Summary({ group }: { group: AlertGroup }) {
             {showAll ? t('group.hideAllFields') : t('group.showAllFields')}
           </Button>
           <Collapse expanded={showAll}>
-            <SimpleGrid cols={{ base: 2, sm: 3, lg: 4 }} spacing="md" mt="sm">
+            <SimpleGrid type="container" cols={{ base: 1, '24rem': 2, '36rem': 3, '52rem': 4 }} spacing="md" mt="sm">
               {secondary.map(([label, value]) => (
                 <Field key={label} label={label}>
                   {value}
@@ -573,8 +573,8 @@ function NotificationRow({ notification }: { notification: Notification }) {
       p="md"
       style={{ borderBottom: '1px solid var(--mantine-color-default-border)' }}
     >
-      <Group justify="space-between" wrap="nowrap" align="flex-start">
-        <Stack gap={4}>
+      <Group justify="space-between" align="flex-start">
+        <Stack gap={4} style={{ flex: '1 1 18rem', minWidth: 0 }}>
           <Group gap="xs">
             <StatusBadge status={notification.status} />
             <Text size="sm" fw={500}>

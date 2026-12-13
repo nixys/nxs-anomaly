@@ -18,6 +18,7 @@ import {
   TextInput,
   Textarea,
   Tooltip,
+  SimpleGrid,
 } from '@mantine/core';
 import {
   IconAlertTriangle,
@@ -106,7 +107,7 @@ export function EscalationChainsPage() {
         {() => (
           <Stack gap="md">
             {rows.items.map((chain) => (
-              <Paper withBorder p="lg" key={chain.id}>
+              <Paper withBorder p="lg" key={chain.id} className="nxs-wrap-content">
                 <Group justify="space-between" mb="sm">
                   <Group gap="sm">
                     <Text fw={600}>{chain.name}</Text>
@@ -537,7 +538,7 @@ function StepFields({
     case 'CREATE_ISSUE':
       return (
         <Stack gap="xs">
-          <Group grow>
+          <SimpleGrid className="nxs-field-grid" type="container" cols={{ base: 1, '32rem': 3 }}>
             <TextInput
               label={t('chains.trackerType')}
               placeholder="redmine"
@@ -555,8 +556,8 @@ function StepFields({
               value={step.project ?? ''}
               onChange={(event) => onChange({ project: event.currentTarget.value })}
             />
-          </Group>
-          <Group grow>
+          </SimpleGrid>
+          <SimpleGrid className="nxs-field-grid" type="container" cols={{ base: 1, '28rem': 2 }}>
             <TextInput
               label={t('chains.token')}
               value={step.token ?? ''}
@@ -568,7 +569,7 @@ function StepFields({
               value={step.token_env ?? ''}
               onChange={(event) => onChange({ token_env: event.currentTarget.value })}
             />
-          </Group>
+          </SimpleGrid>
           <TextInput
             classNames={{ input: 'nxs-code-input' }}
             label={t('chains.subjectTemplate')}

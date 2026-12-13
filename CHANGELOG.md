@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/), and the project follows
 [semantic versioning](https://semver.org/) since 1.0.0.
 
+## [1.12.10] — 2026-12-13
+
+### Fixed
+
+- Align schedule rotation, shift and override fields when labels wrap or a time zone hint is present. Keep the schedule list within its panel on narrow screens.
+- Align form controls and summary counters across the operator panel. Keep long incident names, labels, timeline entries and report text readable on smaller screens.
+- Stack incident details on narrow overview panels and let the SSO sign-in button wrap on phones.
+
 ## [1.12.9] — 2026-12-12
 
 ### Added

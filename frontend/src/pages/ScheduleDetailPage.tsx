@@ -190,7 +190,7 @@ export function ScheduleDetailPage() {
                   <Text size="xs" c="dimmed" tt="uppercase" fw={600}>
                     {t('common.timezone')}
                   </Text>
-                  <Text size="sm">{data.timezone}</Text>
+                  <Text size="sm" mt={4}>{data.timezone}</Text>
                 </div>
                 <div>
                   <Text size="xs" c="dimmed" tt="uppercase" fw={600}>
@@ -250,7 +250,7 @@ export function ScheduleDetailPage() {
                     {t('schedule.coverage4w')}
                   </Text>
                   {preview.isSuccess ? (
-                    <Group gap="xs" mt={8} w={180}>
+                    <Group gap="xs" mt={4} w={180}>
                       <Progress
                         value={(preview.data.coverage_ratio ?? 0) * 100}
                         color={(preview.data.coverage_ratio ?? 0) > 0.999 ? 'teal' : 'orange'}
@@ -303,7 +303,7 @@ export function ScheduleDetailPage() {
                 </Group>
               </Group>
 
-              <SimpleGrid cols={{ base: 1, md: 4 }} spacing="sm">
+              <SimpleGrid className="nxs-field-grid" type="container" cols={{ base: 1, '30rem': 2, '60rem': 4 }} spacing="sm">
                 <ReferenceMultiSelect
                   label={t('schedule.participants')}
                   searchable
@@ -498,7 +498,7 @@ export function ScheduleDetailPage() {
               <Stack gap="sm">
                 {shifts.map((shift, index) => (
                   <Card withBorder key={index} p="md">
-                    <SimpleGrid cols={{ base: 1, md: 4 }} spacing="sm">
+                    <SimpleGrid className="nxs-field-grid" type="container" cols={{ base: 1, '30rem': 2, '60rem': 4 }} spacing="sm">
                       <ReferenceSelect
                         label={t('common.user')}
                         searchable
@@ -519,7 +519,7 @@ export function ScheduleDetailPage() {
                         value={toLocalInput(shift.end_at, zone)}
                         onChange={(event) => patch(index, { end_at: event.currentTarget.value })}
                       />
-                      <Group align="flex-end" wrap="nowrap">
+                      <Group align="flex-end" wrap="nowrap" style={{ alignSelf: 'start', minWidth: 0 }}>
                         <Select
                           label={t('schedule.recurrence')}
                           data={SHIFT_RECURRENCES}
@@ -528,7 +528,7 @@ export function ScheduleDetailPage() {
                             patch(index, { recurrence: (value ?? 'none') as ShiftRecurrence })
                           }
                           allowDeselect={false}
-                          style={{ flex: 1 }}
+                          style={{ flex: 1, minWidth: 0 }}
                         />
                         <ActionIcon
                           color="red"
@@ -598,18 +598,16 @@ export function ScheduleDetailPage() {
                 {t('schedule.overrideHelp')}
               </Alert>
 
-              <Group align="flex-end" wrap="wrap">
+              <SimpleGrid className="nxs-field-grid" type="container" cols={{ base: 1, '30rem': 2, '60rem': 4 }} spacing="sm">
                 <ReferenceSelect
                   label={t('common.user')}
                   searchable
                   resource="users"
                   value={override.user_id || null}
                   onChange={(value) => setOverride({ ...override, user_id: value ?? '' })}
-                  w={200}
                 />
                 <TextInput
                   label={t('schedule.optionalStart')}
-                  description={t('schedule.timesIn', { timezone: zone ?? '' })}
                   type="datetime-local"
                   value={override.start_at}
                   onChange={(event) =>
@@ -618,7 +616,6 @@ export function ScheduleDetailPage() {
                 />
                 <TextInput
                   label={t('maintenance.until')}
-                  description={t('schedule.timesIn', { timezone: zone ?? '' })}
                   type="datetime-local"
                   value={override.until}
                   onChange={(event) =>
@@ -632,8 +629,9 @@ export function ScheduleDetailPage() {
                   onChange={(event) =>
                     setOverride({ ...override, reason: event.currentTarget.value })
                   }
-                  w={240}
                 />
+              </SimpleGrid>
+              <Group justify="flex-end" mt="sm">
                 <Button
                   loading={createOverride.isPending}
                   disabled={!canEdit || !id || !override.user_id || !override.until}

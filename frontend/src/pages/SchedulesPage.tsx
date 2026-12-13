@@ -61,7 +61,8 @@ export function SchedulesPage() {
           emptyLabel={t('schedules.empty')}
         >
           {() => (
-            <Table highlightOnHover verticalSpacing="sm">
+            <Table.ScrollContainer minWidth={960}>
+              <Table highlightOnHover verticalSpacing="sm">
               <Table.Thead>
                 <Table.Tr>
                   <Table.Th>{t('common.name')}</Table.Th>
@@ -137,7 +138,8 @@ export function SchedulesPage() {
                   </Table.Tr>
                 ))}
               </Table.Tbody>
-            </Table>
+              </Table>
+            </Table.ScrollContainer>
           )}
         </QueryState>
         <ListPager list={rows} />
