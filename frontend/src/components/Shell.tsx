@@ -365,7 +365,7 @@ export function Shell() {
 
       <AppShell.Navbar p="xs" style={{ display: 'flex', flexDirection: 'column' }}>
         <Box hiddenFrom="sm" px="sm" py="xs"><HealthIndicator /></Box>
-        <ScrollArea style={{ flex: 1 }} type={rail ? 'never' : 'auto'}>
+        <ScrollArea style={{ flex: 1, minHeight: 0 }} type={rail ? 'never' : 'auto'}>
           {SECTIONS.map((section) => {
             const items = visibleNav.filter((item) => item.section === section);
             if (items.length === 0) return null;
@@ -445,17 +445,17 @@ export function Shell() {
             aria-label={rail ? t('shell.navExpand') : t('shell.navCollapse')}
             aria-expanded={!rail}
             p="sm"
-            style={{ borderRadius: 'var(--mantine-radius-sm)' }}
+            style={{ flexShrink: 0, borderRadius: 'var(--mantine-radius-sm)' }}
           >
-            <Group gap="sm" wrap="nowrap">
+            <Group gap="sm" wrap="nowrap" justify={rail ? 'center' : 'flex-start'}>
               {rail ? (
-                <IconLayoutSidebarLeftExpand size={18} />
+                <IconLayoutSidebarLeftExpand size={18} style={{ flexShrink: 0 }} />
               ) : (
-                <IconLayoutSidebarLeftCollapse size={18} />
+                <>
+                  <IconLayoutSidebarLeftCollapse size={18} style={{ flexShrink: 0 }} />
+                  <Text size="sm" c="dimmed">{t('shell.navCollapse')}</Text>
+                </>
               )}
-              <Text size="sm" c="dimmed" style={labelStyle}>
-                {t('shell.navCollapse')}
-              </Text>
             </Group>
           </UnstyledButton>
         </Tooltip>

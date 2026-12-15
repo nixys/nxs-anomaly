@@ -280,7 +280,10 @@ func requiredAction(method, path string) authz.Action {
 	// The audit trail names who did what; reading it is an administrative act.
 	case hasPrefixPath(path, "/api/v1/audit"):
 		return authz.ActionAdmin
-	// The engine checks the independent team grant for service writes.
+	case path == "/api/v1/handovers" && method == http.MethodPost:
+		return authz.ActionRespond
+	case path == "/api/v1/business-impact/review":
+		return authz.ActionRead
 	case path == "/api/v1/business-impact/managers":
 		return authz.ActionAdmin
 	case path == "/api/v1/business-impact":

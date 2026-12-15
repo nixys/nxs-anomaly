@@ -1,16 +1,18 @@
-# Configure alert costs
+# Business impact and outage costs
 
 If database downtime costs RUB 500 per minute, a ten-minute outage costs an estimated **RUB 5,000**. Three simultaneous alert groups still count as one outage when you assign their signals to the same business service.
 
 ## 1. Assign a financial manager
 
-As an administrator, open **Business impact → Financial managers**, select the team and user, then click **Grant access**. Use the Viewer base role for a manager who should edit rates without permission to edit integrations. Refresh the page after the grant.
+An administrator can choose either option under **Users**. The standalone **Financial manager** role (`manager`) has viewer-level operational access. Additional manager access (`finance: true`) preserves the existing role, such as `responder`. Both options allow users to generate, view and export financial reports and confirm loss. With `NXS_ANOMALY_TEAM_SCOPING=true` managers see only their own teams. Otherwise they see all teams. Only administrators change service rates and rules. Legacy team grants provide read-only access to financial reports.
 
-Managers see their assigned teams. Administrators see all teams. Financial data requires a signed-in web session. Regular notifications omit amounts. Check that the team has a [monitoring integration](INTEGRATIONS.md) that sends both firing and recovery events.
+Choose the currency in the service editor and the report filter. Each outage retains its original currency. Totals are separate for each currency with no conversion. RUB is the default.
+
+Financial data requires a signed-in web session. Regular notifications omit amounts. Check that the team has a [monitoring integration](INTEGRATIONS.md) that sends both firing and recovery events.
 
 ## 2. Set rates and business hours
 
-Open **Business impact → Business services → Add service**. Enter a name such as “Store database”, select a team and enable **Track new outages**.
+As an administrator, open **Business impact → Business services → Add service**. Enter a name such as “Store database”, select a team and enable **Track new outages**.
 
 | Field | Example | How it works |
 |---|---|---|
@@ -37,12 +39,24 @@ The highest active percentage applies. If both signals fire for four minutes and
 
 ## 4. Check the report
 
-Open **Estimated losses** and choose the team and dates in the browser's time zone. Check the start, recovery and amount. Click **Export CSV** for a management report. The file contains financial data.
+Open **Estimated losses** and choose the team and interval in your profile time zone. Check the start, recovery and amount. Click **Export CSV** for a management report. The file contains financial data.
 
 If the estimate keeps increasing after an incident closes, check that monitoring sent a recovery for each signal with the same `fingerprint` or `dedupe_key`. Without these fields, preserve the grouping key and labels except for `status`. An ACK or manual group closure does not stop the calculation.
 
-Settings are captured when the outage starts. Editing the rate or disabling new calculations leaves the open outage unchanged. Earlier alerts are not replayed. The UI uses rubles and the [API](API.md) uses kopecks.
+Settings are captured when the outage starts. Editing the rate or disabling new calculations leaves the open outage unchanged. Earlier alerts are not replayed. The [API](API.md) uses hundredths of the selected currency.
 
 ## Independent losses in Community
 
 The report adds losses across services. If database and storefront alerts represent the same lost sales, configure both signals under one service with a single rate. Create separate services for stores with independent revenue.
+
+## Priority and recovery checks
+
+In the service editor, select P1–P4 business priority independently of monitoring severity. Leave it empty if unknown. Choose the estimate basis, such as revenue or idle staff, to explain what the rate represents. Set the recovery check delay in minutes. An open outage shows a warning after this delay. Zero disables the check.
+
+## Confirm loss
+
+1. Select the period in which service recovered and the currency at outage start. Check the boundaries in [Shift handover](HANDOVER.md).
+2. Click **Confirm loss** on a recovered outage. Enter actual loss excluding additional costs, then enter recovery costs separately. Select a cause and explain the calculation.
+3. Check the confirmed total. For example, RUB 4,000 in lost revenue and RUB 600 in recovery costs give RUB 4,600 confirmed. Keep the tariff estimate separate. Adding it to the confirmation double counts the loss.
+
+An outage from 07:50 to 08:10 at RUB 500/min produces RUB 5,000 of estimated loss on each side of an 08:00 boundary. The confirmation for the whole outage appears only in the second report. Recovery at exactly 08:00 assigns the confirmation to the period ending at 08:00.

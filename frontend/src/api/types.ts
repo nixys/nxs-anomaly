@@ -28,13 +28,14 @@ export type Priority = User['priority'];
 
 export const PRIORITIES: Priority[] = ['high', 'medium', 'low'];
 
-/** Permission level. Ordered: each role grants everything the next one does. */
+/** Permission level. Manager has viewer access plus financial reports. */
 export type Role = User['role'];
 
-/** Selectable roles, widest first, with the "no access" option spelled out. */
+/** Selectable roles, with the "no access" option spelled out. */
 export const ROLE_OPTIONS: { value: Role; label: string }[] = [
   { value: '', label: 'No access (roster only)' },
   { value: 'viewer', label: 'Viewer — read only' },
+  { value: 'manager', label: 'Manager — financial reports' },
   { value: 'responder', label: 'Responder — acknowledge, resolve, silence' },
   { value: 'editor', label: 'Editor — configuration' },
   { value: 'admin', label: 'Admin — identity and audit' },

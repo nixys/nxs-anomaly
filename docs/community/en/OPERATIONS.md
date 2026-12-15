@@ -1,5 +1,7 @@
 # Operating an on-call installation
 
+Open [Shift handover](HANDOVER.md) to review carried incidents and outstanding tasks.
+
 ## Start a shift
 
 Check the schedule in the team's time zone, including overrides and the next handoff. Review open and acknowledged groups with the outgoing responder. Agree an owner and next action for each outstanding incident. After a schedule or channel change, run a test alert addressed to that schedule and check receipt on the actual device.

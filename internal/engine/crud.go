@@ -75,6 +75,7 @@ func (e *Engine) CreateUser(ctx context.Context, payload map[string]any) (map[st
 		// principals. Someone who should be paged but must not log in is created
 		// without a role, which is the default.
 		"role":       role,
+		"finance":    utils.BoolVal(payload, "finance", false),
 		"created_at": ts,
 		"updated_at": ts,
 	}
@@ -98,8 +99,13 @@ func (e *Engine) UpdateUser(ctx context.Context, userID string, payload map[stri
 	// only because that callback goes through UpdateUser like everything else.
 	updatable := map[string]bool{"name": true, "username": true, "email": true, "phone": true, "timezone": true,
 		"telegram_id": true, "slack_id": true, "mattermost_id": true,
-		"role": true, "oidc_subject": true, "locale": true}
+		"role": true, "finance": true, "oidc_subject": true, "locale": true}
 
+	if v, ok := payload["finance"]; ok {
+		if _, valid := v.(bool); !valid {
+			return nil, errValidation("finance must be a boolean")
+		}
+	}
 	if _, ok := payload["role"]; ok {
 		if _, err := sanitizeRole(payload["role"]); err != nil {
 			return nil, err
@@ -333,6 +339,8 @@ func (e *Engine) CreateSchedule(ctx context.Context, payload map[string]any) (ma
 				// Opt-in: enabling shift notifications for an existing
 				// deployment is a decision about messaging people, not a
 				// default.
+				"handover_since":         ts,
+				"auto_handover":          e.AnalyticsSupported() && utils.BoolVal(payload, "auto_handover", false),
 				"notify_on_shift_change": utils.BoolVal(payload, "notify_on_shift_change", false),
 				"team_id":                teamID,
 				"rotation":               rotationJSON(rot),
@@ -427,6 +435,10 @@ func (e *Engine) UpdateSchedule(ctx context.Context, schedID string, payload map
 			}
 			if v, ok := payload["enabled"]; ok {
 				sched["enabled"] = utils.BoolVal(map[string]any{"enabled": v}, "enabled", true)
+			}
+			if _, ok := payload["auto_handover"]; ok && e.AnalyticsSupported() && utils.BoolVal(payload, "auto_handover", false) != utils.BoolVal(sched, "auto_handover", false) {
+				sched["handover_since"] = ts
+				sched["auto_handover"] = utils.BoolVal(payload, "auto_handover", false)
 			}
 			if v, ok := payload["notify_on_shift_change"]; ok {
 				sched["notify_on_shift_change"] = utils.BoolVal(
@@ -679,7 +691,7 @@ func sanitizeRole(raw any) (string, error) {
 	}
 	role := authz.ParseRole(s)
 	if !role.Valid() {
-		return "", errValidation(fmt.Sprintf("role must be one of admin, editor, responder, viewer (got %q)", s))
+		return "", errValidation(fmt.Sprintf("role must be one of admin, editor, responder, manager, viewer (got %q)", s))
 	}
 	return role.String(), nil
 }

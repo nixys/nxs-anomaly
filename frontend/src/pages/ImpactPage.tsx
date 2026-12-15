@@ -1,3 +1,7 @@
+import { currencies } from './impact-currencies';
+import { ImpactSettings, ImpactSummary, Metric, ReviewButton } from './ImpactDetails';
+import { toLocalInput, toIso } from './schedule-utils';
+import { csvRow, downloadCSV } from '../ui/csv';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import {
@@ -37,16 +41,6 @@ type Catalog = Report['catalog'];
 type Grant = { team_id: string; user_id: string; enabled: boolean };
 const endpoint = '/api/v1/business-impact';
 const options = (items: Catalog['teams']) => items.map(({ id, name }) => ({ value: id, label: name }));
-const dateKey = (offset: number) => {
-  const d = new Date();
-  d.setDate(d.getDate() + offset);
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-};
-const boundary = (date: string, next = false) => {
-  const d = new Date(date + 'T00:00:00');
-  if (next) d.setDate(d.getDate() + 1);
-  return d.toISOString();
-};
 const clock = (minutes: number) =>
   String(Math.floor(minutes / 60)).padStart(2, '0') + ':' + String(minutes % 60).padStart(2, '0');
 const minutes = (value: string) => {
@@ -57,6 +51,8 @@ const freshRule = () => ({ integration_id: '', labels: { alertname: '' }, percen
 function freshService(team: string): Service {
   return {
     team_id: team,
+    stale_minutes: 60,
+    model: 'revenue',
     name: '',
     rate: 0,
     off_rate: 0,
@@ -70,10 +66,6 @@ function freshService(team: string): Service {
 }
 
 export function impactCSV(report: Report, headers: string[]) {
-  const cell = (value: string) => {
-    const safe = /^\s*[=+@-]/.test(value) ? "'" + value : value;
-    return '"' + safe.replace(/"/g, '""') + '"';
-  };
   const records = report.rows.map((r) => [
     r.name,
     r.started_at,
@@ -99,37 +91,56 @@ export function impactCSV(report: Report, headers: string[]) {
           ),
         ]
       : []),
+    r.priority ?? '',
+    r.customer ?? '',
+    r.model || 'revenue',
+    ...[r.review?.actual, r.review?.penalty, r.review?.recovery].map((v) =>
+      v == null ? '' : (v / 100).toFixed(2),
+    ),
+    r.review?.cause ?? '',
+    r.review?.note ?? '',
   ]);
-  return '\uFEFF' + [headers, ...records].map((row) => row.map(cell).join(';')).join('\r\n');
+  return '\uFEFF' + [headers, ...records].map(csvRow).join('\r\n');
 }
 function download(report: Report, headers: string[]) {
-  const url = URL.createObjectURL(new Blob([impactCSV(report, headers)], { type: 'text/csv;charset=utf-8' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = 'business-impact-' + report.from.slice(0, 10) + '.csv';
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  downloadCSV('business-impact-' + (report.currency ?? 'RUB') + '-' + report.from.slice(0, 10) + '.csv', [
+    impactCSV(report, headers),
+  ]);
 }
 
 export default function ImpactPage() {
   const { identity } = useAuth();
   const [params, setParams] = useSearchParams();
+  const [currency, setCurrency] = useState<NonNullable<Service['currency']>>(
+    () => currencies.find((v) => v === params.get('currency')) ?? 'RUB',
+  );
   const group = params.get('group_id');
-  const { t, locale } = useI18n();
-  const [team, setTeam] = useState<string | null>(null);
-  const [from, setFrom] = useState(() => dateKey(-29));
-  const [to, setTo] = useState(() => dateKey(0));
+  const { t, locale, timeZone } = useI18n();
+  const [team, setTeam] = useState<string | null>(params.get('team_id'));
+  const [customer, setCustomer] = useState('');
+  const [from, setFrom] = useState(() =>
+    toLocalInput(params.get('from') || new Date(Date.now() - 29 * 86400000).toISOString(), timeZone),
+  );
+  const [to, setTo] = useState(() =>
+    toLocalInput(params.get('to') || new Date(Date.now() + 86400000).toISOString(), timeZone),
+  );
+  const iso = (v: string, key: string) =>
+    params.get(key) && toLocalInput(params.get(key)!, timeZone) === v ? params.get(key)! : toIso(v, timeZone);
+  const since = iso(from, 'from'),
+    until = iso(to, 'to');
   const [editing, setEditing] = useState<Service | null>(null);
   const client = useQueryClient();
   const allowed = !!identity?.business_impact;
   const valid =
-    !!from && !!to && from <= to && from <= dateKey(0) && Date.parse(to) - Date.parse(from) < 366 * 86400000;
+    Date.parse(since) < Date.now() &&
+    Date.parse(since) < Date.parse(until) &&
+    Date.parse(until) - Date.parse(since) <= 366 * 86400000;
   const query = useQuery({
-    queryKey: ['business-impact', identity?.id, team, from, to, group],
+    queryKey: ['business-impact', identity?.id, currency, team, since, until, group, customer],
     queryFn: ({ signal }) =>
       api.get<Report>(
         endpoint,
-        { team_id: team, group_id: group, from: boundary(from), to: boundary(to, true) },
+        { currency, team_id: team, group_id: group, from: since, to: until, customer },
         signal,
       ),
     enabled: allowed && valid,
@@ -139,7 +150,8 @@ export default function ImpactPage() {
   });
   const save = useMutation({
     mutationFn: (body: Service | Grant) => api.post(endpoint + ('user_id' in body ? '/managers' : ''), body),
-    onSuccess: async () => {
+    onSuccess: async (_, body) => {
+      if ('currency' in body && body.currency) setCurrency(body.currency);
       setEditing(null);
       await client.invalidateQueries({ queryKey: ['business-impact'] });
     },
@@ -148,16 +160,17 @@ export default function ImpactPage() {
   const r = query.data;
   const c = r?.catalog;
   const money = (value: number) =>
-    new Intl.NumberFormat(locale, { style: 'currency', currency: 'RUB' }).format(value / 100);
+    new Intl.NumberFormat(locale, { style: 'currency', currency }).format(value / 100);
   const names = new Map(c?.teams.map((item) => [item.id, item.name]));
-  const services = c?.services.filter((s) => !team || s.team_id === team) ?? [];
-  const now = to >= dateKey(0);
+  const services =
+    c?.services.filter((s) => (s.currency ?? 'RUB') === currency && (!team || s.team_id === team)) ?? [];
+  const now = Date.parse(until) >= Date.now();
   const headers = [
     t('impact.service'),
     t('impact.start'),
     t('impact.end'),
     t('impact.duration'),
-    t('impact.total') + ' (RUB)',
+    t('impact.total') + ' (' + currency + ')',
   ];
   const extraHeaders = r?.previous
     ? [
@@ -186,6 +199,17 @@ export default function ImpactPage() {
       )}
       <Group align="end" mb="md">
         <Select
+          label={t('impact.currency')}
+          searchable
+          allowDeselect={false}
+          data={currencies}
+          value={currency}
+          onChange={(v) => {
+            if (v) setCurrency(v as typeof currency);
+          }}
+          w={120}
+        />
+        <Select
           label={t('impact.team')}
           placeholder={t('impact.all')}
           data={options(c?.teams ?? [])}
@@ -194,22 +218,28 @@ export default function ImpactPage() {
           onChange={setTeam}
         />
         <TextInput
-          type="date"
-          label={t('impact.from')}
+          type="datetime-local"
+          label={t('ops.begin')}
           value={from}
-          max={dateKey(0)}
           onChange={(e) => setFrom(e.target.value)}
         />
         <TextInput
-          type="date"
-          label={t('impact.to')}
+          type="datetime-local"
+          label={t('ops.end')}
           value={to}
-          max={dateKey(0)}
           onChange={(e) => setTo(e.target.value)}
         />
+        {(r?.previous || customer) && (
+          <Autocomplete
+            label={t('ops.customer')}
+            value={customer}
+            onChange={setCustomer}
+            data={[...new Set(c?.services.flatMap((v) => (v.customer ? [v.customer] : [])) ?? [])]}
+          />
+        )}
       </Group>
       <Text size="xs" c={valid ? 'dimmed' : 'red'} mb="md">
-        {t('impact.range')}
+        {t('ops.range')} · {timeZone}
       </Text>
       {!valid ? null : query.isError ? (
         <Alert color="red">{t('impact.error')}</Alert>
@@ -219,8 +249,8 @@ export default function ImpactPage() {
         <Tabs defaultValue="report">
           <Tabs.List mb="md">
             <Tabs.Tab value="report">{t('impact.total')}</Tabs.Tab>
-            <Tabs.Tab value="services">{t('impact.services')}</Tabs.Tab>
-            {r.admin && <Tabs.Tab value="managers">{t('impact.managers')}</Tabs.Tab>}
+            {r.admin && <Tabs.Tab value="services">{t('impact.services')}</Tabs.Tab>}
+            {r.admin && !!c.managers?.length && <Tabs.Tab value="managers">{t('impact.managers')}</Tabs.Tab>}
           </Tabs.List>
           <Tabs.Panel value="report">
             <Stack>
@@ -229,7 +259,7 @@ export default function ImpactPage() {
                 <StatTile label={t('impact.count')} value={r.rows.length} />
                 {now && (
                   <StatTile
-                    label={t('impact.current')}
+                    label={t('impact.current', { currency })}
                     value={money(r.rows.reduce((sum, row) => sum + row.current_rate, 0))}
                     color="red"
                   />
@@ -244,7 +274,10 @@ export default function ImpactPage() {
                     money={money}
                     items={Object.entries(r.by_service)
                       .sort((a, b) => b[1] - a[1])
-                      .map(([id, cost]) => ({ label: services.find((s) => s.id === id)?.name ?? id, cost }))}
+                      .map(([id, cost]) => ({
+                        label: c.services.find((s) => s.id === id)?.name ?? id,
+                        cost,
+                      }))}
                   />
                   <Amounts
                     title={t('impact.daily')}
@@ -253,13 +286,34 @@ export default function ImpactPage() {
                   />
                 </SimpleGrid>
               )}
+              <ImpactSummary
+                r={r}
+                money={money}
+                scope={[names.get(team ?? '') || t('impact.all'), customer, group]
+                  .filter(Boolean)
+                  .join(' · ')}
+              />
               <Group justify="space-between">
                 <Title order={3}>{t('impact.count')}</Title>
                 <Button
                   variant="light"
                   disabled={!r.rows.length}
                   onClick={() =>
-                    download(r, [...headers, t('impact.from'), t('impact.to'), 'ID', ...extraHeaders])
+                    download(r, [
+                      ...headers,
+                      t('ops.begin'),
+                      t('ops.end'),
+                      'ID',
+                      ...extraHeaders,
+                      t('ops.priority'),
+                      t('ops.customer'),
+                      t('ops.model'),
+                      t('ops.actual'),
+                      t('ops.sla'),
+                      t('ops.recovery'),
+                      t('ops.cause'),
+                      t('ops.comment'),
+                    ])
                   }
                 >
                   {t('impact.export')}
@@ -286,21 +340,50 @@ export default function ImpactPage() {
                         <Table.Tr key={row.id}>
                           <Table.Td>
                             {row.name}
+                            <Text size="xs">
+                              {[
+                                row.priority,
+                                row.customer,
+                                row.model && t(('ops.' + row.model) as 'ops.revenue'),
+                              ]
+                                .filter(Boolean)
+                                .join(' · ')}
+                            </Text>
+                            {row.stale && <Text c="red">{t('ops.stale')}</Text>}
+                            {row.minutes_to_threshold && now && (
+                              <Text size="xs">
+                                {t('ops.forecast')} · {row.minutes_to_threshold}
+                              </Text>
+                            )}
+                            {r.previous && c.services.find((s) => s.id === row.service_id)?.has_metric && (
+                              <Metric row={row} at={r.to} />
+                            )}
                             {row.analysis?.revenue_group && (
                               <Text size="xs" c="dimmed">
                                 {t('impact.revenue')} · {row.analysis.revenue_group}
                               </Text>
                             )}
                           </Table.Td>
-                          <Table.Td>{new Date(row.started_at).toLocaleString(locale)}</Table.Td>
+                          <Table.Td>{new Date(row.started_at).toLocaleString(locale, { timeZone })}</Table.Td>
                           <Table.Td>
                             {row.ended_at
-                              ? new Date(row.ended_at).toLocaleString(locale)
+                              ? new Date(row.ended_at).toLocaleString(locale, { timeZone })
                               : t('impact.open') + (now ? ' · ' + row.percent + '%' : '')}
                           </Table.Td>
                           <Table.Td>{(row.seconds / 60).toFixed(2)}</Table.Td>
                           <Table.Td fw={600}>
                             {money(row.cost)}
+                            {row.review && (
+                              <Text size="xs">
+                                {t('ops.amount')} · {money(row.review.actual)} · {row.review.by} ·{' '}
+                                {new Date(row.review.at).toLocaleString(locale, { timeZone })}
+                              </Text>
+                            )}
+                            {row.ended_at &&
+                              Date.parse(row.ended_at) <= Date.parse(r.to) &&
+                              (r.admin || identity?.role === 'manager' || identity?.finance) && (
+                                <ReviewButton row={row} report={r} />
+                              )}
                             {!!row.analysis?.excluded_cost && (
                               <Text size="xs" c="dimmed">
                                 {t('impact.excluded')} · {money(row.analysis.excluded_cost)}
@@ -313,7 +396,9 @@ export default function ImpactPage() {
                                 {row.analysis?.first_ack_at ? (
                                   <>
                                     <Text size="xs">
-                                      {new Date(row.analysis.first_ack_at).toLocaleString(locale)}
+                                      {new Date(row.analysis.first_ack_at).toLocaleString(locale, {
+                                        timeZone,
+                                      })}
                                     </Text>
                                     <Text size="xs">
                                       {t('impact.before')} · {money(row.analysis.before_ack)}
@@ -364,56 +449,61 @@ export default function ImpactPage() {
               )}
             </Stack>
           </Tabs.Panel>
-          <Tabs.Panel value="services">
-            <Stack>
-              {!c.sources.length ? (
-                <Alert>{t('impact.noTeam')}</Alert>
-              ) : (
-                <Button w="fit-content" onClick={() => edit(freshService(team ?? c.sources[0].team_id))}>
-                  {t('impact.new')}
-                </Button>
-              )}
-              {services.map((s) => (
-                <Paper withBorder p="md" key={s.id}>
-                  <Group justify="space-between">
-                    <div>
-                      <Text fw={600}>
-                        {s.name} {!s.enabled && ' · ' + t('impact.disabled')}
-                      </Text>
-                      <Text c="dimmed" size="sm">
-                        {names.get(s.team_id)} · {s.timezone} · {clock(s.start)} – {clock(s.end)}
-                      </Text>
-                      {r.previous && !!s.depends_on?.length && (
-                        <Text size="sm">
-                          {t('impact.depends')} ·{' '}
-                          {s.depends_on
-                            .map((id) => services.find((item) => item.id === id)?.name ?? id)
-                            .join(', ')}
-                        </Text>
-                      )}
-                      {r.previous && s.revenue_group && (
-                        <Text size="sm">
-                          {t('impact.revenue')} · {s.revenue_group}
-                        </Text>
-                      )}
-                    </div>
-                    <div>
-                      <Text size="sm">
-                        {t('impact.rate')} · {money(s.rate)}
-                      </Text>
-                      <Text size="sm">
-                        {t('impact.off')} · {money(s.off_rate)}
-                      </Text>
-                    </div>
-                    <Button variant="default" onClick={() => edit(s)}>
-                      {t('common.edit')}
-                    </Button>
-                  </Group>
-                </Paper>
-              ))}
-            </Stack>
-          </Tabs.Panel>
           {r.admin && (
+            <Tabs.Panel value="services">
+              <Stack>
+                {!c.sources.length ? (
+                  <Alert>{t('impact.noTeam')}</Alert>
+                ) : (
+                  <Button
+                    w="fit-content"
+                    onClick={() => edit({ ...freshService(team ?? c.sources[0].team_id), currency })}
+                  >
+                    {t('impact.new')}
+                  </Button>
+                )}
+                {services.map((s) => (
+                  <Paper withBorder p="md" key={s.id}>
+                    <Group justify="space-between">
+                      <div>
+                        <Text fw={600}>
+                          {s.name} {!s.enabled && ' · ' + t('impact.disabled')}
+                        </Text>
+                        <Text c="dimmed" size="sm">
+                          {names.get(s.team_id)} · {s.timezone} · {clock(s.start)} – {clock(s.end)}
+                        </Text>
+                        {r.previous && !!s.depends_on?.length && (
+                          <Text size="sm">
+                            {t('impact.depends')} ·{' '}
+                            {s.depends_on
+                              .map((id) => c.services.find((item) => item.id === id)?.name ?? id)
+                              .join(', ')}
+                          </Text>
+                        )}
+                        {r.previous && s.revenue_group && (
+                          <Text size="sm">
+                            {t('impact.revenue')} · {s.revenue_group}
+                          </Text>
+                        )}
+                      </div>
+                      <div>
+                        <Text size="sm">
+                          {t('impact.rate', { currency })} · {money(s.rate)}
+                        </Text>
+                        <Text size="sm">
+                          {t('impact.off', { currency })} · {money(s.off_rate)}
+                        </Text>
+                      </div>
+                      <Button variant="default" onClick={() => edit(s)}>
+                        {t('common.edit')}
+                      </Button>
+                    </Group>
+                  </Paper>
+                ))}
+              </Stack>
+            </Tabs.Panel>
+          )}
+          {r.admin && !!c.managers?.length && (
             <Tabs.Panel value="managers">
               <Managers catalog={c} save={save.mutate} pending={save.isPending} />
               {save.error && <Alert color="red">{save.error.message}</Alert>}
@@ -576,33 +666,9 @@ function Managers({
   pending: boolean;
 }) {
   const { t } = useI18n();
-  const [user, setUser] = useState<string | null>(null);
-  const [team, setTeam] = useState<string | null>(null);
   return (
     <Stack>
       <Text size="sm">{t('impact.scope')}</Text>
-      <Group align="end">
-        <Select
-          searchable
-          label={t('impact.user')}
-          data={options(catalog.users ?? [])}
-          value={user}
-          onChange={setUser}
-        />
-        <Select
-          searchable
-          label={t('impact.team')}
-          data={options(catalog.teams)}
-          value={team}
-          onChange={setTeam}
-        />
-        <Button
-          disabled={!team || !user || pending}
-          onClick={() => user && team && save({ user_id: user, team_id: team, enabled: true })}
-        >
-          {t('impact.grant')}
-        </Button>
-      </Group>
       {catalog.managers?.map((m) => (
         <Group key={m.id + m.team_id}>
           <Text>
@@ -639,9 +705,13 @@ function ServiceEditor({
   const [s, set] = useState(initial);
   const [limits, setLimits] = useState(() => (initial.thresholds ?? []).map((v) => v / 100).join('; '));
   const thresholds = parseThresholds(limits);
+  const currency = s.currency ?? 'RUB';
   const peers = catalog.services.filter((item) => item.team_id === s.team_id && item.id !== s.id);
-  const groups = [...new Set(peers.flatMap((item) => (item.revenue_group ? [item.revenue_group] : [])))];
-  const members = peers.filter(
+  const revenuePeers = peers.filter((item) => (item.currency ?? 'RUB') === currency);
+  const groups = [
+    ...new Set(revenuePeers.flatMap((item) => (item.revenue_group ? [item.revenue_group] : []))),
+  ];
+  const members = revenuePeers.filter(
     (item) => item.revenue_group && item.revenue_group === s.revenue_group?.trim(),
   );
 
@@ -706,6 +776,7 @@ function ServiceEditor({
             }
           }}
         />
+        <ImpactSettings s={s} set={set} catalog={catalog} advanced={advanced} />
         {advanced && (
           <>
             <MultiSelect
@@ -737,6 +808,16 @@ function ServiceEditor({
           checked={s.enabled}
           onChange={(e) => set({ ...s, enabled: e.target.checked })}
         />
+        <Select
+          label={t('impact.currency')}
+          data={currencies}
+          value={currency}
+          searchable
+          allowDeselect={false}
+          onChange={(v) => {
+            if (v && v !== currency) set({ ...s, currency: v as typeof currency, revenue_group: '' });
+          }}
+        />
         <SimpleGrid cols={{ base: 1, sm: 2 }}>
           {(['rate', 'off_rate'] as const).map((field) => (
             <NumberInput
@@ -745,7 +826,7 @@ function ServiceEditor({
               min={0}
               max={1000000}
               decimalScale={2}
-              label={t(field === 'rate' ? 'impact.rate' : 'impact.off')}
+              label={t(field === 'rate' ? 'impact.rate' : 'impact.off', { currency })}
               value={s[field] / 100}
               onChange={(v) => set({ ...s, [field]: Math.round(Number(v) * 100) })}
             />
@@ -753,7 +834,7 @@ function ServiceEditor({
         </SimpleGrid>
         {advanced && (
           <TextInput
-            label={t('impact.thresholds')}
+            label={t('impact.thresholds', { currency })}
             description={t('impact.limitsHint')}
             placeholder="5000; 20000; 50000"
             value={limits}

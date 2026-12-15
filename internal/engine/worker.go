@@ -71,6 +71,7 @@ func (e *Engine) RunWorkerCycle(ctx context.Context) (map[string]any, error) {
 	stage("escalation", s)
 
 	s = time.Now()
+	e.processOperations(ctx, time.Now().UTC())
 	shiftNotified, err := e.ProcessScheduleShiftNotifications(ctx)
 	if err != nil {
 		slog.Warn("schedule_shift_notifications_failed", "error", err)

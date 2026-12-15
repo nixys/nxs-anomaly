@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/nixys/nxs-anomaly/internal/model"
@@ -121,13 +122,14 @@ var advisoryLock = map[string]int64{
 
 // Engine is the OnCall business logic engine.
 type Engine struct {
-	impactStore   store.ImpactStore
-	store         store.PostgreSQLStore
-	deliveryCfg   DeliveryConfig
-	templateCache sync.Map    // "integrationID:channel" → templateCacheEntry; lazy, TTL-bounded
-	refCache      *refCache   // short-TTL cache of reference collections; nil in unit tests
-	ingestGate    *ingestGate // bounds the ingests per integration that hold a connection; nil in unit tests
-	kafkaProducer OutboxProducer
+	lastOperations atomic.Int64 //nolint:unused // read only by the enterprise handover and loss notification worker
+	impactStore    store.ImpactStore
+	store          store.PostgreSQLStore
+	deliveryCfg    DeliveryConfig
+	templateCache  sync.Map    // "integrationID:channel" → templateCacheEntry; lazy, TTL-bounded
+	refCache       *refCache   // short-TTL cache of reference collections; nil in unit tests
+	ingestGate     *ingestGate // bounds the ingests per integration that hold a connection; nil in unit tests
+	kafkaProducer  OutboxProducer
 	// kafkaTopic and kafkaOutboxCycleBudget are set here and read only by files
 	// tagged !community — the analytics emitters and the outbox drain. The cut
 	// deletes every one of those readers, so in that edition the fields really
@@ -376,6 +378,17 @@ func (e *Engine) ListCollectionPage(ctx context.Context, collection string, para
 			filters[k] = v
 		}
 	}
+	if collection == "alerts" {
+		start, end := utils.StrVal(params, "from"), utils.StrVal(params, "to")
+		if start != "" || end != "" {
+			from, err1 := time.Parse(time.RFC3339, start)
+			to, err2 := time.Parse(time.RFC3339, end)
+			if err1 != nil || err2 != nil || !from.Before(to) {
+				return nil, errValidation("expected from < to in RFC3339")
+			}
+			filters["from"], filters["to"] = from, to
+		}
+	}
 	if q := strings.TrimSpace(utils.StrVal(params, "q")); q != "" {
 		if len(store.ReferenceSearchFields(collection)) == 0 {
 			return nil, errValidation("search is not supported for this collection")
@@ -427,6 +440,11 @@ func (e *Engine) ListCollectionPage(ctx context.Context, collection string, para
 		return nil, err
 	}
 	items = redactListForReader(ctx, collection, items)
+	if collection == "alert_groups" {
+		if err = e.badges(ctx, items, time.Time{}, time.Now()); err != nil {
+			return nil, err
+		}
+	}
 	return pageEnvelope(items, total, limit, offset), nil
 }
 

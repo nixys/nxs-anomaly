@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/nixys/nxs-anomaly/internal/authz"
 	"github.com/nixys/nxs-anomaly/internal/impact"
 	"github.com/nixys/nxs-anomaly/internal/utils"
 )
@@ -212,16 +213,19 @@ func (s *pgStore) IsImpactManager(ctx context.Context, user string) bool {
 }
 
 type ImpactStore interface {
+	OperationsStore
 	IsImpactManager(context.Context, string) bool
-	ImpactCatalog(context.Context, string, bool) (ImpactCatalog, error)
+	ImpactCatalog(context.Context, authz.Actor) (ImpactCatalog, error)
 	SaveImpact(context.Context, impact.Service, string, AuditEvent) error
 	ImpactHistory(context.Context, []string, time.Time, time.Time, string) ([]impact.Outage, []impact.Span, error)
 }
 
-func (s *pgStore) ImpactCatalog(ctx context.Context, user string, admin bool) (ImpactCatalog, error) {
+func (s *pgStore) ImpactCatalog(ctx context.Context, actor authz.Actor) (ImpactCatalog, error) {
 	var c ImpactCatalog
-	rows, err := s.pool.Query(ctx, `SELECT id,name,'' FROM nxs_anomaly_teams t WHERE $1 OR EXISTS
- (SELECT 1 FROM nxs_impact_managers m WHERE m.team_id=t.id AND user_id=$2) ORDER BY name`, admin, user)
+	admin := actor.Role == authz.RoleAdmin
+	manager := actor.Role == authz.RoleManager || actor.Finance
+	rows, err := s.pool.Query(ctx, `SELECT id,name,'' FROM nxs_anomaly_teams t WHERE $1 OR ($2 AND t.id=ANY($3::text[])) OR (NOT $2 AND EXISTS
+ (SELECT 1 FROM nxs_impact_managers m WHERE m.team_id=t.id AND user_id=$4)) ORDER BY name`, admin || (manager && !actor.TeamScoped), manager, actor.TeamIDs, actor.ID)
 	if err != nil {
 		return c, err
 	}
@@ -250,8 +254,6 @@ func (s *pgStore) ImpactCatalog(ctx context.Context, user string, admin bool) (I
 		if err != nil {
 			return c, err
 		}
-	} else if len(ids) == 0 {
-		return c, nil
 	}
 	rows, err = s.pool.Query(ctx, `SELECT id,name,team_id FROM nxs_anomaly_integrations WHERE team_id=ANY($1) AND deleted_at IS NULL ORDER BY name`, ids)
 	if err != nil {
@@ -336,7 +338,7 @@ func (s *pgStore) ImpactHistory(ctx context.Context, ids []string, from, to time
  ), shared AS (
    SELECT team,revenue,min(started_at) AS earliest FROM selected WHERE revenue<>'' GROUP BY team,revenue
  )
- SELECT o.id,o.config,o.started_at,o.ended_at,o.first_ack_at,s.integration_id,s.started_at,s.ended_at,s.percent,s.group_id
+ SELECT o.id,o.config,o.started_at,o.ended_at,o.first_ack_at,o.review,s.integration_id,s.started_at,s.ended_at,s.percent,s.group_id
  FROM nxs_impact_outages o JOIN nxs_impact_signals s ON o.id=s.outage_id
  WHERE o.service_id=ANY($1) AND o.started_at<$3 AND (o.id IN (SELECT id FROM selected)
  OR EXISTS (SELECT 1 FROM shared WHERE team=o.config->>'team_id' AND revenue=o.config->>'revenue_group'
@@ -352,7 +354,7 @@ func (s *pgStore) ImpactHistory(ctx context.Context, ids []string, from, to time
 		var o impact.Outage
 		var a impact.Span
 		var end, stop *time.Time
-		if err := rows.Scan(&o.ID, &o.Service, &o.Start, &end, &o.FirstACK, &a.Integration, &a.Start, &stop, &a.Percent, &a.Group); err != nil {
+		if err := rows.Scan(&o.ID, &o.Service, &o.Start, &end, &o.FirstACK, &o.Review, &a.Integration, &a.Start, &stop, &a.Percent, &a.Group); err != nil {
 			return nil, nil, err
 		}
 		// A threshold belongs to the whole outage. Include maintenance

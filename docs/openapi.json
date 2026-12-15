@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "nxs-anomaly native API",
-    "version": "1.13.1",
-    "description": "The native /api/v1 contract for nxs-anomaly (API, worker, frontend). This is the authoritative contract; the Grafana-compatibility surface under /api/internal/v1 is a compatibility shim and is NOT part of this contract. The core payloads — user, team, schedule, escalation chain, integration, alert group, alert, notification, delivery attempt — are modelled field by field, with `required` reflecting exactly the keys the engine writes unconditionally; every one still allows additional properties because the underlying storage is JSONB. Remaining resources use the open `Entity` schema. Drift between this document and the router is gated by internal/server/openapi_contract_test.go, and the frontend compiles against types generated from this file (frontend/src/api/schema.d.ts).",
+    "version": "1.14.0",
+    "description": "The native /api/v1 contract for nxs-anomaly (API, worker, frontend). This is the authoritative contract; the former Grafana OnCall plugin compatibility API has been removed. The core payloads — user, team, schedule, escalation chain, integration, alert group, alert, notification, delivery attempt — are modelled field by field, with `required` reflecting exactly the keys the engine writes unconditionally; every one still allows additional properties because the underlying storage is JSONB. Remaining resources use the open `Entity` schema. Drift between this document and the router is gated by internal/server/openapi_contract_test.go, and the frontend compiles against types generated from this file (frontend/src/api/schema.d.ts).",
     "license": {
       "name": "Apache-2.0"
     }
@@ -329,6 +329,24 @@
           },
           {
             "$ref": "#/components/parameters/Order"
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "description": "Received time, inclusive. Supply both bounds.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "description": "Received time, exclusive. Supply both bounds.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
           }
         ],
         "responses": {
@@ -986,11 +1004,32 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "currency",
+            "description": "Report currency, defaults to RUB. No conversion.",
+            "schema": {
+              "$ref": "#/components/schemas/ImpactCurrency"
+            }
+          },
+          {
+            "in": "query",
+            "name": "customer",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Enterprise. Match the customer after shared revenue allocation."
+          }
+        ],
+        "security": [
+          {
+            "cookieAuth": []
           }
         ]
       },
       "post": {
-        "summary": "Create or update a business service as manager or admin",
+        "summary": "Create or update a business service as administrator",
         "responses": {
           "200": {
             "description": "Success",
@@ -1023,12 +1062,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ]
       }
     },
     "/api/v1/business-impact/managers": {
       "post": {
-        "summary": "Grant or revoke team financial management as administrator",
+        "summary": "Grant or revoke legacy read-only team report access as administrator",
         "responses": {
           "200": {
             "description": "Success",
@@ -1077,7 +1121,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ]
       }
     },
     "/api/v1/insights/summary": {
@@ -2456,6 +2505,248 @@
           }
         }
       }
+    },
+    "/api/v1/handovers": {
+      "get": {
+        "summary": "Team incidents overlapping a shift and recent handovers",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShiftReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ]
+      },
+      "post": {
+        "summary": "Record a handover, update its checklist or accept it with the current revision",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "team_id"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "team_id": {
+                    "type": "string"
+                  },
+                  "schedule_id": {
+                    "type": "string"
+                  },
+                  "from": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "to": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "author": {
+                    "type": "string"
+                  },
+                  "note": {
+                    "type": "string"
+                  },
+                  "tasks": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "text",
+                        "done"
+                      ],
+                      "properties": {
+                        "text": {
+                          "type": "string"
+                        },
+                        "done": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  },
+                  "incoming": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "accepted_by": {
+                    "type": "string"
+                  },
+                  "revision": {
+                    "type": "integer"
+                  },
+                  "summary": {
+                    "type": "string"
+                  },
+                  "accepted_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "accept": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/business-impact/review": {
+      "post": {
+        "summary": "Confirm loss for a closed outage in hundredths of the original currency",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "review"
+                  ],
+                  "properties": {
+                    "review": {
+                      "$ref": "#/components/schemas/ImpactReview"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "outage_id",
+                  "actual",
+                  "penalty",
+                  "recovery",
+                  "note",
+                  "cause"
+                ],
+                "properties": {
+                  "outage_id": {
+                    "type": "string"
+                  },
+                  "actual": {
+                    "type": "integer"
+                  },
+                  "penalty": {
+                    "type": "integer"
+                  },
+                  "recovery": {
+                    "type": "integer"
+                  },
+                  "note": {
+                    "type": "string"
+                  },
+                  "cause": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -3706,7 +3997,7 @@
           "thresholds": {
             "type": "array",
             "uniqueItems": true,
-            "description": "Enterprise. Cumulative outage loss thresholds in kopecks, fixed at opening.",
+            "description": "Enterprise. Cumulative outage loss thresholds in minor units, fixed at opening.",
             "items": {
               "type": "integer",
               "minimum": 1,
@@ -3724,9 +4015,56 @@
           "revenue_group": {
             "type": "string",
             "description": "Enterprise. Services sharing this nonempty team-local name account for one loss at the highest effective rate."
+          },
+          "currency": {
+            "$ref": "#/components/schemas/ImpactCurrency"
+          },
+          "priority": {
+            "type": "string"
+          },
+          "stale_minutes": {
+            "type": "integer"
+          },
+          "model": {
+            "type": "string"
+          },
+          "customer": {
+            "type": "string",
+            "description": "Enterprise. Customer for grouping and filtering."
+          },
+          "has_metric": {
+            "type": "boolean",
+            "description": "Enterprise. A PromQL query is configured."
+          },
+          "promql": {
+            "type": "string",
+            "description": "Enterprise. Administrator-defined instant query returning one scalar or series."
+          },
+          "escalations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "user_id",
+                "limit",
+                "per_minute"
+              ],
+              "properties": {
+                "user_id": {
+                  "type": "string"
+                },
+                "limit": {
+                  "type": "integer"
+                },
+                "per_minute": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "description": "Enterprise. Notify each recipient once per rule per outage. Limits use hundredths of the service currency."
           }
         },
-        "description": "RUB kopecks per minute. ISO weekdays and local minutes from midnight. Equal start/end covers the whole day. Omit id to create."
+        "description": "Hundredths of the selected currency per minute. ISO weekdays and local minutes from midnight. Equal start/end covers the whole day. Omit id to create."
       },
       "ImpactReport": {
         "type": "object",
@@ -3947,6 +4285,24 @@
                       "type": "integer"
                     }
                   }
+                },
+                "review": {
+                  "$ref": "#/components/schemas/ImpactReview"
+                },
+                "priority": {
+                  "type": "string"
+                },
+                "model": {
+                  "type": "string"
+                },
+                "customer": {
+                  "type": "string"
+                },
+                "stale": {
+                  "type": "boolean"
+                },
+                "minutes_to_threshold": {
+                  "type": "integer"
                 }
               }
             }
@@ -4022,7 +4378,10 @@
           },
           "excluded_cost": {
             "type": "integer",
-            "description": "Overlapping losses excluded from the period total in kopecks."
+            "description": "Overlapping losses excluded from the period total in minor units."
+          },
+          "currency": {
+            "$ref": "#/components/schemas/ImpactCurrency"
           }
         }
       },
@@ -4061,6 +4420,7 @@
             "enum": [
               "",
               "viewer",
+              "manager",
               "responder",
               "editor",
               "admin"
@@ -4128,6 +4488,9 @@
             "items": {
               "type": "string"
             }
+          },
+          "finance": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -4336,6 +4699,7 @@
             "enum": [
               "",
               "viewer",
+              "manager",
               "responder",
               "editor",
               "admin"
@@ -4351,6 +4715,9 @@
           },
           "updated_at": {
             "type": "string"
+          },
+          "finance": {
+            "type": "boolean"
           }
         },
         "additionalProperties": true
@@ -4623,6 +4990,10 @@
           },
           "updated_at": {
             "type": "string"
+          },
+          "auto_handover": {
+            "type": "boolean",
+            "description": "Enterprise. Send the previous shift summary to incoming users on a team schedule."
           }
         },
         "additionalProperties": true
@@ -5169,6 +5540,9 @@
               "string",
               "null"
             ]
+          },
+          "business": {
+            "$ref": "#/components/schemas/BusinessBadge"
           }
         },
         "additionalProperties": true
@@ -6119,6 +6493,268 @@
           },
           "on_call": {
             "$ref": "#/components/schemas/CurrentOnCall"
+          }
+        }
+      },
+      "ImpactCurrency": {
+        "type": "string",
+        "enum": [
+          "RUB",
+          "USD",
+          "EUR",
+          "GBP",
+          "CNY",
+          "KZT",
+          "BYN",
+          "AMD",
+          "KGS",
+          "UZS",
+          "GEL",
+          "TRY",
+          "AED",
+          "INR",
+          "CHF",
+          "CAD",
+          "AUD",
+          "BRL",
+          "PLN",
+          "UAH"
+        ]
+      },
+      "BusinessBadge": {
+        "type": "object",
+        "required": [
+          "priority",
+          "reached",
+          "stale"
+        ],
+        "properties": {
+          "priority": {
+            "type": "string"
+          },
+          "reached": {
+            "type": "boolean"
+          },
+          "stale": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ImpactReview": {
+        "type": "object",
+        "required": [
+          "actual",
+          "penalty",
+          "recovery",
+          "cause",
+          "note",
+          "by",
+          "at"
+        ],
+        "properties": {
+          "actual": {
+            "type": "integer"
+          },
+          "penalty": {
+            "type": "integer"
+          },
+          "recovery": {
+            "type": "integer"
+          },
+          "cause": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "by": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Handover": {
+        "type": "object",
+        "required": [
+          "id",
+          "team_id",
+          "schedule_id",
+          "from",
+          "to",
+          "author",
+          "note",
+          "tasks",
+          "incoming",
+          "accepted_by",
+          "revision",
+          "summary"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "team_id": {
+            "type": "string"
+          },
+          "schedule_id": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "author": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "text",
+                "done"
+              ],
+              "properties": {
+                "text": {
+                  "type": "string"
+                },
+                "done": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "incoming": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "accepted_by": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "accepted_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ShiftReport": {
+        "type": "object",
+        "required": [
+          "rows",
+          "summary",
+          "history",
+          "advanced",
+          "carried",
+          "closed",
+          "critical",
+          "no_ack",
+          "ack_seconds",
+          "resolve_seconds",
+          "from",
+          "to",
+          "alerts"
+        ],
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "title",
+                "severity",
+                "started",
+                "carried"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "severity": {
+                  "type": "string"
+                },
+                "started": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "carried": {
+                  "type": "boolean"
+                },
+                "closed": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "ack": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "business": {
+                  "$ref": "#/components/schemas/BusinessBadge"
+                }
+              }
+            }
+          },
+          "summary": {
+            "type": "string"
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Handover"
+            }
+          },
+          "advanced": {
+            "type": "boolean"
+          },
+          "carried": {
+            "type": "integer"
+          },
+          "closed": {
+            "type": "integer"
+          },
+          "critical": {
+            "type": "integer"
+          },
+          "no_ack": {
+            "type": "integer"
+          },
+          "ack_seconds": {
+            "type": "integer"
+          },
+          "resolve_seconds": {
+            "type": "integer"
+          },
+          "from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "alerts": {
+            "type": "integer"
           }
         }
       }

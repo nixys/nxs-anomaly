@@ -104,6 +104,7 @@ A version is the file name without its `.sql` extension:
 | `0040_telegram_events` | Stores the inbound MTProto event key and command result for replay. |
 | `0041_business_impact` | Adds manager grants, service settings, rate snapshots, outage signals and maintenance history. |
 | `0042_impact_ack` | Records the first outage acknowledgement, including retained group history. |
+| `0043_handover` | Adds loss confirmations, threshold status, handover history and notification deduplication keys. |
 
 ## The connection to the store code
 
@@ -119,7 +120,7 @@ projection of the hot-path fields.
 1. Create the next file in order:
 
 ```text
-internal/store/migrations/0041_short_description.sql
+internal/store/migrations/0044_short_description.sql
 ```
 
 2. Make the operations idempotent where you can:
@@ -156,9 +157,7 @@ tests/run_postgres_integration.sh
 
 ### Non-blocking migrations (`CREATE INDEX CONCURRENTLY`)
 
-An ordinary migration runs inside a transaction, which is incompatible with
-`CREATE INDEX CONCURRENTLY` — and which takes an ACCESS EXCLUSIVE lock on large
-tables. To add an index without blocking, start the file with a marker:
+Migrations normally run in a transaction. For `CREATE INDEX CONCURRENTLY`, disable the transaction with the marker on the first line of the file.
 
 ```sql
 -- nxs:no-transaction
@@ -183,9 +182,7 @@ The expected set of versions is asserted by the Go integration tests.
 
 ## Retired tables
 
-The Grafana plugin compatibility layer has been removed, together with the
-`grafana_plugins` entity and the QR verification tokens. Four tables remain in
-the schema and are read by nothing:
+Four tables remain in the schema after removal of the Grafana OnCall plugin compatibility API.
 
 - `nxs_anomaly_grafana_plugins` (from `0001`);
 - `nxs_anomaly_grafana_notification_policies`,
@@ -195,11 +192,4 @@ the schema and are read by nothing:
 `nxs_anomaly_mobile_verification_tokens` (from `0014`) is in use again since
 `0030`: it holds hashes of one-time phone pairing codes.
 
-They were deliberately not dropped in the same release. The expand/contract rule
-in [BACKUP_RESTORE.md](BACKUP_RESTORE.md) requires the previous binary to run
-against the migrated schema — which the rollback drill verifies. A `DROP TABLE`
-in the release that removes the code would make rolling back to the previous tag
-impossible, because that binary still touches these tables.
-
-They should be dropped by a separate migration in the **next** release, once
-rolling back to a version with the layer is no longer a scenario.
+Before removing any of the four tables, check compatibility with every supported rollback target. See [Backup and restore](BACKUP_RESTORE.md).

@@ -202,6 +202,15 @@ func buildWhere(collection string, filters map[string]any) (string, []any, error
 	}
 	sort.Strings(keys)
 	for _, k := range keys {
+		if collection == "alerts" && (k == "from" || k == "to") {
+			op := ">="
+			if k == "to" {
+				op = "<"
+			}
+			args = append(args, filters[k])
+			clauses = append(clauses, fmt.Sprintf("received_at %s $%d", op, len(args)))
+			continue
+		}
 		if k == "has_steps" && collection == "escalation_chains" {
 			args = append(args, filters[k])
 			clauses = append(clauses, fmt.Sprintf("((CASE WHEN jsonb_typeof(data->'steps') = 'array' THEN jsonb_array_length(data->'steps') ELSE 0 END) > 0) = $%d", len(args)))

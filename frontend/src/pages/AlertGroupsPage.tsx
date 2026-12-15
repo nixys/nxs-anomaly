@@ -3,6 +3,7 @@ import { ReferenceSelect } from '../components/ReferenceSelect';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActionIcon,
+  Badge,
   Button,
   Checkbox,
   Group,
@@ -629,6 +630,9 @@ function Row({
       </Table.Td>
       <Table.Td>
         <SeverityBadge severity={group.severity} />
+            <Badge variant="outline" color={group.business?.priority==='P1'?'red':'gray'} title={t('ops.priority')}>{group.business?.priority||t('ops.unknown')}</Badge>
+            {group.business?.reached && <Badge color="orange">{t('ops.limit')}</Badge>}
+            {group.business?.stale && <Badge color="red">{t('ops.stale')}</Badge>}
       </Table.Td>
       <Table.Td>
         {integrationName ? (
@@ -743,6 +747,9 @@ function MobileCard({
         <Stack gap={8} className="nxs-wrap-content" style={{ flex: 1 }}>
           <Group gap="xs">
             <SeverityBadge severity={group.severity} />
+            <Badge variant="outline" color={group.business?.priority==='P1'?'red':'gray'} title={t('ops.priority')}>{group.business?.priority||t('ops.unknown')}</Badge>
+            {group.business?.reached && <Badge color="orange">{t('ops.limit')}</Badge>}
+            {group.business?.stale && <Badge color="red">{t('ops.stale')}</Badge>}
             <StatusBadge status={group.status} />
           </Group>
           <Text component={Link} to={`/alert-groups/${group.id}`} fw={500} size="sm">

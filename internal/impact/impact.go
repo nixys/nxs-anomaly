@@ -1,4 +1,4 @@
-// Package impact calculates estimated service loss in kopecks.
+// Package impact calculates estimated service loss in hundredths of the selected currency.
 package impact
 
 import (
@@ -13,29 +13,71 @@ type Rule struct {
 	Labels      map[string]string `json:"labels"`
 	Percent     int               `json:"percent"`
 }
+type Escalation struct {
+	User      string `json:"user_id"`
+	Limit     int64  `json:"limit"`
+	PerMinute bool   `json:"per_minute"`
+}
+type Review struct {
+	Actual   int64     `json:"actual"`
+	Penalty  int64     `json:"penalty"`
+	Recovery int64     `json:"recovery"`
+	Cause    string    `json:"cause"`
+	Note     string    `json:"note"`
+	By       string    `json:"by"`
+	At       time.Time `json:"at"`
+}
 type Service struct {
-	DependsOn    []string `json:"depends_on,omitempty"`
-	RevenueGroup string   `json:"revenue_group,omitempty"`
-	Thresholds   []int64  `json:"thresholds,omitempty"`
-	ID           string   `json:"id"`
-	Team         string   `json:"team_id"`
-	Name         string   `json:"name"`
-	Enabled      bool     `json:"enabled"`
-	Rate         int64    `json:"rate"`
-	OffRate      int64    `json:"off_rate"`
-	Zone         string   `json:"timezone"`
-	Days         []int    `json:"days"`  // ISO weekdays, Monday = 1
-	Start        int      `json:"start"` // minutes after midnight; equal bounds mean 24 hours
-	End          int      `json:"end"`
-	Rules        []Rule   `json:"rules"`
+	HasMetric    bool         `json:"has_metric,omitempty"`
+	Priority     string       `json:"priority,omitempty"`
+	StaleMinutes int          `json:"stale_minutes,omitempty"`
+	Customer     string       `json:"customer,omitempty"`
+	Model        string       `json:"model,omitempty"`
+	Query        string       `json:"promql,omitempty"`
+	Escalations  []Escalation `json:"escalations,omitempty"`
+	Currency     string       `json:"currency,omitempty"`
+	DependsOn    []string     `json:"depends_on,omitempty"`
+	RevenueGroup string       `json:"revenue_group,omitempty"`
+	Thresholds   []int64      `json:"thresholds,omitempty"`
+	ID           string       `json:"id"`
+	Team         string       `json:"team_id"`
+	Name         string       `json:"name"`
+	Enabled      bool         `json:"enabled"`
+	Rate         int64        `json:"rate"`
+	OffRate      int64        `json:"off_rate"`
+	Zone         string       `json:"timezone"`
+	Days         []int        `json:"days"`  // ISO weekdays, Monday = 1
+	Start        int          `json:"start"` // minutes after midnight; equal bounds mean 24 hours
+	End          int          `json:"end"`
+	Rules        []Rule       `json:"rules"`
 }
 
+// Snapshots created before currency selection were always in RUB.
+func (s Service) CurrencyCode() string {
+	if s.Currency == "" {
+		return "RUB"
+	}
+	return s.Currency
+}
+func ValidCurrency(code string) bool {
+	switch code {
+	case "RUB", "USD", "EUR", "GBP", "CNY", "KZT", "BYN", "AMD", "KGS", "UZS", "GEL", "TRY", "AED", "INR", "CHF", "CAD", "AUD", "BRL", "PLN", "UAH":
+		return true
+	}
+	return false
+}
 func (s Service) Validate() error {
+	if !slices.Contains([]string{"", "P1", "P2", "P3", "P4"}, s.Priority) || s.StaleMinutes < 0 || s.StaleMinutes > 525600 || len(s.Customer) > 200 || len(s.Query) > 4096 || len(s.Escalations) > 32 || !slices.Contains([]string{"", "revenue", "profit", "labor", "recovery", "sla"}, s.Model) {
+		return fmt.Errorf("invalid impact settings")
+	}
+	if !ValidCurrency(s.CurrencyCode()) {
+		return fmt.Errorf("unsupported currency")
+	}
 	if strings.TrimSpace(s.Name) == "" || len(s.Name) > 200 || s.Team == "" || len(s.Rules) == 0 || len(s.Rules) > 100 {
 		return fmt.Errorf("service name, team and 1–100 rules required")
 	}
 	if s.Rate < 0 || s.OffRate < 0 || s.Rate > 100000000 || s.OffRate > 100000000 {
-		return fmt.Errorf("rate must be 0–1,000,000 RUB/min")
+		return fmt.Errorf("rate must be 0–1,000,000 per minute")
 	}
 	if _, err := time.LoadLocation(s.Zone); err != nil || s.Zone == "" || s.Zone == "Local" {
 		return fmt.Errorf("invalid IANA timezone")
@@ -110,6 +152,7 @@ type Span struct {
 	Group       string
 }
 type Outage struct {
+	Review *Review
 	// Present only when this outage participates in shared revenue accounting.
 	priced     []interval
 	allocated  []interval
@@ -131,6 +174,12 @@ type Analysis struct {
 	Next           int64      `json:"next_threshold"`
 }
 type Row struct {
+	Review      *Review    `json:"review,omitempty"`
+	Priority    string     `json:"priority,omitempty"`
+	Customer    string     `json:"customer,omitempty"`
+	Model       string     `json:"model,omitempty"`
+	Stale       bool       `json:"stale"`
+	Forecast    int64      `json:"minutes_to_threshold,omitempty"`
 	Analysis    *Analysis  `json:"analysis,omitempty"`
 	ID          string     `json:"id"`
 	Service     string     `json:"service_id"`
@@ -242,7 +291,7 @@ func (o Outage) intervals(from, to time.Time, windows []Span) []interval {
 // Calculate preserves the observed duration and degradation even if another
 // service has already accounted for the revenue loss.
 func (o Outage) Calculate(from, to time.Time, windows []Span) (Row, []Day) {
-	row := Row{ID: o.ID, Service: o.Service.ID, Name: o.Service.Name, Start: o.Start, Groups: []string{}}
+	row := Row{Review: o.Review, Priority: o.Service.Priority, Customer: o.Service.Customer, Model: o.Service.Model, Stale: o.End.IsZero() && o.Service.StaleMinutes > 0 && to.Sub(o.Start) >= time.Duration(o.Service.StaleMinutes)*time.Minute, ID: o.ID, Service: o.Service.ID, Name: o.Service.Name, Start: o.Start, Groups: []string{}}
 	if !o.End.IsZero() {
 		row.End = &o.End
 	}

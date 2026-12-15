@@ -45,6 +45,8 @@ acknowledgements and resolutions in one shared timeline.
 | Escalate an unanswered alert              | Notification and wait steps, delivery retries and a dead-letter notification path                                          |
 | Use the channels your team already checks | Webhooks, Telegram, email, Slack/Mattermost-compatible endpoints and Asterisk calls                                        |
 | Act on an alert                           | Acknowledge, resolve and silence in the web interface; ChatOps actions where configured                                    |
+| Hand over an on-call shift | Alert CSV by receipt time, carried incidents, response times, notes and tasks |
+| Estimate downtime costs | Service rates, currency selection, business priority and loss confirmation with manager access |
 | Understand what happened                  | Alert timelines, audit history and delivery attempts                                                                       |
 | Self-host the service                     | Password sign-in, role-based access, REST API, Prometheus metrics, OpenTelemetry tracing and a production security profile |
 | Separate access between teams             | Team boundaries: each user sees and acts on their teams' integrations, schedules and alerts, plus unowned ones              |
@@ -55,6 +57,8 @@ acknowledgements and resolutions in one shared timeline.
 |---|---|
 | Integrate with corporate identity providers | OIDC authentication and centralized access management |
 | Analyze incident lifecycle and operational metrics | Event streaming through Kafka and analytics integrations |
+| Automate handovers | Schedule-based summaries for incoming responders and shift acceptance |
+| Review business impact | Loss escalations, Prometheus checks, manual SLA penalties, customer analysis and PDF export |
 | Need dedicated deployment and support options | Enterprise deployment options and commercial support |
 
 ### Who can use the tool?
@@ -106,6 +110,8 @@ The complete CE manuals are also available in this repository in both languages.
 
 | I want to… | Read |
 |---|---|
+| Prepare a shift report | [Shift handover](https://github.com/nixys/nxs-anomaly/blob/main/docs/community/en/HANDOVER.md) |
+| Configure service costs | [Business impact](https://github.com/nixys/nxs-anomaly/blob/main/docs/community/en/BUSINESS_IMPACT.md) |
 | Install and send an alert | [Setup](https://github.com/nixys/nxs-anomaly/blob/main/docs/community/en/SETUP.md) |
 | Configure channels, schedules and routing | [Configuration](https://github.com/nixys/nxs-anomaly/blob/main/docs/community/en/CONFIGURATION.md) |
 | Connect an alert source, delivery channel or external system | [Integration catalogue](docs/community/en/INTEGRATIONS.md) |

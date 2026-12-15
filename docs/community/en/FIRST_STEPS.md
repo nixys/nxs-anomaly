@@ -25,4 +25,4 @@ An **alert** is an incoming event. A **group** collects related alerts and carri
 
 ## Connect your monitoring system
 
-Choose the sender format in the [integration catalogue](INTEGRATIONS.md). Start with one service and one team. Preview routes with representative labels before directing production traffic to the new endpoint. Use the [operations guide](OPERATIONS.md) for shift checks and delivery failures.
+Choose the sender format in the [integration catalogue](INTEGRATIONS.md). Start with one service and one team. Preview routes with representative labels before directing production traffic to the new endpoint. At the end of your shift, [prepare a handover](HANDOVER.md). Use the [operations guide](OPERATIONS.md) for delivery failures.

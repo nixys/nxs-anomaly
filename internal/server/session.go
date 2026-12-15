@@ -388,6 +388,7 @@ func (srv *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 		"team_scoped":     actor.TeamScoped,
 		"team_ids":        actor.TeamIDs,
 		"teamlead_ids":    actor.LeadTeamIDs,
+		"finance":         actor.Finance,
 		"business_impact": srv.eng.CanViewImpact(r.Context()),
 		"permissions": map[string]bool{
 			"read":    actor.Can(authz.ActionRead),
@@ -762,6 +763,7 @@ func userActor(user map[string]any, role authz.Role) authz.Actor {
 		Kind:        authz.KindUser,
 		DisplayName: name,
 		Role:        role,
+		Finance:     utils.BoolVal(user, "finance", false),
 	}
 }
 

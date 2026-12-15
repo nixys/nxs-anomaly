@@ -258,6 +258,7 @@ export function UsersPage() {
 }
 
 const ROLE_COLORS: Record<Exclude<Role, ''>, string> = {
+  manager: 'teal',
   viewer: 'gray',
   responder: 'blue',
   editor: 'violet',
@@ -462,6 +463,7 @@ function UserModal({
           />
         </SimpleGrid>
 
+        <Switch label={t('ops.finance')} checked={form.finance} onChange={(e)=>setForm({...form,finance:e.currentTarget.checked})} />
         <Select
           label={t('users.role')}
           description={t('users.roleDescription')}
@@ -740,6 +742,7 @@ function initialForm(user?: User | null) {
     mattermost_id: user?.mattermost_id ?? '',
     timezone: user?.timezone ?? 'UTC',
     priority: user?.priority ?? 'medium',
+    finance: user?.finance ?? false,
     role: user?.role ?? ('' as Role),
   };
 }

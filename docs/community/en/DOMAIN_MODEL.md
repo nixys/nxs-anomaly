@@ -26,9 +26,7 @@ flowchart LR
 
 ## Storage
 
-Every domain entity lives in its own PostgreSQL table. The whole object sits in
-`data jsonb`, and frequently used fields are duplicated into typed columns for
-indexes and hot-path queries.
+The PostgreSQL collections below keep the full object in `data jsonb` and duplicate frequently used fields into typed columns for indexing and queries.
 
 | Collection | Table | Purpose |
 |---|---|---|
@@ -51,6 +49,12 @@ indexes and hot-path queries.
 The typed columns are listed in `store.TypedColumns`. When adding a field that
 needs a fast lookup or an index, the migration, `TypedColumns` and `TypedValues()`
 have to be updated together.
+
+### Handovers and outages
+
+A [shift handover](HANDOVER.md) stores team, interval, author, summary and tasks in `nxs_handovers`. The revision guards against concurrent overwrites. Episode lists are rebuilt on request from retained group history.
+
+A [business service](BUSINESS_IMPACT.md) groups integration signals for one team. The snapshot in `nxs_impact_outages` preserves the rate and currency at outage start. The last signal to recover ends the outage. The record stores confirmed loss separately from estimates in `review`.
 
 ## Users and teams
 

@@ -14,8 +14,9 @@ The page split mirrors Grafana OnCall, adapted to the nxs-anomaly domain model.
 |---|---|---|
 | Home | `/` | `/api/v1/overview` |
 | Alert groups | `/alert-groups`, `/alert-groups/:id` | list/get, acknowledge, unacknowledge, resolve, unresolve, silence, bulk actions, timeline |
-| Alerts | `/alerts` | `/api/v1/alerts` |
-| Users | `/users` | users CRUD, duty-on / duty-off |
+| Alerts | `/alerts` | `/api/v1/alerts` for event CSV and `/api/v1/handovers` for overlapping incidents, notes and tasks |
+| Business impact | `/business-impact` | `/api/v1/business-impact` for service settings and currency reports, `/review` for confirmed loss and `/metric` for Enterprise Prometheus queries |
+| Users | `/users` | users CRUD, manager access, duty-on / duty-off |
 | Teams | `/teams` | teams CRUD |
 | Integrations | `/integrations`, `/integrations/:id` | integrations CRUD, rotate-key, routes, notification policy, templates, `routes/debug/{key}` |
 | Escalation chains | `/escalation-chains` | chains CRUD and escalation step editor |

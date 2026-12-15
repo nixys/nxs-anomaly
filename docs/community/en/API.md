@@ -132,6 +132,8 @@ once the break-glass account is no longer needed.
 
 ### Roles
 
+An administrator can choose either option under **Users**. The standalone **Financial manager** role (`manager`) has viewer-level operational access. Additional manager access (`finance: true`) preserves the existing role, such as `responder`. Both options allow users to generate, view and export financial reports and confirm loss. With `NXS_ANOMALY_TEAM_SCOPING=true` managers see only their own teams. Otherwise they see all teams. Only administrators change service rates and rules. Legacy team grants provide read-only access to financial reports.
+
 The matrix shows permissions for a signed-in user in the web UI and API. The last column shows a user with the base role `viewer` who is also a team lead. “Led teams only” means the teams where that user is assigned as lead. An alert group belongs to the team that owns its integration.
 
 | Action | `viewer` | `responder` | `editor` | `admin` | `viewer` + team lead |
@@ -634,6 +636,8 @@ at once, without waiting for the poll interval.
 
 ### Alerts, notifications, history, debugging
 
+Open **Alerts → Shift report**, enter both bounds in your profile time zone and download the CSV. List filters and access restrictions apply. For `GET /api/v1/alerts`, supply both `from` and `to` in RFC3339. Receipt time includes the start and excludes the end.
+
 | Method | Path |
 |---|---|
 | GET | `/api/v1/alerts`, `/api/v1/notifications` |
@@ -645,23 +649,41 @@ at once, without waiting for the poll interval.
 
 ### Business impact
 
+The API defaults `to` to the current time and caps future end times at now. The default `from` is 30 days before `to`.
+
 [Configure alert costs](BUSINESS_IMPACT.md) covers rates, business hours, degradation and CSV export.
 
 A signed-in web session is required. API keys, mobile sessions and anonymous access with authentication disabled cannot access financial data.
 
-An administrator assigns a manager under **Business impact → Financial managers**. The grant applies to the selected team and keeps integration permissions unchanged. Start with Viewer for a manager who only needs to edit financial settings. Reload after assignment.
+Choose the currency in the service editor and the report filter. Each outage retains its original currency. Totals are separate for each currency with no conversion. RUB is the default.
 
-1. Add a service under **Business services**. Set RUB rates per minute, an IANA time zone, working days and one shift. Select all days and equal times for 24/7 coverage. Overnight shifts belong to their starting weekday.
+1. Add a service under **Business services**. Set rates per minute, an IANA time zone, working days and one shift. Select all days and equal times for 24/7 coverage. Overnight shifts belong to their starting weekday.
 2. Add signals from integrations owned by the team. Enter exact labels one per line, for example `alertname=PostgreSQLDown` and `env=prod`. All labels in a rule must match. Overlapping signals use the highest active percentage. At 500 RUB/min, ten minutes at 50% cost an estimated 2,500 RUB.
-3. Open **Estimated losses**, select dates and export CSV. Filters use the browser time zone. Minutes and costs cover only the reporting interval. Costs add across services, so assign each revenue loss to a single service.
+3. Open **Estimated losses**, select times in your profile time zone and export CSV. Minutes and costs cover only the reporting interval. Costs add across services, so assign each revenue loss to a single service.
 
 Tracking starts with the first matching event received after setup. Send recovery for every signal with the same `fingerprint` or `dedupe_key`. If neither is present, keep the grouping key and labels stable except for `status`. The app uses source timestamps (`starts_at`, `ends_at`) or receipt time. ACK, manual resolution and disabling new outages leave active estimates running. Missing recovery events leave the estimate open. Rates and rules are fixed at outage start. Maintenance excludes only the overlapping interval on covered integrations. Shared notifications contain no amounts.
 
 | Method | Path |
 |---|---|
-| GET | `/api/v1/business-impact` returns the catalog and report. Optional filters include `team_id`, `group_id`, `from`, `to` (RFC3339, exclusive end, up to 366 days). Filtering by group selects its entire service outage |
-| POST | `/api/v1/business-impact` creates a service or updates by `id`. Amounts use kopecks, shift times use minutes since midnight, Monday is 1 |
-| POST | `/api/v1/business-impact/managers` lets an administrator set `team_id`, `user_id` and `enabled` to grant or revoke access |
+| GET | `/api/v1/business-impact` returns the catalog and report. Optional filters include `currency`, `team_id`, `group_id`, `from`, `to` (RFC3339, exclusive end, up to 366 days). Filtering by group selects its entire service outage |
+| POST | `/api/v1/business-impact` creates a service or updates by `id`. Amounts use hundredths of the selected currency, shift times use minutes since midnight, Monday is 1 |
+| POST | `/api/v1/business-impact/managers` lets an administrator set `team_id`, `user_id` and `enabled` to grant or revoke legacy read-only access to team reports |
+
+#### Shift handover and loss confirmation
+
+[Shift handover](HANDOVER.md) requires a web session with team access. Financial access is optional for handover. Loss confirmation requires manager or administrator access.
+
+| Method | Path |
+|---|---|
+| GET | `/api/v1/handovers?team_id=...&from=...&to=...` returns group episodes during the period and the latest 100 team entries. Supply both bounds in RFC3339, up to 366 days |
+| POST | `/api/v1/handovers` records `team_id`, `from`, `to`, `note` and `tasks` with `text` and `done`. Include `id` and current `revision` on edit. Respond permission required |
+| POST | `/api/v1/business-impact/review` confirms loss for a recovered `outage_id`. Send `actual`, `recovery`, `penalty` in hundredths of the original currency, plus `cause` and `note` |
+
+When editing a handover send `team_id`, `id`, the current `revision` and the complete `note` and `tasks` values. Limits are 5,000 bytes for the note and 500 bytes per task, up to 100 tasks. On conflict repeat GET.
+
+For a loss review supply the required `actual` field and nonnegative amounts. Allowed `cause` values are `internal`, `provider`, `maintenance`, `handover`, `other` or an empty string. The `note` limit is 2,000 bytes.
+
+Send `penalty: 0` in Community.
 
 ### Readiness
 
