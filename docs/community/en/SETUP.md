@@ -236,7 +236,7 @@ Pick at least one before exposing the service.
 | Variable | |
 |---|---|
 | `NXS_ANOMALY_BOOTSTRAP_ADMIN_USERNAME` / `_PASSWORD` | break-glass admin, created or re-promoted on every start. The password is re-applied each time, so unset both once real accounts exist |
-| `NXS_ANOMALY_API_KEYS` | `tok1:admin,tok2:viewer` — keys with roles: `admin`, `editor`, `responder`, `viewer`. A key given without a role is a viewer, not an admin |
+| `NXS_ANOMALY_API_KEYS` | `tok1:admin,tok2:viewer` — keys with roles: `admin`, `editor`, `responder`, `manager`, `viewer`. A key given without a role is a viewer, not an admin. API keys cannot access financial reports |
 | `NXS_ANOMALY_API_KEY` | one admin key, for automation |
 | `NXS_ANOMALY_SESSION_TTL_SECONDS` | `43200` — how long a browser session lives |
 | `NXS_ANOMALY_TEAM_SCOPING` | `false`. `true` limits each user to the objects of their teams and the objects with no team; administrators, API keys and the worker are not limited. See [API.md](API.md#team-scoping) |

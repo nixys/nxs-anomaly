@@ -1,3 +1,4 @@
+import {useOptionalAuth} from '../auth/AuthProvider';
 import { useReferences, referenceIds } from '../api/hooks';
 import { ReferenceMultiSelect, ReferenceSelect } from '../components/ReferenceSelect';
 import { useEffect, useState } from 'react';
@@ -68,6 +69,7 @@ const emptyRotation: Rotation = {
 };
 
 export function ScheduleDetailPage() {
+  const enterprise=useOptionalAuth()?.methods?.edition==='enterprise';
   const { t, fmt, locale } = useI18n();
   const { id } = useParams<{ id: string }>();
   const schedule = useItem('schedules', id);
@@ -271,6 +273,9 @@ export function ScheduleDetailPage() {
               <Group justify="space-between" mb="md">
                 <Title order={5}>{t('schedule.rotation')}</Title>
                 <Group>
+                  {enterprise && <Switch label={t('ops.auto')} checked={!!data.auto_handover}
+                    disabled={!canEdit || Boolean(data.provisioned_by) || !data.team_id}
+                    onChange={(event)=>{if(id) update.mutate({id,body:{auto_handover:event.currentTarget.checked}})}}/>}
                   <Switch
                     label={t('schedule.notifyHandoff')}
                     checked={notifyOnShiftChange}

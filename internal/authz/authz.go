@@ -11,25 +11,27 @@ import (
 	"slices"
 )
 
-// Role is a coarse permission level. The four roles are ordered: every role
-// grants everything the role below it grants.
+// Role is a coarse permission level. Manager adds financial reports to viewer access.
+// Operational roles do not inherit financial access.
 type Role string
 
 const (
 	RoleAdmin     Role = "admin"     // everything, including identity and destructive operations
 	RoleEditor    Role = "editor"    // configuration: integrations, chains, schedules, teams
 	RoleResponder Role = "responder" // acting on alerts: acknowledge, resolve, silence
-	RoleViewer    Role = "viewer"    // read-only
-	RoleNone      Role = ""          // no access; also the zero value, so an unset Role is never privileged
+	RoleManager   Role = "manager"
+	RoleViewer    Role = "viewer" // read-only
+	RoleNone      Role = ""       // no access; also the zero value, so an unset Role is never privileged
 )
 
 // rank orders roles so permission checks stay a single comparison. RoleNone is
 // absent from the map on purpose: its lookup yields 0, below every real role.
 var rank = map[Role]int{
 	RoleViewer:    1,
-	RoleResponder: 2,
-	RoleEditor:    3,
-	RoleAdmin:     4,
+	RoleManager:   2,
+	RoleResponder: 3,
+	RoleEditor:    4,
+	RoleAdmin:     5,
 }
 
 // ParseRole maps a configured or stored string onto a Role. The legacy scopes
@@ -39,7 +41,7 @@ var rank = map[Role]int{
 // than granting it.
 func ParseRole(s string) Role {
 	switch Role(s) {
-	case RoleAdmin, RoleEditor, RoleResponder, RoleViewer:
+	case RoleAdmin, RoleEditor, RoleResponder, RoleManager, RoleViewer:
 		return Role(s)
 	}
 	if s == "readonly" {
@@ -48,7 +50,7 @@ func ParseRole(s string) Role {
 	return RoleNone
 }
 
-// Valid reports whether r is one of the four real roles.
+// Valid reports whether r is one of the supported roles.
 func (r Role) Valid() bool { return rank[r] > 0 }
 
 // RoleRank exposes the ordering so callers outside this package can pick the
@@ -106,6 +108,7 @@ type Actor struct {
 	// LeadOnly is used for operations permitted solely through a team assignment.
 	LeadOnly bool
 	Mobile   bool
+	Finance  bool // financial reports in addition to the operational role
 	// Provisioner names the infrastructure-as-code tool this request came from
 	// ("terraform"), and is empty for a person in a browser or an ordinary API
 	// call. It decides two things: objects created by such a request are

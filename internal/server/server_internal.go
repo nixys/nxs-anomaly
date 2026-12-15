@@ -465,7 +465,7 @@ func pageParams(r *http.Request) map[string]any {
 		"ids",
 		// Ordering, not filtering: the engine validates the column against the
 		// collection before it reaches SQL.
-		"sort", "order", "q", "has_steps"} {
+		"sort", "order", "q", "has_steps", "from", "to"} {
 		if v := q.Get(key); v != "" {
 			params[key] = v
 		}

@@ -4,6 +4,27 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/), and the project follows
 [semantic versioning](https://semver.org/) since 1.0.0.
 
+## [1.14.0] — 2026-12-15
+
+### Added
+
+- Export alerts by receipt time and prepare team handovers with carried incidents, response and recovery times, notes and tasks.
+- Select a service currency and exact report interval, set business priority and recovery warnings, and confirm losses after recovery.
+- Assign the financial manager role or add financial access to an existing operational role.
+
+### Changed
+
+- Only administrators can edit service rates and rules. Existing team manager grants retain read access. Assign manager permissions to users who need to confirm losses.
+- Updated the English and Russian guides and the OpenAPI contract for both editions.
+
+### Fixed
+
+- Keep the expand button accessible when the sidebar is collapsed.
+
+### Upgrade
+
+- Allow migration `0043_handover` to complete and upgrade all API and worker replicas before using handovers. Existing services without a currency use RUB. Reports keep currencies separate.
+
 ## [1.13.1] — 2026-12-13
 
 ### Added

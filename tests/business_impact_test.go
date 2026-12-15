@@ -57,12 +57,12 @@ func TestBusinessImpact(t *testing.T) {
 	service := map[string]any{"team_id": team["id"], "name": "DB", "rate": 50000, "start": 0, "end": 0, "off_rate": 0, "enabled": true, "days": []int{1, 2, 3, 4, 5, 6, 7}, "timezone": "UTC", "rules": []any{rule(a, 100), rule(b, 50)}}
 	service["thresholds"] = []int64{500000, 100000}
 	if !e.AnalyticsSupported() {
-		if _, err = e.SaveBusinessImpact(mgr, service, false); err == nil {
+		if _, err = e.SaveBusinessImpact(ctx, service, false); err == nil {
 			t.Fatal("Community accepted thresholds")
 		}
 		delete(service, "thresholds")
 	}
-	created, err := e.SaveBusinessImpact(mgr, service, false)
+	created, err := e.SaveBusinessImpact(ctx, service, false)
 	check(err)
 	base := time.Now().UTC().Truncate(time.Second).Add(-time.Hour)
 	at := func(m int) string { return base.Add(time.Duration(m) * time.Minute).Format(time.RFC3339) }
@@ -81,7 +81,7 @@ func TestBusinessImpact(t *testing.T) {
 	send(b, 5, 0)
 	service["id"] = created["id"]
 	service["rate"] = 80000
-	_, err = e.SaveBusinessImpact(mgr, service, false)
+	_, err = e.SaveBusinessImpact(ctx, service, false)
 	check(err)
 	_, err = e.ResolveGroup(ctx, res["group"].(map[string]any)["id"].(string))
 	check(err)
@@ -160,6 +160,67 @@ func TestBusinessImpact(t *testing.T) {
 		analysis = r["rows"].([]impact.Row)[0].Analysis
 		if analysis.FirstACK == nil || analysis.Before == 0 || analysis.Before+analysis.After != r["total"].(int64) {
 			t.Fatalf("first ACK lost: %+v", analysis)
+		}
+	}
+	// The role follows ordinary team scoping, independently of legacy grants.
+	finance := authz.NewContext(ctx, authz.Actor{Kind: authz.KindUser, Role: authz.RoleManager, ID: "finance", TeamScoped: true, TeamIDs: []string{team["id"].(string)}})
+	if !e.CanViewImpact(finance) {
+		t.Fatal("manager cannot open reports")
+	}
+	if _, err = e.SaveBusinessImpact(finance, service, false); !errors.Is(err, engine.ErrForbidden) {
+		t.Fatal("manager changed service", err)
+	}
+	other, err := e.CreateTeam(ctx, map[string]any{"name": "Other"})
+	check(err)
+	if _, err = e.BusinessImpact(finance, "", "", other["id"].(string), ""); !errors.Is(err, engine.ErrForbidden) {
+		t.Fatal("manager accessed another team", err)
+	}
+	if _, err = e.BusinessImpactCurrency(finance, "", "", "", "", "XYZ", ""); err == nil {
+		t.Fatal("invalid currency accepted")
+	}
+	delete(service, "id")
+	service["currency"] = "USD"
+	usdService, err := e.SaveBusinessImpact(ctx, service, false)
+	check(err)
+	usdAlert := send(a, 35, 0)["alert"].(map[string]any)
+	send(a, 35, 40)
+	service["id"], service["currency"] = usdService["id"], "EUR"
+	_, err = e.SaveBusinessImpact(ctx, service, false)
+	check(err)
+	eur, err := e.BusinessImpactCurrency(finance, "", "", "", "", "EUR", "")
+	check(err)
+	if len(eur["rows"].([]impact.Row)) != 0 {
+		t.Fatal("currency edit rewrote history")
+	}
+	usd, err := e.BusinessImpactCurrency(finance, "", "", "", "", "USD", "")
+	check(err)
+	if usd["total"] != int64(400000) || len(usd["rows"].([]impact.Row)) != 1 {
+		t.Fatalf("USD report: %+v", usd)
+	}
+	rub, err := e.BusinessImpact(finance, "", "", "", "")
+	check(err)
+	if rub["currency"] != "RUB" || rub["total"] == int64(0) {
+		t.Fatal("legacy ruble history missing")
+	}
+	received, err := time.Parse(time.RFC3339, usdAlert["received_at"].(string))
+	check(err)
+	for _, tc := range []struct {
+		from, to time.Time
+		want     bool
+	}{
+		{received, received.Add(time.Second), true},
+		{received.Add(-time.Second), received, false},
+	} {
+		page, err := e.ListCollectionPage(finance, "alerts", map[string]any{"from": tc.from.Format(time.RFC3339Nano), "to": tc.to.Format(time.RFC3339Nano)})
+		check(err)
+		found := false
+		for _, item := range page["items"].([]map[string]any) {
+			if item["id"] == usdAlert["id"] {
+				found = true
+			}
+		}
+		if found != tc.want {
+			t.Fatalf("shift boundary %v: %v", tc, page)
 		}
 	}
 	grant["enabled"] = false

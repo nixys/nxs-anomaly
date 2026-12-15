@@ -29,9 +29,13 @@ Tables scroll horizontally inside their container on small screens. Page
 headers and setup cards stack their controls rather than compress their labels.
 Keyboard focus remains visible; both application themes are supported.
 
+## Navigation and handover
+
+Use the button at the bottom of the collapsed sidebar to expand it. In **Alerts**, choose **Shift report** for an event CSV or **Shift handover** for incidents and tasks. See the [walkthrough](HANDOVER.md).
+
 ## Business impact
 
-[Configure alert costs](BUSINESS_IMPACT.md) covers rates, business hours, degradation and CSV export.
+[Rates and loss confirmation](BUSINESS_IMPACT.md) covers roles, currencies, working hours, degradation and interval reports.
 
 ## Respond to your first incident
 

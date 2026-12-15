@@ -27,10 +27,35 @@ func (srv *Server) routeAPI(w http.ResponseWriter, r *http.Request) {
 	eng := srv.eng
 
 	switch {
+	case path == "/api/v1/handovers" && (method == "GET" || method == "POST"):
+		w.Header().Set("Cache-Control", "private, no-store")
+		q := r.URL.Query()
+		p := map[string]any{"team_id": q.Get("team_id"), "from": q.Get("from"), "to": q.Get("to")}
+		if method == "POST" {
+			var ok bool
+			p, ok = readJSON(w, r)
+			if !ok {
+				return
+			}
+		}
+		v, err := eng.Handover(ctx, p, method == "POST")
+		writeResult(w, 200, v, err)
+	case path == "/api/v1/business-impact/review" && method == "POST":
+		body, ok := readJSON(w, r)
+		if !ok {
+			return
+		}
+		v, err := eng.ReviewLoss(ctx, body)
+		writeResult(w, 200, v, err)
+	case path == "/api/v1/business-impact/metric" && method == "GET":
+		w.Header().Set("Cache-Control", "private, no-store")
+		q := r.URL.Query()
+		v, err := eng.ImpactMetric(ctx, q.Get("service_id"), q.Get("at"))
+		writeResult(w, 200, v, err)
 	case method == http.MethodGet && path == "/api/v1/business-impact":
 		w.Header().Set("Cache-Control", "private, no-store")
 		q := r.URL.Query()
-		v, err := eng.BusinessImpact(ctx, q.Get("from"), q.Get("to"), q.Get("team_id"), q.Get("group_id"))
+		v, err := eng.BusinessImpactCurrency(ctx, q.Get("from"), q.Get("to"), q.Get("team_id"), q.Get("group_id"), q.Get("currency"), q.Get("customer"))
 		writeResult(w, http.StatusOK, v, err)
 	case method == http.MethodPost && (path == "/api/v1/business-impact" || path == "/api/v1/business-impact/managers"):
 		body, ok := readJSON(w, r)

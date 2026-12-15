@@ -363,6 +363,10 @@ export interface paths {
                     sort?: components["parameters"]["Sort"];
                     /** @description Sort direction. Applies to the requested sort column, or to the collection default when none is named. */
                     order?: components["parameters"]["Order"];
+                    /** @description Received time, inclusive. Supply both bounds. */
+                    from?: string;
+                    /** @description Received time, exclusive. Supply both bounds. */
+                    to?: string;
                 };
                 header?: never;
                 path?: never;
@@ -1131,6 +1135,10 @@ export interface paths {
                     to?: components["parameters"]["To"];
                     group_id?: string;
                     team_id?: string;
+                    /** @description Report currency, defaults to RUB. No conversion. */
+                    currency?: components["schemas"]["ImpactCurrency"];
+                    /** @description Enterprise. Match the customer after shared revenue allocation. */
+                    customer?: string;
                 };
                 header?: never;
                 path?: never;
@@ -1157,7 +1165,7 @@ export interface paths {
             };
         };
         put?: never;
-        /** Create or update a business service as manager or admin */
+        /** Create or update a business service as administrator */
         post: {
             parameters: {
                 query?: never;
@@ -1206,7 +1214,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Grant or revoke team financial management as administrator */
+        /** Grant or revoke legacy read-only team report access as administrator */
         post: {
             parameters: {
                 query?: never;
@@ -2998,6 +3006,148 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/handovers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Team incidents overlapping a shift and recent handovers */
+        get: {
+            parameters: {
+                query: {
+                    team_id: string;
+                    from: string;
+                    to: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ShiftReport"];
+                    };
+                };
+                400: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        /** Record a handover, update its checklist or accept it with the current revision */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        id?: string;
+                        team_id: string;
+                        schedule_id?: string;
+                        /** Format: date-time */
+                        from?: string;
+                        /** Format: date-time */
+                        to?: string;
+                        author?: string;
+                        note?: string;
+                        tasks?: {
+                            text: string;
+                            done: boolean;
+                        }[];
+                        incoming?: string[];
+                        accepted_by?: string;
+                        revision?: number;
+                        summary?: string;
+                        /** Format: date-time */
+                        accepted_at?: string;
+                        accept?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id: string;
+                        };
+                    };
+                };
+                400: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business-impact/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm loss for a closed outage in hundredths of the original currency */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        outage_id: string;
+                        actual: number;
+                        penalty: number;
+                        recovery: number;
+                        note: string;
+                        cause: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            review: components["schemas"]["ImpactReview"];
+                        };
+                    };
+                };
+                400: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3355,7 +3505,7 @@ export interface components {
             /** @description Whether this build contains the OIDC provider at all. False with oidc=false means the edition has no single sign-on; true with oidc=false means nobody has configured it here. */
             sso_available: boolean;
         };
-        /** @description RUB kopecks per minute. ISO weekdays and local minutes from midnight. Equal start/end covers the whole day. Omit id to create. */
+        /** @description Hundredths of the selected currency per minute. ISO weekdays and local minutes from midnight. Equal start/end covers the whole day. Omit id to create. */
         ImpactService: {
             team_id: string;
             name: string;
@@ -3374,12 +3524,28 @@ export interface components {
                 percent: number;
             }[];
             id?: string;
-            /** @description Enterprise. Cumulative outage loss thresholds in kopecks, fixed at opening. */
+            /** @description Enterprise. Cumulative outage loss thresholds in minor units, fixed at opening. */
             thresholds?: number[];
             /** @description Enterprise. Direct technical dependencies within the same team. Cycles are rejected. */
             depends_on?: string[];
             /** @description Enterprise. Services sharing this nonempty team-local name account for one loss at the highest effective rate. */
             revenue_group?: string;
+            currency?: components["schemas"]["ImpactCurrency"];
+            priority?: string;
+            stale_minutes?: number;
+            model?: string;
+            /** @description Enterprise. Customer for grouping and filtering. */
+            customer?: string;
+            /** @description Enterprise. A PromQL query is configured. */
+            has_metric?: boolean;
+            /** @description Enterprise. Administrator-defined instant query returning one scalar or series. */
+            promql?: string;
+            /** @description Enterprise. Notify each recipient once per rule per outage. Limits use hundredths of the service currency. */
+            escalations?: {
+                user_id: string;
+                limit: number;
+                per_minute: boolean;
+            }[];
         };
         ImpactReport: {
             catalog: {
@@ -3430,6 +3596,12 @@ export interface components {
                     revenue_group?: string;
                     excluded_cost: number;
                 };
+                review?: components["schemas"]["ImpactReview"];
+                priority?: string;
+                model?: string;
+                customer?: string;
+                stale?: boolean;
+                minutes_to_threshold?: number;
             }[];
             total: number;
             admin: boolean;
@@ -3454,8 +3626,9 @@ export interface components {
                 total: number;
                 count: number;
             };
-            /** @description Overlapping losses excluded from the period total in kopecks. */
+            /** @description Overlapping losses excluded from the period total in minor units. */
             excluded_cost?: number;
+            currency?: components["schemas"]["ImpactCurrency"];
         };
         /** @description The principal behind the current request, as the backend sees it. `team_scoped` lets the UI explain an empty list as a boundary rather than as "nothing has happened yet". */
         Identity: {
@@ -3464,7 +3637,7 @@ export interface components {
             kind: "user" | "service" | "system";
             display_name: string;
             /** @enum {string} */
-            role: "" | "viewer" | "responder" | "editor" | "admin";
+            role: "" | "viewer" | "manager" | "responder" | "editor" | "admin";
             /**
              * @description UI language this person chose. Empty means no choice recorded — the UI then follows the browser. Always empty for a non-user principal.
              * @enum {string}
@@ -3484,6 +3657,7 @@ export interface components {
             teamlead_ids: string[] | null;
             team_scoped: boolean;
             team_ids: string[] | null;
+            finance?: boolean;
         };
         /** @description Presentation settings a person owns about themselves. Writable by the person, unlike the rest of the user record. */
         UserPreferences: {
@@ -3541,11 +3715,12 @@ export interface components {
              * @description Empty means a roster entry that cannot sign in — the default.
              * @enum {string}
              */
-            role: "" | "viewer" | "responder" | "editor" | "admin";
+            role: "" | "viewer" | "manager" | "responder" | "editor" | "admin";
             /** @description Name of the infrastructure-as-code tool that created this object ("terraform"), absent when a person did. Present means the object is owned by that tool: the API refuses updates and deletes from anyone else, and the web UI disables its own edit controls, because an edit made here would be reverted by the next apply with nothing on screen having said so. */
             provisioned_by?: string;
             created_at: string;
             updated_at: string;
+            finance?: boolean;
         } & {
             [key: string]: unknown;
         };
@@ -3613,6 +3788,8 @@ export interface components {
             provisioned_by?: string;
             created_at: string;
             updated_at: string;
+            /** @description Enterprise. Send the previous shift summary to incoming users on a team schedule. */
+            auto_handover?: boolean;
         } & {
             [key: string]: unknown;
         };
@@ -3754,6 +3931,7 @@ export interface components {
             description?: string | null;
             emergency_alert?: boolean | null;
             epic_sent_at?: string | null;
+            business?: components["schemas"]["BusinessBadge"];
         } & {
             [key: string]: unknown;
         };
@@ -4036,6 +4214,73 @@ export interface components {
             retrying: components["schemas"]["NotificationPage"];
             integrations: components["schemas"]["IntegrationPage"];
             on_call: components["schemas"]["CurrentOnCall"];
+        };
+        /** @enum {string} */
+        ImpactCurrency: "RUB" | "USD" | "EUR" | "GBP" | "CNY" | "KZT" | "BYN" | "AMD" | "KGS" | "UZS" | "GEL" | "TRY" | "AED" | "INR" | "CHF" | "CAD" | "AUD" | "BRL" | "PLN" | "UAH";
+        BusinessBadge: {
+            priority: string;
+            reached: boolean;
+            stale: boolean;
+        };
+        ImpactReview: {
+            actual: number;
+            penalty: number;
+            recovery: number;
+            cause: string;
+            note: string;
+            by: string;
+            /** Format: date-time */
+            at: string;
+        };
+        Handover: {
+            id: string;
+            team_id: string;
+            schedule_id: string;
+            /** Format: date-time */
+            from: string;
+            /** Format: date-time */
+            to: string;
+            author: string;
+            note: string;
+            tasks: {
+                text: string;
+                done: boolean;
+            }[];
+            incoming: string[];
+            accepted_by: string;
+            revision: number;
+            summary: string;
+            /** Format: date-time */
+            accepted_at?: string;
+        };
+        ShiftReport: {
+            rows: {
+                id: string;
+                title: string;
+                severity: string;
+                /** Format: date-time */
+                started: string;
+                carried: boolean;
+                /** Format: date-time */
+                closed?: string;
+                /** Format: date-time */
+                ack?: string;
+                business?: components["schemas"]["BusinessBadge"];
+            }[];
+            summary: string;
+            history: components["schemas"]["Handover"][];
+            advanced: boolean;
+            carried: number;
+            closed: number;
+            critical: number;
+            no_ack: number;
+            ack_seconds: number;
+            resolve_seconds: number;
+            /** Format: date-time */
+            from: string;
+            /** Format: date-time */
+            to: string;
+            alerts: number;
         };
     };
     responses: {

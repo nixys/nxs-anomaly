@@ -322,9 +322,9 @@ rather than against zero. A single replica only simplifies the order of events;
 it is not a correctness requirement.
 
 On `SIGTERM` the worker starts no new cycles, lets the current `RunWorkerCycle`
-finish, and shuts its telemetry server down cleanly. The API server stops
-accepting new requests through `http.Server.Shutdown` and also waits for the
-embedded scheduler if it is enabled.
+finish, and shuts its telemetry server down cleanly. The API returns 503 on `/health` during the
+`NXS_ANOMALY_SHUTDOWN_DRAIN_SECONDS` delay, then stops accepting new requests
+and waits for active requests to finish.
 
 ### Service
 
@@ -442,6 +442,7 @@ validation of the payload is turned on per integration through its
 
 Before a production rollout, choose the retention and egress policy explicitly:
 
+- `NXS_ANOMALY_TEAM_SCOPING=true|false` to define team visibility, including financial reports,
 - the four `*_RETENTION_DAYS` horizons — audit, notifications, delivery attempts,
   sessions;
 - `NXS_ANOMALY_BLOCKED_CHANNELS` and `NXS_ANOMALY_EGRESS_ALLOWLIST` — the

@@ -1,8 +1,16 @@
+import {Handover} from './Handover';
 import { useReferences, referenceIds } from '../api/hooks';
 import { ReferenceSelect } from '../components/ReferenceSelect';
-import { useMemo } from 'react';
+import { api } from '../api/client';
+import type { Alert, Page } from '../api/types';
+import { csvRow, downloadCSV } from '../ui/csv';
+import { toIso, toLocalInput } from './schedule-utils';
+import { useMemo, useState } from 'react';
 import {
   Anchor,
+  Button,
+  Modal,
+  TextInput,
   Group,
   Pagination,
   Paper,
@@ -86,6 +94,7 @@ export function AlertsPage() {
       <PageHeader
         title={t('alerts.title')}
         description={t('alerts.description')}
+        actions={<><Handover/><ShiftReport filters={{ status, severity, integration_id: integrationId }} /></>}
       />
 
       <Paper withBorder p="md" mb="md">
@@ -209,6 +218,130 @@ export function AlertsPage() {
           />
         </Group>
       )}
+    </>
+  );
+}
+
+function ShiftReport({ filters }: { filters: Record<string, string | null> }) {
+  const { t, timeZone } = useI18n();
+  const statusLabel = useStatusLabel();
+  const severityLabel = useSeverityLabel();
+  const [opened, setOpened] = useState(false);
+  const [start, setStart] = useState('');
+  const [end, setEnd] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const from = toIso(start, timeZone);
+  const to = toIso(end, timeZone);
+  const valid = Date.parse(from) < Date.parse(to);
+
+  function open() {
+    const now = Math.ceil(Date.now() / 60000) * 60000;
+    setStart(toLocalInput(new Date(now - 12 * 3600000).toISOString(), timeZone));
+    setEnd(toLocalInput(new Date(now).toISOString(), timeZone));
+    setError('');
+    setOpened(true);
+  }
+
+  async function download() {
+    setBusy(true);
+    setError('');
+    try {
+      const header = [
+        t('common.received'),
+        t('common.title'),
+        t('common.status'),
+        t('common.severity'),
+        t('alerts.message'),
+        t('common.source'),
+        t('common.integration') + ' ID',
+        t('alerts.group'),
+        t('alerts.labels'),
+        'ID',
+        t('alerts.begin'),
+        t('alerts.end'),
+      ];
+      const parts = ['\uFEFF' + csvRow(header)];
+      // Counts can be estimates. Stop only when a page is short.
+      for (let offset = 0; ;) {
+        const page = await api.get<Page<Alert>>('/api/v1/alerts', {
+          ...filters,
+          from,
+          to,
+          limit: 1000,
+          offset,
+          sort: 'received_at',
+          order: 'asc',
+        });
+        if (!offset && !page.items.length) {
+          setError(t('alerts.empty'));
+          return;
+        }
+        for (const a of page.items) {
+          parts.push(
+            '\r\n' +
+              csvRow([
+                a.received_at,
+                a.title || '',
+                statusLabel(a.status),
+                severityLabel(a.severity),
+                a.message || '',
+                a.source || '',
+                a.integration_id,
+                a.alert_group_id ? window.location.origin + '/alert-groups/' + encodeURIComponent(a.alert_group_id) : '',
+                JSON.stringify(a.labels ?? {}),
+                a.id,
+                from,
+                to,
+              ]),
+          );
+        }
+        offset += page.items.length;
+        if (page.items.length < page.limit) break;
+      }
+      downloadCSV('alerts-' + start.replace(':', '-') + '_' + end.replace(':', '-') + '.csv', parts);
+      setOpened(false);
+    } catch {
+      setError(t('alerts.exportError'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <Button variant="light" onClick={open}>
+        {t('alerts.shift')}
+      </Button>
+      <Modal opened={opened} onClose={() => !busy && setOpened(false)} title={t('alerts.shift')}>
+        <Stack>
+          <Text size="sm">
+            {t('alerts.hint')} · {timeZone}
+          </Text>
+          <TextInput
+            type="datetime-local"
+            label={t('alerts.begin')}
+            disabled={busy}
+            value={start}
+            onChange={(e) => { setStart(e.currentTarget.value); setError(''); }}
+          />
+          <TextInput
+            type="datetime-local"
+            label={t('alerts.end')}
+            disabled={busy}
+            value={end}
+            onChange={(e) => { setEnd(e.currentTarget.value); setError(''); }}
+          />
+          {(!valid || error) && (
+            <Text role="alert" c="red">
+              {valid ? error : t('alerts.invalidRange')}
+            </Text>
+          )}
+          <Button loading={busy} disabled={!valid} onClick={download}>
+            {t('impact.export')}
+          </Button>
+        </Stack>
+      </Modal>
     </>
   );
 }

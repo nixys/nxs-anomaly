@@ -64,12 +64,17 @@ Three things worth understanding before the table:
 |---|---|---|
 | The alert payload: title, labels, arbitrary source fields | `nxs_anomaly_alerts.data`, `nxs_anomaly_alert_groups.data` | `NXS_ANOMALY_ALERT_GROUP_TTL_DAYS` (resolved groups are removed together with their alerts) |
 
-This is the one category whose contents the product does not control. Hostnames,
-account names, query text, sometimes client addresses — whatever the monitoring
-system put in the alert arrives here verbatim. The practical consequence: the
-retention horizon for alert groups *is* the retention horizon for unclassified
-data, and it should be chosen on that basis rather than on how convenient long
-investigations are.
+The source controls alert content. It can include hostnames, account names, query text and client addresses. Consider this when choosing the group retention period. Also check copies in tasks, notes and exports.
+
+#### Shift handovers and financial records
+
+| Data | Storage | Retention |
+|---|---|---|
+| Author, notes, tasks and acceptance details | `nxs_handovers` | Alert cleanup leaves entries intact. Deleting the team row from the database cascades to its entries |
+| Manager grants and service settings | `nxs_impact_managers`, `nxs_impact_services` | No dedicated TTL |
+| Rate snapshots, outages, amounts, reviewer and confirmation notes | `nxs_impact_outages`, `nxs_impact_signals`, `nxs_impact_maintenance` | No dedicated TTL |
+
+Keep secrets and financial amounts out of handover notes. Users with team read access can see them. Include these tables in PostgreSQL backups. Control access to exported files separately from web UI permissions.
 
 ### 5. The audit trail
 

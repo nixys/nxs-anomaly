@@ -1,0 +1,23 @@
+import type { components } from '../api/schema';
+export const currencies: components['schemas']['ImpactCurrency'][] = [
+  'RUB',
+  'USD',
+  'EUR',
+  'GBP',
+  'CNY',
+  'KZT',
+  'BYN',
+  'AMD',
+  'KGS',
+  'UZS',
+  'GEL',
+  'TRY',
+  'AED',
+  'INR',
+  'CHF',
+  'CAD',
+  'AUD',
+  'BRL',
+  'PLN',
+  'UAH',
+];

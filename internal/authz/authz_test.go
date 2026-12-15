@@ -10,6 +10,7 @@ func TestParseRole(t *testing.T) {
 		"admin":     RoleAdmin,
 		"editor":    RoleEditor,
 		"responder": RoleResponder,
+		"manager":   RoleManager,
 		"viewer":    RoleViewer,
 		"readonly":  RoleViewer, // legacy scope
 		"":          RoleNone,
@@ -26,6 +27,7 @@ func TestParseRole(t *testing.T) {
 func TestCanIsOrdered(t *testing.T) {
 	allowed := map[Role][]Action{
 		RoleViewer:    {ActionRead},
+		RoleManager:   {ActionRead},
 		RoleResponder: {ActionRead, ActionRespond},
 		RoleEditor:    {ActionRead, ActionRespond, ActionEdit},
 		RoleAdmin:     {ActionRead, ActionRespond, ActionEdit, ActionAdmin},
