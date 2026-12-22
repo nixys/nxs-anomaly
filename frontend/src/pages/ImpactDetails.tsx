@@ -10,6 +10,7 @@ import {
   NumberInput,
   Paper,
   Select,
+  SimpleGrid,
   Stack,
   Text,
   Textarea,
@@ -45,7 +46,7 @@ export function ImpactSettings({
   }
   return (
     <>
-      <Group grow>
+      <SimpleGrid className="nxs-field-grid" type="container" cols={{ base: 1, '28rem': 2 }}>
         <Select
           clearable
           label={t('ops.priority')}
@@ -61,7 +62,7 @@ export function ImpactSettings({
           allowDeselect={false}
           onChange={(v) => set({ ...s, model: v ?? 'revenue' })}
         />
-      </Group>
+      </SimpleGrid>
       <NumberInput
         min={0}
         max={525600}
@@ -85,7 +86,7 @@ export function ImpactSettings({
           {rules.map((r, i) => (
             <Paper key={i} p="sm" withBorder>
               <Stack>
-                <Group grow>
+                <SimpleGrid className="nxs-field-grid" type="container" cols={{ base: 1, '28rem': 2 }}>
                   <Select
                     required
                     searchable
@@ -102,7 +103,7 @@ export function ImpactSettings({
                     value={r.limit / 100}
                     onChange={(v) => patch(i, { limit: Math.round(Number(v) * 100) })}
                   />
-                </Group>
+                </SimpleGrid>
                 <Group>
                   <Checkbox
                     checked={r.per_minute}

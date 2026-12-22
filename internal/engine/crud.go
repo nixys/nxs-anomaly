@@ -412,7 +412,12 @@ func (e *Engine) UpdateSchedule(ctx context.Context, schedID string, payload map
 		}
 	}
 
-	result, err := e.store.UpdateCollectionsFiltered(ctx, loadItems("schedules", schedID), []string{"schedules"},
+	loads := loadItems("schedules", schedID)
+	checkRoutes := teamIDSet && !authz.FromContext(ctx).Can(authz.ActionAdmin)
+	if checkRoutes {
+		loads = append(loads, store.LoadSpec{Collection: "escalation_chains"})
+	}
+	result, err := e.store.UpdateCollectionsFiltered(ctx, loads, []string{"schedules"},
 		func(state *store.State) (any, error) {
 			sched := state.Schedules[schedID]
 			if sched == nil {
@@ -443,6 +448,16 @@ func (e *Engine) UpdateSchedule(ctx context.Context, schedID string, payload map
 			if v, ok := payload["notify_on_shift_change"]; ok {
 				sched["notify_on_shift_change"] = utils.BoolVal(
 					map[string]any{"v": v}, "v", false)
+			}
+			// A change of owner can turn a local route into a cross-team route.
+			if checkRoutes && nilIfEmpty(utils.StrVal(sched, "team_id")) != teamID {
+				for _, chain := range state.EscalationChains {
+					for _, step := range asMaps(chain["steps"]) {
+						if step["time_window"] != nil && stepReferences(step, "schedules", schedID) {
+							return nil, errForbidden("only administrators can transfer schedules used by time routes")
+						}
+					}
+				}
 			}
 			if teamIDSet {
 				sched["team_id"] = teamID

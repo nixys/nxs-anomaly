@@ -475,6 +475,7 @@ func (e *Engine) ScheduleCoverageReport(ctx context.Context) (map[string]any, er
 	// gaps deliberately.
 	type ref struct {
 		chains    []any
+		routes    []scheduleRoute
 		acceptAll bool
 	}
 	chainRefs := map[string]*ref{}
@@ -484,20 +485,26 @@ func (e *Engine) ScheduleCoverageReport(ctx context.Context) (map[string]any, er
 			if !ok || utils.StrVal(step, "kind") != StepNotifySchedule {
 				continue
 			}
-			schedID := utils.StrVal(step, "schedule_id")
-			if schedID == "" {
-				continue
+			route, err := parseScheduleRoute(step)
+			if err != nil {
+				return nil, err
 			}
-			r := chainRefs[schedID]
-			if r == nil {
-				r = &ref{acceptAll: true}
-				chainRefs[schedID] = r
-			}
-			r.chains = append(r.chains, map[string]any{
-				"id": utils.StrVal(chain, "id"), "name": utils.StrVal(chain, "name"),
-			})
-			if !utils.BoolVal(step, "allow_uncovered", false) {
-				r.acceptAll = false
+			for _, schedID := range []string{route.primary, route.outside} {
+				if schedID == "" {
+					continue
+				}
+				r := chainRefs[schedID]
+				if r == nil {
+					r = &ref{acceptAll: true}
+					chainRefs[schedID] = r
+				}
+				r.routes = append(r.routes, route)
+				r.chains = append(r.chains, map[string]any{
+					"id": utils.StrVal(chain, "id"), "name": utils.StrVal(chain, "name"),
+				})
+				if !utils.BoolVal(step, "allow_uncovered", false) {
+					r.acceptAll = false
+				}
 			}
 		}
 	}
@@ -513,12 +520,15 @@ func (e *Engine) ScheduleCoverageReport(ctx context.Context) (map[string]any, er
 		}
 		visible++
 		gaps := scheduleGaps(sched, now, now.Add(coverageCheckWindow), known)
+		r := chainRefs[id]
+		if r != nil && len(gaps) > 0 {
+			gaps = routedGaps(id, gaps, r.routes)
+		}
 		ghosts := ghostParticipants(sched, known)
 		disabled := !utils.BoolVal(sched, "enabled", true)
 		if len(gaps) == 0 && len(ghosts) == 0 && !disabled {
 			continue
 		}
-		r := chainRefs[id]
 		entry := map[string]any{
 			"schedule_id":   id,
 			"name":          utils.StrVal(sched, "name"),

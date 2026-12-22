@@ -85,18 +85,33 @@ func shiftEpisodes(g map[string]any, from, to time.Time) []map[string]any {
 }
 
 func (e *Engine) shiftReport(ctx context.Context, h store.Handover) (map[string]any, error) {
-	count, err := e.impactStore.ShiftAlertCount(ctx, h.Team, h.From, h.To)
+	return e.scopedShiftReport(ctx, h, []string{h.Team})
+}
+
+func (e *Engine) scopedShiftReport(ctx context.Context, h store.Handover, allowed []string) (map[string]any, error) {
+	teams, err := e.impactStore.ShiftTeams(ctx, allowed, h.From, h.To)
 	if err != nil {
 		return nil, err
 	}
-	groups, err := e.impactStore.ShiftGroups(ctx, h.Team, h.From, h.To)
+	ids := make([]string, 0, len(teams))
+	owners := make(map[string]*store.ShiftTeam, len(teams))
+	var count, integrations int
+	for i, t := range teams {
+		ids = append(ids, t.ID)
+		owners[t.ID] = &teams[i]
+		count += t.Alerts
+		integrations += t.Integrations
+	}
+	groups, err := e.impactStore.ShiftGroups(ctx, ids, h.From, h.To)
 	if err != nil {
 		return nil, err
 	}
 	rows := []map[string]any{}
 	var carried, closed, noAck, critical, ackSeconds, resolveSeconds int
 	for _, g := range groups {
+		owner := owners[utils.StrVal(g, "team_id")]
 		for _, r := range shiftEpisodes(g, h.From, h.To) {
+			r["team_id"], r["team_name"] = owner.ID, owner.Name
 			if r["carried"] == true {
 				carried++
 			}
@@ -112,6 +127,8 @@ func (e *Engine) shiftReport(ctx context.Context, h store.Handover) (map[string]
 			if end, ok := r["closed"].(time.Time); ok {
 				closed++
 				resolveSeconds += max(0, int(end.Sub(start).Seconds()))
+			} else {
+				owner.Open++
 			}
 			rows = append(rows, r)
 		}
@@ -120,21 +137,52 @@ func (e *Engine) shiftReport(ctx context.Context, h store.Handover) (map[string]
 		return nil, err
 	}
 	summary := fmt.Sprintf("%s – %s UTC · %d alerts · %d incidents · %d carried in · %d new · %d closed · %d open · %d critical · %d without ACK", h.From.UTC().Format("2006-01-02 15:04"), h.To.UTC().Format("2006-01-02 15:04"), count, len(rows), carried, len(rows)-carried, closed, len(rows)-closed, critical, noAck)
-	return map[string]any{"alerts": count, "rows": rows, "summary": summary, "from": h.From, "to": h.To, "carried": carried, "closed": closed, "critical": critical, "no_ack": noAck, "ack_seconds": ackSeconds / max(1, len(rows)-noAck), "resolve_seconds": resolveSeconds / max(1, closed)}, nil
+	report := map[string]any{"integrations": integrations, "alerts": count, "rows": rows, "summary": summary, "from": h.From, "to": h.To, "carried": carried, "closed": closed, "critical": critical, "no_ack": noAck, "ack_seconds": ackSeconds / max(1, len(rows)-noAck), "resolve_seconds": resolveSeconds / max(1, closed)}
+	if allowed == nil && authz.FromContext(ctx).Can(authz.ActionAdmin) {
+		report["overview"] = teams
+	}
+	return report, nil
 }
 
 func (e *Engine) Handover(ctx context.Context, p map[string]any, write bool) (map[string]any, error) {
 	a := authz.FromContext(ctx)
 	team := utils.StrVal(p, "team_id")
-	if e.impactStore == nil || team == "" || !a.MayAccessTeam(team) || a.Mobile || a.Kind != authz.KindUser || !a.Can(authz.ActionRead) {
-		return nil, errForbidden("team session required")
+	scope := utils.StrVal(p, "scope")
+	if e.impactStore == nil || a.Mobile || a.Kind != authz.KindUser || !a.Can(authz.ActionRead) {
+		return nil, errForbidden("user session required")
 	}
-	if _, err := e.GetItem(ctx, "teams", team); err != nil {
-		return nil, err
+	prior := []store.Handover{}
+	var allowed []string
+	if scope != "" && (write || team != "") {
+		return nil, errValidation("scope is for aggregate reads only")
 	}
-	prior, err := e.impactStore.Handovers(ctx, team)
-	if err != nil {
-		return nil, err
+	switch scope {
+	case "":
+		if team == "" || !a.MayAccessTeam(team) {
+			return nil, errForbidden("team session required")
+		}
+		if _, err := e.GetItem(ctx, "teams", team); err != nil {
+			return nil, err
+		}
+		var err error
+		prior, err = e.impactStore.Handovers(ctx, team)
+		if err != nil {
+			return nil, err
+		}
+		allowed = []string{team}
+	case "unassigned":
+		if !a.MayAccessTeam("") {
+			return nil, errForbiddenTeam("integrations")
+		}
+		allowed = []string{""}
+	case "all":
+		if a.LeadOnly {
+			allowed = append([]string{}, a.LeadTeamIDs...)
+		} else if a.TeamScoped {
+			allowed = append([]string{""}, a.TeamIDs...)
+		}
+	default:
+		return nil, errValidation("invalid handover scope")
 	}
 	if !write {
 		h := store.Handover{Team: team}
@@ -143,7 +191,7 @@ func (e *Engine) Handover(ctx context.Context, p map[string]any, write bool) (ma
 		if !validShift(h) {
 			return nil, errValidation("invalid shift interval")
 		}
-		report, err := e.shiftReport(ctx, h)
+		report, err := e.scopedShiftReport(ctx, h, allowed)
 		if err != nil {
 			return nil, err
 		}

@@ -146,6 +146,7 @@ The matrix shows permissions for a signed-in user in the web UI and API. The las
 | Change a team’s name and membership | No | No | Yes | Yes | Led teams only |
 | Create and delete teams | No | No | Yes | Yes | No |
 | Configure escalation chains | No | No | Yes | Yes | No |
+| Link schedules from different teams in one step | No | No | No | Yes | No |
 | Create users, change their roles and assign team leads | No | No | No | Yes | No |
 | Register a mobile device or issue a mobile session for another user | No | No | No | Yes | No |
 | Read the audit trail and export or erase a user’s personal data | No | No | No | Yes | No |
@@ -358,6 +359,14 @@ The practical configuration guide is in [CONFIGURATION.md](CONFIGURATION.md).
 | POST | `/api/v1/schedules/{id}/override` (synonym: `/overrides`) |
 | PUT/PATCH/DELETE | `/api/v1/schedules/{id}/overrides/{overrideId}` |
 | POST | `/api/v1/integrations/{id}/rotate-key` |
+
+**Schedule selection by time.** In `POST /api/v1/escalation-chains` and `PUT /api/v1/escalation-chains/{id}`, send a `NOTIFY_SCHEDULE` step with `schedule_id` and an optional `time_window` object. Supplying `steps` on update replaces the full list, so include the remaining steps.
+
+- `timezone` is an IANA time zone. Set `start` and `end` to distinct `HH:MM` values. The start is inclusive and the end exclusive.
+- `days` lists weekdays from `mon` to `sun`. Use `[]` for every day. For overnight windows, specify the day the window starts.
+- `outside_schedule_id` references a different existing schedule. Only administrators can link different teams (an editor gets `403` even when a member of both teams). Deleting either schedule returns `409` while the step references it.
+
+Set `allow_uncovered` on the step to permit saving coverage gaps. ACK permissions stay unchanged. See the [TeamX and TeamS example](CONFIGURATION.md).
 
 An integration's `webhook_secret` is never returned: responses carry
 `webhook_secret_set` instead (an `env:` reference is shown as is). To change the
@@ -676,6 +685,7 @@ Tracking starts with the first matching event received after setup. Send recover
 | Method | Path |
 |---|---|
 | GET | `/api/v1/handovers?team_id=...&from=...&to=...` returns group episodes during the period and the latest 100 team entries. Supply both bounds in RFC3339, up to 366 days |
+| GET | For aggregates replace `team_id` with `scope=all` (includes visible unassigned integrations) or `scope=unassigned` (only unassigned). History is empty. Only admins receive `overview` with `scope=all` |
 | POST | `/api/v1/handovers` records `team_id`, `from`, `to`, `note` and `tasks` with `text` and `done`. Include `id` and current `revision` on edit. Respond permission required |
 | POST | `/api/v1/business-impact/review` confirms loss for a recovered `outage_id`. Send `actual`, `recovery`, `penalty` in hundredths of the original currency, plus `cause` and `note` |
 

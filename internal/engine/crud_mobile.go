@@ -600,7 +600,7 @@ func chainConcernsUser(state *store.State, chain map[string]any, userID string, 
 		case StepNotifySchedule:
 			// Through the resolver, not the raw shift list: a user on call via
 			// the rotation is just as much a recipient of this group.
-			sched := state.Schedules[utils.StrVal(step, "schedule_id")]
+			sched := state.Schedules[stepScheduleID(step, now)]
 			for _, uid := range getScheduleUserIDsAt(sched, now) {
 				if uid == userID {
 					return true

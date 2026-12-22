@@ -4,19 +4,21 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { Handover } from './Handover';
 import { SetupPage } from './SetupPage';
 import { IntegrationDetailPage } from './IntegrationDetailPage';
 
 const get = vi.fn();
+const put = vi.fn();
 const post = vi.fn();
 let role = 'editor';
 vi.mock('../api/client', () => ({
-  api: { get: (...args: unknown[]) => get(...args), post: (...args: unknown[]) => post(...args) },
+  api: { put: (...args: unknown[]) => put(...args), get: (...args: unknown[]) => get(...args), post: (...args: unknown[]) => post(...args) },
   ApiError: class ApiError extends Error {},
 }));
 vi.mock('@mantine/notifications', () => ({ notifications: { show: vi.fn() } }));
 vi.mock('../auth/AuthProvider', () => ({
-  useOptionalAuth: () => ({ identity: { role, permissions: {
+  useOptionalAuth: () => ({ identity: { kind: 'user', role, permissions: {
     read: true, respond: role !== 'viewer', edit: role === 'admin' || role === 'editor', admin: role === 'admin',
   } } }),
 }));
@@ -27,6 +29,7 @@ function renderPage(path: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(<MantineProvider env="test"><QueryClientProvider client={client}>
     <MemoryRouter initialEntries={[path]}><Routes>
+      <Route path="/alerts" element={<Handover />} />
       <Route path="/setup" element={<SetupPage />} />
       <Route path="/integrations/:id" element={<IntegrationDetailPage />} />
     </Routes></MemoryRouter>
@@ -36,6 +39,7 @@ function renderPage(path: string) {
 beforeEach(() => {
   vi.clearAllMocks();
   get.mockImplementation((path: string) => {
+    if (path === '/api/v1/teams') return Promise.resolve({ items: [{ id: 'ops', name: 'Ops' }], total: 1 });
     if (path === '/api/v1/integrations/i1') return Promise.resolve(integration);
     if (path === '/api/v1/integrations') return Promise.resolve({ items: [integration], total: 1 });
     if (path === '/api/v1/readiness') return Promise.resolve({ checks: [], blockers: 0 });
@@ -79,5 +83,37 @@ describe('routing permissions match the administrative API', () => {
       await userEvent.click(evaluate);
       expect(post).not.toHaveBeenCalled();
     }
+  });
+});
+
+describe('handover ownership', () => {
+  it('lets an editor assign a team to an existing integration', async () => {
+    role = 'editor';
+    put.mockResolvedValue({ ...integration, team_id: 'ops' });
+    renderPage('/integrations/i1');
+    await userEvent.click(await screen.findByPlaceholderText('No team'));
+    await userEvent.click(await screen.findByRole('option', { name: 'Ops' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(put).toHaveBeenCalledWith('/api/v1/integrations/i1', expect.objectContaining({ team_id: 'ops' })));
+  });
+
+  it('keeps aggregates read-only and warns about a team without sources', async () => {
+    role = 'admin';
+    get.mockImplementation((path: string, params) => Promise.resolve(path === '/api/v1/handovers' ? {
+      integrations: 0, alerts: 0, rows: [], history: [], closed: 0, carried: 0, no_ack: 0, critical: 0,
+      overview: params.scope === 'all' ? [{ team_id: 'ops', name: 'Ops', integrations: 0, alerts: 0, open: 0 }] : undefined,
+    } : { items: [], total: 0 }));
+    renderPage('/alerts');
+    await userEvent.click(screen.getByRole('button', { name: 'Shift handover' }));
+    await screen.findByText('Administrator overview');
+    expect(screen.queryByText('Save handover')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Ops' }));
+    await screen.findByText(/This team has no integrations/);
+    expect(screen.getByText('Save handover')).toBeEnabled();
+    await userEvent.click(screen.getByDisplayValue('One team'));
+    await userEvent.click(await screen.findByRole('option', { name: 'No team' }));
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/api/v1/handovers', expect.objectContaining({ scope: 'unassigned' }), expect.any(AbortSignal)));
+    expect(screen.queryByText('Save handover')).toBeNull();
+    expect(screen.queryByText(/This team has no integrations/)).toBeNull();
   });
 });

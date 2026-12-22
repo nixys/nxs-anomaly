@@ -818,7 +818,7 @@ function ServiceEditor({
             if (v && v !== currency) set({ ...s, currency: v as typeof currency, revenue_group: '' });
           }}
         />
-        <SimpleGrid cols={{ base: 1, sm: 2 }}>
+        <SimpleGrid className="nxs-field-grid" type="container" cols={{ base: 1, '28rem': 2 }}>
           {(['rate', 'off_rate'] as const).map((field) => (
             <NumberInput
               key={field}
@@ -859,7 +859,7 @@ function ServiceEditor({
           }))}
           onChange={(days) => set({ ...s, days: days.map(Number) })}
         />
-        <SimpleGrid cols={2}>
+        <SimpleGrid className="nxs-field-grid" type="container" cols={{ base: 1, '24rem': 2 }}>
           {(['start', 'end'] as const).map((field) => (
             <TextInput
               key={field}
@@ -878,7 +878,7 @@ function ServiceEditor({
         {!sources.length && <Alert>{t('impact.noTeam')}</Alert>}
         {rules.map((r, i) => (
           <Paper key={i} p="sm" withBorder>
-            <SimpleGrid cols={{ base: 1, sm: 2 }}>
+            <SimpleGrid className="nxs-field-grid" type="container" cols={{ base: 1, '28rem': 2 }}>
               <Select
                 required
                 searchable

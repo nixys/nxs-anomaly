@@ -4,6 +4,8 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { EscalationStep } from '../api/types';
+import { currentSchedule } from './chain-sentence';
 import { EscalationChainsPage } from './EscalationChainsPage';
 
 // A chain is the answer to "who gets woken, in what order, and how long do we
@@ -58,7 +60,7 @@ function renderPage(items: ReturnType<typeof chain>[]) {
       return Promise.resolve({ items, total: items.length });
     }
     if (path === '/api/v1/on-call') {
-      return Promise.resolve({ items: [
+      return Promise.resolve({ at: '2026-12-19T05:00:00Z', items: [
         { schedule_id: 'sch-1', user_id: 'usr-1', name: 'Ada' },
         { schedule_id: 'sch-2', user_id: 'usr-2', name: 'Sam' },
       ] });
@@ -120,6 +122,33 @@ describe('EscalationChainsPage', () => {
     await user.click(screen.getByRole('button', { name: 'Who this pages now' }));
     expect(await screen.findByText('Ada')).toBeInTheDocument();
     expect(screen.queryByText('Sam')).not.toBeInTheDocument();
+  });
+
+  it('previews only the other schedule on a weekend even if both have a duty engineer', async () => {
+    renderPage([chain('a', [{
+      kind: 'NOTIFY_SCHEDULE', schedule_id: 'sch-1',
+      time_window: {
+        timezone: 'Asia/Novosibirsk', start: '09:00', end: '18:00',
+        days: ['mon', 'tue', 'wed', 'thu', 'fri'], outside_schedule_id: 'sch-2',
+      },
+    }])]);
+    await userEvent.click(await screen.findByRole('button', { name: 'Who this pages now' }));
+    expect(await screen.findByText('Sam')).toBeInTheDocument();
+    expect(screen.queryByText('Ada')).not.toBeInTheDocument();
+  });
+
+  it('assigns the part after midnight to the weekday the window started', () => {
+    const step: EscalationStep = {
+      kind: 'NOTIFY_SCHEDULE', schedule_id: 'first',
+      time_window: {
+        timezone: 'Asia/Novosibirsk', start: '22:00', end: '06:00',
+        days: ['fri'], outside_schedule_id: 'other',
+      },
+    };
+    expect(currentSchedule(step, '2026-12-18T15:00:00Z')).toBe('first');
+    expect(currentSchedule(step, '2026-12-18T22:59:59Z')).toBe('first');
+    expect(currentSchedule(step, '2026-12-18T23:00:00Z')).toBe('other');
+    expect(currentSchedule(step, '2026-12-19T15:00:00Z')).toBe('other');
   });
 
   it('names the selected team and previews its members as recipients', async () => {

@@ -56,6 +56,8 @@ type stub struct {
 	mu         sync.Mutex
 	firstSeen  map[string]time.Time // alert_group_id → first delivery time
 	count      map[delivery]int
+	seen       map[string]delivery
+	suppressed int
 	latencies  []time.Duration
 
 	failUntil atomic.Int64 // unix nanos; deliveries before this return 500 (retry_storm)
@@ -64,7 +66,7 @@ type stub struct {
 }
 
 func newStub() *stub {
-	return &stub{firstSeen: map[string]time.Time{}, count: map[delivery]int{}}
+	return &stub{seen: make(map[string]delivery), firstSeen: map[string]time.Time{}, count: map[delivery]int{}}
 }
 
 const slowDur = 2 * time.Second
@@ -90,8 +92,28 @@ func (s *stub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		time.Sleep(slowDur)
 	}
 
+	key := r.Header.Get("Idempotency-Key")
+	if key == "" {
+		http.Error(w, "missing Idempotency-Key", http.StatusBadRequest)
+		return
+	}
+	d := delivery{gid, r.URL.Path}
+	// Reserve the key and apply the effect under the same lock. A real
+	// receiver must persist both in one transaction across restarts.
 	s.mu.Lock()
-	s.count[delivery{gid, r.URL.Path}]++
+	if prev, seen := s.seen[key]; seen {
+		if prev != d {
+			s.mu.Unlock()
+			http.Error(w, "key reused for another delivery", http.StatusConflict)
+			return
+		}
+		s.suppressed++
+		s.mu.Unlock()
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+	s.seen[key] = d
+	s.count[d]++
 	if _, ok := s.firstSeen[gid]; !ok {
 		s.firstSeen[gid] = now
 		if ingest, ok := parseIngestNanos(title); ok {
@@ -285,24 +307,25 @@ func main() {
 }
 
 type reportT struct {
-	Scenario         string   `json:"scenario"`
-	Alerts           int      `json:"alerts"`
-	Recipients       int      `json:"recipients_per_alert"`
-	ExpectedDeliv    int      `json:"expected_deliveries"`
-	DeliveredGroups  int      `json:"delivered_groups"`
-	TotalDeliveries  int      `json:"total_deliveries"`
-	DoubleDeliveries int      `json:"double_deliveries"`
-	DeliveredInStore int      `json:"delivered_in_store"`
-	ReclaimedClaims  int64    `json:"reclaimed_stale_claims"`
-	IngestErrors     int64    `json:"ingest_errors"`
-	IngestSeconds    float64  `json:"ingest_seconds"`
-	BacklogDrained   bool     `json:"backlog_drained"`
-	P50Seconds       float64  `json:"latency_p50_seconds"`
-	P95Seconds       float64  `json:"latency_p95_seconds"`
-	P99Seconds       float64  `json:"latency_p99_seconds"`
-	MaxSeconds       float64  `json:"latency_max_seconds"`
-	Pass             bool     `json:"pass"`
-	Failures         []string `json:"failures,omitempty"`
+	Scenario          string   `json:"scenario"`
+	Alerts            int      `json:"alerts"`
+	Recipients        int      `json:"recipients_per_alert"`
+	ExpectedDeliv     int      `json:"expected_deliveries"`
+	DeliveredGroups   int      `json:"delivered_groups"`
+	TotalDeliveries   int      `json:"total_deliveries"`
+	DoubleDeliveries  int      `json:"double_deliveries"`
+	SuppressedRetries int      `json:"suppressed_retries"`
+	DeliveredInStore  int      `json:"delivered_in_store"`
+	ReclaimedClaims   int64    `json:"reclaimed_stale_claims"`
+	IngestErrors      int64    `json:"ingest_errors"`
+	IngestSeconds     float64  `json:"ingest_seconds"`
+	BacklogDrained    bool     `json:"backlog_drained"`
+	P50Seconds        float64  `json:"latency_p50_seconds"`
+	P95Seconds        float64  `json:"latency_p95_seconds"`
+	P99Seconds        float64  `json:"latency_p99_seconds"`
+	MaxSeconds        float64  `json:"latency_max_seconds"`
+	Pass              bool     `json:"pass"`
+	Failures          []string `json:"failures,omitempty"`
 }
 
 func buildReport(ctx context.Context, st store.PostgreSQLStore, sh *stub, expectedGroups map[string]bool, alerts, recipients int, scenario string, ingestErrors int64, ingestDone time.Duration, drained bool, reclaimed int64) reportT {
@@ -330,37 +353,31 @@ func buildReport(ctx context.Context, st store.PostgreSQLStore, sh *stub, expect
 	}
 
 	r := reportT{
-		Scenario:         scenario,
-		Alerts:           alerts,
-		Recipients:       recipients,
-		ExpectedDeliv:    alerts * recipients,
-		DeliveredGroups:  len(sh.firstSeen),
-		TotalDeliveries:  total,
-		DoubleDeliveries: double,
-		DeliveredInStore: deliveredInStore,
-		ReclaimedClaims:  reclaimed,
-		IngestErrors:     ingestErrors,
-		IngestSeconds:    ingestDone.Seconds(),
-		BacklogDrained:   drained,
-		P50Seconds:       pctl(0.50),
-		P95Seconds:       pctl(0.95),
-		P99Seconds:       pctl(0.99),
+		Scenario:          scenario,
+		Alerts:            alerts,
+		Recipients:        recipients,
+		ExpectedDeliv:     alerts * recipients,
+		DeliveredGroups:   len(sh.firstSeen),
+		TotalDeliveries:   total,
+		DoubleDeliveries:  double,
+		SuppressedRetries: sh.suppressed,
+		DeliveredInStore:  deliveredInStore,
+		ReclaimedClaims:   reclaimed,
+		IngestErrors:      ingestErrors,
+		IngestSeconds:     ingestDone.Seconds(),
+		BacklogDrained:    drained,
+		P50Seconds:        pctl(0.50),
+		P95Seconds:        pctl(0.95),
+		P99Seconds:        pctl(0.99),
 	}
 	if len(lat) > 0 {
 		r.MaxSeconds = lat[len(lat)-1].Seconds()
 	}
 
-	// Acceptance criteria.
-	//
-	// Duplicates are judged against reclaims, not against zero. A worker killed
-	// between the provider call and the save leaves a claim the reaper returns,
-	// and the redelivery that follows is the at-least-once contract holding, not
-	// a loss of exclusivity. Only a duplicate that no reclaim accounts for means
-	// two workers delivered the same notification, and that is the bug worth
-	// failing on. With no reclaims — every healthy profile — the bound is zero,
-	// which is the criterion this replaced.
-	if int64(r.DoubleDeliveries) > reclaimed {
-		r.Failures = append(r.Failures, fmt.Sprintf("%d double deliveries, only %d reclaimed claims to account for them", r.DoubleDeliveries, reclaimed))
+	// A reclaim may repeat a request, never its effect. A second ID for
+	// the same recipient would bypass the receiver's deduplication.
+	if r.DoubleDeliveries != 0 || int64(r.SuppressedRetries) > reclaimed {
+		r.Failures = append(r.Failures, fmt.Sprintf("double effects=%d suppressed=%d reclaimed=%d", r.DoubleDeliveries, r.SuppressedRetries, reclaimed))
 	}
 	matched := 0
 	for group := range expectedGroups {

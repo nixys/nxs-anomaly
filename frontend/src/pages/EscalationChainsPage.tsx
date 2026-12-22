@@ -9,6 +9,7 @@ import {
   Checkbox,
   Group,
   Modal,
+  MultiSelect,
   NumberInput,
   Paper,
   Select,
@@ -30,11 +31,12 @@ import {
   IconUserSearch,
 } from '@tabler/icons-react';
 import { useCreate, useDelete, useOnCall, useUpdate } from '../api/hooks';
-import { STEP_KINDS, type EscalationChain, type EscalationStep, type StepKind } from '../api/types';
+import { RESTRICTION_DAYS, STEP_KINDS, type EscalationChain, type EscalationStep, type StepKind } from '../api/types';
 import { ConfirmDeleteButton, PageHeader, ProvisionedBadge, QueryState } from '../components/common';
 import { ListPager, ListSearch, useReferencePage } from '../components/PagedList';
 import {
   chainPagesNobody,
+  currentSchedule,
   stepReachesNobody,
   stepSentence,
   type ChainNames,
@@ -55,7 +57,7 @@ import type { Messages } from '../i18n/messages';
 function useChainNames(chains: unknown): ChainNames {
   const users = useReferences('users', referenceIds(chains, ['user_ids']));
   const teams = useReferences('teams', referenceIds(chains, ['team_id']));
-  const schedules = useReferences('schedules', referenceIds(chains, ['schedule_id']));
+  const schedules = useReferences('schedules', referenceIds(chains, ['schedule_id', 'outside_schedule_id']));
   const map = (items: Array<{ id: string; name?: string }> | undefined) =>
     new Map((items ?? []).map((item) => [item.id, item.name ?? item.id]));
   const userNames = map(users.data);
@@ -199,7 +201,7 @@ function WhoNowButton({ chain }: { chain: EscalationChain }) {
   const [opened, setOpened] = useState(false);
   const steps = chain.steps ?? [];
   const teams = useReferences('teams', referenceIds(steps.filter((step) => step.kind === 'NOTIFY_TEAM'), ['team_id']));
-  const onCall = useOnCall();
+  const onCall = useOnCall({ refetchInterval: opened ? 30_000 : undefined });
 
   const users = useReferences('users', [...referenceIds(chain, ['user_ids']), ...referenceIds(teams.data, ['member_ids']), ...referenceIds(onCall.data, ['user_id'])]);
   const userName = new Map((users.data ?? []).map((user) => [user.id, user.name]));
@@ -221,7 +223,8 @@ function WhoNowButton({ chain }: { chain: EscalationChain }) {
         reached.push(userName.get(member) ?? member);
       }
     } else if (step.kind === 'NOTIFY_SCHEDULE' && step.schedule_id) {
-      for (const name of onCallBySchedule.get(step.schedule_id) ?? []) reached.push(name);
+      const id = currentSchedule(step, onCall.data?.at);
+      if (id) reached.push(...(onCallBySchedule.get(id) ?? []));
     } else if (step.kind === 'NOTIFY_DUTY_USERS') {
       for (const user of users.data ?? []) {
         if (user.on_duty) reached.push(user.name);
@@ -236,13 +239,13 @@ function WhoNowButton({ chain }: { chain: EscalationChain }) {
         size="compact-sm"
         variant="subtle"
         leftSection={<IconUserSearch size={14} />}
-        onClick={() => setOpened(true)}
+        onClick={() => { setOpened(true); void onCall.refetch(); }}
       >
         {t('chains.whoNow')}
       </Button>
       <Modal opened={opened} onClose={() => setOpened(false)} title={t('chains.whoNow')} centered>
         <Stack gap="sm">
-          {unique.length === 0 ? (
+          {onCall.isFetching ? <Text size="sm">{t('common.loading')}</Text> : unique.length === 0 ? (
             <Text size="sm" c="orange">
               {t('chains.whoNowEmpty')}
             </Text>
@@ -317,8 +320,21 @@ function StepsModal({ chain, onClose }: { chain: EscalationChain | null; onClose
 
   useEffect(() => setSteps(chain?.steps ?? []), [chain]);
 
+  const admin = useCan('admin');
+  const routed = steps.filter((s) => s.kind === 'NOTIFY_SCHEDULE' && s.time_window);
+  const schedules = useReferences('schedules', referenceIds(routed, ['schedule_id', 'outside_schedule_id']));
+  const owners = new Map((schedules.data ?? []).map((s) => [s.id, s.team_id]));
+  const invalid = routed.some((s) => {
+    const w = s.time_window!;
+    return !s.schedule_id || !w.outside_schedule_id || s.schedule_id === w.outside_schedule_id ||
+      !w.start || !w.end || w.start === w.end || !w.timezone.trim();
+  });
+  const denied = !admin && routed.some((s) => {
+    const id = s.time_window!.outside_schedule_id;
+    return !owners.has(s.schedule_id!) || !owners.has(id) || owners.get(s.schedule_id!) !== owners.get(id);
+  });
   const save = () => {
-    if (chain) update.mutate({ id: chain.id, body: { steps } }, { onSuccess: onClose });
+    if (chain && !invalid && !denied) update.mutate({ id: chain.id, body: { steps } }, { onSuccess: onClose });
   };
   useSubmitShortcut(chain !== null, save);
 
@@ -395,6 +411,8 @@ function StepsModal({ chain, onClose }: { chain: EscalationChain | null; onClose
           </Card>
         ))}
 
+        {invalid && <Text c="red" role="alert">{t('chains.invalidWindow')}</Text>}
+        {!invalid && denied && !schedules.isLoading && <Text c="red" role="alert">{t('chains.adminOnly')}</Text>}
         <Group justify="space-between">
           <Button
             variant="light"
@@ -410,6 +428,7 @@ function StepsModal({ chain, onClose }: { chain: EscalationChain | null; onClose
             <Button
               leftSection={<IconDeviceFloppy size={16} />}
               loading={update.isPending}
+              disabled={invalid || denied}
               onClick={save}
             >
               {t('chains.save')}
@@ -428,13 +447,7 @@ function StepFields({
   step: EscalationStep;
   onChange: (changes: Partial<EscalationStep>) => void;
 }) {
-
-
-
-  const { t } = useI18n();
-
-
-
+  const { t, timeZone } = useI18n();
 
   switch (step.kind) {
     case 'WAIT':
@@ -459,25 +472,68 @@ function StepFields({
         />
       );
 
-    case 'NOTIFY_SCHEDULE':
+    case 'NOTIFY_SCHEDULE': {
+      const w = step.time_window;
       return (
         <Stack gap="xs">
+          <Switch
+            label={t('chains.timeRouting')}
+            checked={!!w}
+            onChange={(event) => onChange({
+              time_window: event.currentTarget.checked ? {
+                timezone: timeZone, days: ['mon', 'tue', 'wed', 'thu', 'fri'],
+                start: '09:00', end: '18:00', outside_schedule_id: '',
+              } : undefined,
+            })}
+          />
+          {w && (
+            <>
+              <SimpleGrid className="nxs-field-grid" type="container" cols={{ base: 1, '32rem': 2 }}>
+                <MultiSelect
+                  label={t('schedule.days')}
+                  data={RESTRICTION_DAYS.map((d) => ({ value: d, label: t(`chains.day.${d}`) }))}
+                  value={w.days}
+                  onChange={(values) => onChange({ time_window: { ...w, days: RESTRICTION_DAYS.filter((d) => values.includes(d)) } })}
+                />
+                <TextInput
+                  label={t('common.timezone')}
+                  placeholder="Asia/Novosibirsk"
+                  value={w.timezone}
+                  onChange={(e) => onChange({ time_window: { ...w, timezone: e.currentTarget.value } })}
+                />
+                {(['start', 'end'] as const).map((key) => (
+                  <TextInput key={key} type="time" label={t(key === 'start' ? 'maintenance.from' : 'schedule.to')}
+                    value={w[key]} onChange={(e) => onChange({ time_window: { ...w, [key]: e.currentTarget.value } })} />
+                ))}
+              </SimpleGrid>
+              <Text size="xs" c="dimmed">{t('chains.windowHint')}</Text>
+            </>
+          )}
           <ReferenceSelect
-            label={t('chains.schedule')}
-            searchable
+            label={t(w ? 'chains.inside' : 'chains.schedule')}
             resource="schedules"
             value={step.schedule_id ?? null}
             onChange={(value) => onChange({ schedule_id: value ?? '' })}
           />
+          {w && (
+            <ReferenceSelect
+              label={t('chains.outside')}
+              resource="schedules"
+              description={t('chains.adminOnly')}
+              value={w.outside_schedule_id || null}
+              onChange={(value) => onChange({ time_window: { ...w, outside_schedule_id: value ?? '' } })}
+            />
+          )}
           {/* Saving is refused when the schedule has gaps in the next week; this
               is how an operator accepts them deliberately. */}
           <Checkbox
-            label={t('chains.acceptGaps')}
+            label={t(w ? 'chains.acceptWindowGaps' : 'chains.acceptGaps')}
             checked={step.allow_uncovered ?? false}
             onChange={(event) => onChange({ allow_uncovered: event.currentTarget.checked })}
           />
         </Stack>
       );
+    }
 
     case 'NOTIFY_TEAM':
       return (

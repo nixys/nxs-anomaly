@@ -2,6 +2,12 @@
 
 Open [Shift handover](HANDOVER.md) to review carried incidents and outstanding tasks.
 
+## Enabling and rolling back schedule selection by time
+
+1. Upgrade every API and worker replica to 1.15.3 or later. Older workers use only `schedule_id` and may page the day shift at night.
+2. Check each schedule on both sides of the shift boundary with `GET /api/v1/schedules/{id}/on-call?at=<ISO>`. Include the UTC offset. This endpoint checks one schedule. Use **Who this pages now** for the whole chain at the current time.
+3. Check responders’ ACK permissions and the next step in case of `schedule_gap`. Before downgrading, disable time selection in every affected step, restore the previous schedules and verify recipients.
+
 ## Start a shift
 
 Check the schedule in the team's time zone, including overrides and the next handoff. Review open and acknowledged groups with the outgoing responder. Agree an owner and next action for each outstanding incident. After a schedule or channel change, run a test alert addressed to that schedule and check receipt on the actual device.

@@ -162,9 +162,9 @@ nothing is gone.
 (4 weeks by default, 180 days maximum) and returns `segments`, `gaps`, `overlaps`,
 `warnings` and `coverage_ratio`.
 
-A `NOTIFY_SCHEDULE` step will not accept a schedule that has a gap in the next 7
-days: the request fails validation until the step explicitly sets
-`allow_uncovered: true`.
+Saving a `NOTIFY_SCHEDULE` step checks coverage for the next seven days. Without `time_window` the schedule must cover the entire period. With a window, each schedule is checked only during its assigned hours. The coverage report combines all intervals in which chains use that schedule.
+
+`allow_uncovered: true` permits saving a step with gaps. If the selected schedule has no responder when the step runs, the engine records `schedule_gap` and advances to the next step without paging the other schedule.
 
 The write-time gate judges a schedule only at the moment the chain is saved, so
 there is a standing re-check: `GET /api/v1/schedules/coverage` and the same

@@ -417,6 +417,12 @@
                 "type": "object"
               }
             },
+            "nodeSelector": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
             "parameters": {
               "type": "object",
               "description": "Server settings passed as `postgres -c name=value`, e.g. shared_buffers. Values are strings.",

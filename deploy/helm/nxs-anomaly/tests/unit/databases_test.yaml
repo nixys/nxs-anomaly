@@ -24,6 +24,19 @@ tests:
       value: StatefulSet
     asserts:
       - equal: {path: metadata.name, value: rel-nxs-anomaly-postgresql}
+      - notExists: {path: spec.template.spec.nodeSelector}
+
+  - it: allows selecting a storage node independently of the API and worker
+    templates:
+      - templates/postgresql.yaml
+    set:
+      postgresql.enabled: true
+      postgresql.nodeSelector: {disk: fast}
+    documentSelector:
+      path: kind
+      value: StatefulSet
+    asserts:
+      - equal: {path: spec.template.spec.nodeSelector, value: {disk: fast}}
 
   - it: bundled postgres meets Pod Security "restricted"
     templates:

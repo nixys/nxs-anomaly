@@ -280,7 +280,7 @@ func (r *rotation) participantAt(at time.Time, loc *time.Location) string {
 	if at.Before(r.startAt) {
 		return ""
 	}
-	if !r.restrictionAllows(at, loc) {
+	if !r.restriction.allows(at, loc) {
 		return ""
 	}
 	n := r.periodIndex(at, loc)
@@ -290,11 +290,10 @@ func (r *rotation) participantAt(at time.Time, loc *time.Location) string {
 	return r.participantIDs[n%len(r.participantIDs)]
 }
 
-// restrictionAllows reports whether at falls inside the daily window. A window
+// allows reports whether at falls inside the daily window. A window
 // whose end is before its start spans midnight, and is attributed to the
 // weekday it started on.
-func (r *rotation) restrictionAllows(at time.Time, loc *time.Location) bool {
-	res := r.restriction
+func (res *restriction) allows(at time.Time, loc *time.Location) bool {
 	if res == nil {
 		return true
 	}

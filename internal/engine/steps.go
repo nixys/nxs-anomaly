@@ -58,13 +58,14 @@ func (e *Engine) advanceGroupLocked(state *store.State, g model.AlertGroup, time
 				normalizePolicyName(utils.StrVal(step, "notify_policy")))
 
 		case StepNotifySchedule:
-			schedID := utils.StrVal(step, "schedule_id")
+			at := mustParseTime(timestamp)
+			schedID := stepScheduleID(step, at)
 			sched := state.Schedules[schedID]
-			recipients := e.getScheduleUserIDs(sched, mustParseTime(timestamp))
+			recipients := e.getScheduleUserIDs(sched, at)
 			if len(recipients) > 0 {
 				e.notifyUsers(state, g, recipients, "on-call schedule notification", timestamp)
 			} else {
-				g.AppendLog("schedule_gap", "No active user found in current schedule window", nil)
+				g.AppendLog("schedule_gap", "No active user found in current schedule window", map[string]any{"schedule_id": schedID})
 			}
 
 		case StepNotifyTeam:

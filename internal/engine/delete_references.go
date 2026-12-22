@@ -144,7 +144,7 @@ func stepReferences(step map[string]any, collection, id string) bool {
 	case "teams":
 		return utils.StrVal(step, "team_id") == id
 	case "schedules":
-		return utils.StrVal(step, "schedule_id") == id
+		return utils.StrVal(step, "schedule_id") == id || outsideScheduleID(step) == id
 	}
 	return false
 }

@@ -30,7 +30,7 @@ func (srv *Server) routeAPI(w http.ResponseWriter, r *http.Request) {
 	case path == "/api/v1/handovers" && (method == "GET" || method == "POST"):
 		w.Header().Set("Cache-Control", "private, no-store")
 		q := r.URL.Query()
-		p := map[string]any{"team_id": q.Get("team_id"), "from": q.Get("from"), "to": q.Get("to")}
+		p := map[string]any{"scope": q.Get("scope"), "team_id": q.Get("team_id"), "from": q.Get("from"), "to": q.Get("to")}
 		if method == "POST" {
 			var ok bool
 			p, ok = readJSON(w, r)
