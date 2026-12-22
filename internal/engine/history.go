@@ -310,7 +310,7 @@ func (e *Engine) notificationDebugPreview(state *store.State, group map[string]a
 				recipients = anyToStringSlice(team["member_ids"])
 			}
 		case StepNotifySchedule:
-			sched := state.Schedules[utils.StrVal(step, "schedule_id")]
+			sched := state.Schedules[stepScheduleID(step, now)]
 			recipients = e.getScheduleUserIDs(sched, now)
 		case StepNotifyEmergency:
 			recipients = e.emergencyUserIDs(state, g, utils.StrVal(step, "user_id"))

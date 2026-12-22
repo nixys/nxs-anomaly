@@ -382,6 +382,8 @@ inlineSecret:
 # Bundled PostgreSQL — a single-node StatefulSet for dev/test/kind. Production
 # should disable this and point externalPostgres at a managed instance/operator.
 postgresql:
+  # Select a node with measured low WAL sync latency before binding a local PVC.
+  nodeSelector: {}
   tolerations: []
   enabled: false
   image: postgres:17-alpine

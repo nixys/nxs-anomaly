@@ -105,6 +105,8 @@ A version is the file name without its `.sql` extension:
 | `0041_business_impact` | Adds manager grants, service settings, rate snapshots, outage signals and maintenance history. |
 | `0042_impact_ack` | Records the first outage acknowledgement, including retained group history. |
 | `0043_handover` | Adds loss confirmations, threshold status, handover history and notification deduplication keys. |
+| `0044_retry_count` | Adds a partial index for counting notifications in `retry_scheduled` status, including those without a retry time. |
+| `0045_unresolved_due` | Speeds up the lookup of unresolved groups by `next_run_at`, including silenced groups. Both indexes use `CREATE INDEX CONCURRENTLY`. |
 
 ## The connection to the store code
 

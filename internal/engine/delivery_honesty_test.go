@@ -491,3 +491,29 @@ func TestMobileFanoutSkipsPairedPhonesWithoutPushToken(t *testing.T) {
 		t.Errorf("mobile notifications went to %v, want only the device with a push token", targets)
 	}
 }
+
+func TestWebhookIdempotencyAcrossReclaim(t *testing.T) {
+	keys := make(chan string, 3)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		keys <- r.Header.Get("Idempotency-Key")
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+	e := honestyEngine(newMemStore(), DeliveryConfig{})
+	payload := map[string]any{"alert_group_id": "grp_1", "headers": map[string]any{"idempotency-key": "legacy"}}
+	a, b := notificationFor("webhook", srv.URL, payload), notificationFor("webhook", srv.URL, payload)
+	for _, n := range []map[string]any{a, a, b} {
+		if out := e.deliverNotificationViaAdapter(context.Background(), n); out.Status != deliveryDelivered {
+			t.Fatal(out)
+		}
+		if got := <-keys; got == "" || got != n["id"] {
+			t.Fatalf("idempotency header %q, want %v", got, n["id"])
+		}
+	}
+	if a["id"] == b["id"] {
+		t.Fatal("new delivery reused ID")
+	}
+	if _, err := sanitizeOutboundHeaders(map[string]any{"IDEMPOTENCY-key": "fixed"}); err == nil {
+		t.Fatal("accepted reserved header")
+	}
+}

@@ -259,9 +259,15 @@ test('responder with finance hands over an incident, records a task and keeps op
   const groups = await (await page.request.get('/api/v1/alert-groups?integration_id=' + source.id)).json();
   expect(groups.items[0].business).toMatchObject({ priority: 'P1', stale: true });
   await page.getByRole('link', { name: 'Alerts', exact: true }).click();
+  const financialRequests: string[] = [];
+  page.on('request', (req) => {
+    if (new URL(req.url()).pathname === '/api/v1/business-impact') financialRequests.push(req.url());
+  });
   await page.getByRole('button', { name: 'Shift handover' }).click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('combobox').fill(username);
+  await dialog.getByRole('combobox', { name: 'Report scope' }).click();
+  await page.getByRole('option', { name: 'One team' }).click();
+  await dialog.getByRole('combobox', { name: 'Team' }).fill(username);
   await page.getByRole('option', { name: username }).click();
   await expect(dialog.getByRole('link', { name: 'Incident ' + username })).toBeVisible();
   await field(dialog, 'Handover notes').fill('Investigating replication');
@@ -269,6 +275,9 @@ test('responder with finance hands over an incident, records a task and keeps op
   await dialog.getByRole('button', { name: 'Save handover' }).click();
   await dialog.getByRole('checkbox', { name: 'Verify recovery' }).click();
   await expect(dialog.getByRole('checkbox', { name: 'Verify recovery' })).toBeChecked();
+  await expect(dialog.getByText('Currency', { exact: true })).toHaveCount(0);
+  await expect(dialog.getByRole('link', { name: 'Business impact' })).toHaveCount(0);
+  expect(financialRequests).toEqual([]);
   const data = await (
     await request.get(
       '/api/v1/handovers?team_id=' + team.id + '&from=2026-01-01T00:00:00Z&to=2026-01-02T00:00:00Z',

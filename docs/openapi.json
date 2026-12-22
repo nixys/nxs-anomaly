@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "nxs-anomaly native API",
-    "version": "1.14.0",
+    "version": "1.15.3",
     "description": "The native /api/v1 contract for nxs-anomaly (API, worker, frontend). This is the authoritative contract; the former Grafana OnCall plugin compatibility API has been removed. The core payloads — user, team, schedule, escalation chain, integration, alert group, alert, notification, delivery attempt — are modelled field by field, with `required` reflecting exactly the keys the engine writes unconditionally; every one still allows additional properties because the underlying storage is JSONB. Remaining resources use the open `Entity` schema. Drift between this document and the router is gated by internal/server/openapi_contract_test.go, and the frontend compiles against types generated from this file (frontend/src/api/schema.d.ts).",
     "license": {
       "name": "Apache-2.0"
@@ -2508,7 +2508,7 @@
     },
     "/api/v1/handovers": {
       "get": {
-        "summary": "Team incidents overlapping a shift and recent handovers",
+        "summary": "Shift incidents for one team or a read-only aggregate",
         "responses": {
           "200": {
             "description": "Success",
@@ -2531,9 +2531,19 @@
           {
             "name": "team_id",
             "in": "query",
-            "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "unassigned"
+              ]
             }
           },
           {
@@ -2559,7 +2569,8 @@
           {
             "cookieAuth": []
           }
-        ]
+        ],
+        "description": "Specify either team_id (includes history) or scope. All includes accessible teams and visible unassigned integrations. Only administrators receive the per-team overview for all."
       },
       "post": {
         "summary": "Record a handover, update its checklist or accept it with the current revision",
@@ -5102,6 +5113,50 @@
           },
           "cooldown_minutes": {
             "type": "integer"
+          },
+          "time_window": {
+            "type": "object",
+            "description": "NOTIFY_SCHEDULE only. Use schedule_id during this local window and outside_schedule_id otherwise. Different owning teams require admin. Gaps continue to the next step.",
+            "required": [
+              "start",
+              "end",
+              "days",
+              "timezone",
+              "outside_schedule_id"
+            ],
+            "properties": {
+              "start": {
+                "type": "string",
+                "description": "Inclusive local HH:MM."
+              },
+              "end": {
+                "type": "string",
+                "description": "Exclusive local HH:MM. Overnight windows belong to the start day."
+              },
+              "days": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "mon",
+                    "tue",
+                    "wed",
+                    "thu",
+                    "fri",
+                    "sat",
+                    "sun"
+                  ]
+                },
+                "description": "Empty means every day."
+              },
+              "timezone": {
+                "type": "string",
+                "description": "IANA time zone."
+              },
+              "outside_schedule_id": {
+                "type": "string"
+              }
+            }
           }
         },
         "additionalProperties": true
@@ -6670,7 +6725,8 @@
           "resolve_seconds",
           "from",
           "to",
-          "alerts"
+          "alerts",
+          "integrations"
         ],
         "properties": {
           "rows": {
@@ -6682,7 +6738,9 @@
                 "title",
                 "severity",
                 "started",
-                "carried"
+                "carried",
+                "team_id",
+                "team_name"
               ],
               "properties": {
                 "id": {
@@ -6711,6 +6769,12 @@
                 },
                 "business": {
                   "$ref": "#/components/schemas/BusinessBadge"
+                },
+                "team_id": {
+                  "type": "string"
+                },
+                "team_name": {
+                  "type": "string"
                 }
               }
             }
@@ -6755,6 +6819,39 @@
           },
           "alerts": {
             "type": "integer"
+          },
+          "integrations": {
+            "type": "integer"
+          },
+          "overview": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "team_id",
+                "name",
+                "integrations",
+                "alerts",
+                "open"
+              ],
+              "properties": {
+                "team_id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "integrations": {
+                  "type": "integer"
+                },
+                "alerts": {
+                  "type": "integer"
+                },
+                "open": {
+                  "type": "integer"
+                }
+              }
+            }
           }
         }
       }

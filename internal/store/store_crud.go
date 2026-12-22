@@ -518,6 +518,13 @@ func (s *pgStore) CountCollection(ctx context.Context, collection string, filter
 	if !ok {
 		return 0, fmt.Errorf("unknown collection: %s", collection)
 	}
+	// Keep the metrics query eligible for the partial index even when
+	// PostgreSQL switches a prepared statement to a generic plan.
+	if collection == "notifications" && len(filters) == 1 && filters["status"] == "retry_scheduled" {
+		var count int
+		err := s.pool.QueryRow(ctx, "SELECT COUNT(*) FROM nxs_anomaly_notifications WHERE status='retry_scheduled'").Scan(&count)
+		return count, err
+	}
 	where, args, err := buildWhere(collection, filters)
 	if err != nil {
 		return 0, err

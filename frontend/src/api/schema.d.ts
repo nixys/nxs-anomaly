@@ -3013,11 +3013,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Team incidents overlapping a shift and recent handovers */
+        /**
+         * Shift incidents for one team or a read-only aggregate
+         * @description Specify either team_id (includes history) or scope. All includes accessible teams and visible unassigned integrations. Only administrators receive the per-team overview for all.
+         */
         get: {
             parameters: {
                 query: {
-                    team_id: string;
+                    team_id?: string;
+                    scope?: "all" | "unassigned";
                     from: string;
                     to: string;
                 };
@@ -3823,6 +3827,18 @@ export interface components {
             from_position?: number;
             max_repeat_count?: number;
             cooldown_minutes?: number;
+            /** @description NOTIFY_SCHEDULE only. Use schedule_id during this local window and outside_schedule_id otherwise. Different owning teams require admin. Gaps continue to the next step. */
+            time_window?: {
+                /** @description Inclusive local HH:MM. */
+                start: string;
+                /** @description Exclusive local HH:MM. Overnight windows belong to the start day. */
+                end: string;
+                /** @description Empty means every day. */
+                days: ("mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun")[];
+                /** @description IANA time zone. */
+                timezone: string;
+                outside_schedule_id: string;
+            };
         } & {
             [key: string]: unknown;
         };
@@ -4266,6 +4282,8 @@ export interface components {
                 /** Format: date-time */
                 ack?: string;
                 business?: components["schemas"]["BusinessBadge"];
+                team_id: string;
+                team_name: string;
             }[];
             summary: string;
             history: components["schemas"]["Handover"][];
@@ -4281,6 +4299,14 @@ export interface components {
             /** Format: date-time */
             to: string;
             alerts: number;
+            integrations: number;
+            overview?: {
+                team_id: string;
+                name: string;
+                integrations: number;
+                alerts: number;
+                open: number;
+            }[];
         };
     };
     responses: {

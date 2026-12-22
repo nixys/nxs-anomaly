@@ -1,4 +1,4 @@
-import type { EscalationStep } from '../api/types';
+import { RESTRICTION_DAYS, type EscalationStep } from '../api/types';
 import type { StringKey, TranslateParams } from '../i18n/I18nProvider';
 
 /**
@@ -35,6 +35,15 @@ export function stepSentence(
       return who ? t('chains.say.notifyUser', { who }) : t('chains.say.notifyUserNobody');
     }
     case 'NOTIFY_SCHEDULE':
+      if (step.time_window && step.schedule_id) {
+        const w = step.time_window;
+        return t('chains.say.timeWindow', {
+          days: w.days.length ? w.days.map((d) => t(`chains.day.${d}`)).join(', ') : t('chains.daily'),
+          hours: `${w.start}–${w.end} ${w.timezone}`,
+          inside: names.schedule(step.schedule_id),
+          outside: names.schedule(w.outside_schedule_id),
+        });
+      }
       return step.schedule_id
         ? t('chains.say.notifySchedule', { who: names.schedule(step.schedule_id) })
         : t('chains.say.notifyScheduleNobody');
@@ -85,4 +94,27 @@ export function chainPagesNobody(steps: EscalationStep[] | null | undefined): bo
   const notifying = (steps ?? []).filter((step) => String(step.kind).startsWith('NOTIFY'));
   if (notifying.length === 0) return true;
   return notifying.every(stepReachesNobody);
+}
+
+// Use the timestamp of the on-call snapshot, including the weekday on which
+// an overnight window started. The actual paging decision is made on the server.
+export function currentSchedule(step: EscalationStep, at: string | undefined) {
+  const w = step.time_window;
+  if (!w) return step.schedule_id;
+  if (!at) return;
+  try {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: w.timezone,
+    }).formatToParts(new Date(at));
+    const part = (name: string) => parts.find((p) => p.type === name)?.value;
+    const clock = `${part('hour')}:${part('minute')}`;
+    const overnight = w.start > w.end;
+    let day = RESTRICTION_DAYS.findIndex((d) => d === part('weekday')?.toLowerCase());
+    if (overnight && clock < w.end) day = (day + 6) % 7;
+    const inHours = overnight ? clock >= w.start || clock < w.end : clock >= w.start && clock < w.end;
+    return inHours && (!w.days.length || w.days.includes(RESTRICTION_DAYS[day]))
+      ? step.schedule_id : w.outside_schedule_id;
+  } catch {
+    return undefined;
+  }
 }

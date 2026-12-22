@@ -28,6 +28,14 @@ curl --fail-with-body -X POST "$API/integrations/v1/webhook/$KEY" \
   --data-binary '{"title":"API latency","status":"resolved","dedupe_key":"checkout-test","nxs_event_id":"checkout-test-02","labels":{"service":"checkout"}}'
 ```
 
+## Retrying after failures
+
+For a single unsigned JSON event, build the sender with `go build -o webhook-source ./cmd/webhook-source`. Set `NXS_ANOMALY_WEBHOOK_URL` to the full HTTPS integration URL. Persist the example request body in a durable queue before the first attempt and run `./webhook-source event.json`. Run the sender from the queue directory and supply a relative event path inside it. Absolute paths and escapes via `..` or symlinks are rejected. The sender leaves the file in place. Acknowledge the queued item only on exit code 0 (HTTP 202, including duplicate). After a process interruption, restart the sender for the unacknowledged item. Preserve event order within an incident.
+
+On network errors, 408, 429 or 5xx the client retries the original body with backoff and respects Retry-After. Keep both identifiers on retry. Use a fresh `nxs_event_id` for every new event, including resolution. Deduplication relies on the event record still existing in the same integration. For signed requests apply this policy in the signing client.
+
+For outbound webhook delivery the worker sets the reserved `Idempotency-Key` header from the notification ID, replacing any previously configured value. A retry after a crash keeps that key. A new notification in the same group gets another key. Authenticate the sender separately. Scope keys to the trusted sender and recipient. In one transaction insert the key under a unique constraint and apply the effect only if inserted. Return 2xx after commit, including for previously processed keys. For an external effect pass the key downstream or use a transactional outbox with an idempotent consumer. A receiver that ignores the key can repeat the effect.
+
 ## Operation and troubleshooting
 
 For an unexpected group or missing delivery, compare the source payload and labels with the route preview. For 404 check the full route and active key. For 503 respect Retry-After. When rotating the routing key, update the sender immediately and run a fresh test. [Routing and notification configuration](CONFIGURATION.md) · [Source field mapping](ALERT_PROCESSING.md) · [HTTP responses](API.md).

@@ -89,7 +89,7 @@ func (e *Engine) deliverNotificationViaAdapter(ctx context.Context, ntf map[stri
 			return skipped(skipNotConfigured, err.Error())
 		}
 		return postWebhookGuarded(ctx, e.deliveryCfg.clientFor("webhook"), target,
-			toAlertmanagerPayload(payload), e.deliveryCfg.ssrfGuardFor("webhook"), headers)
+			toAlertmanagerPayload(payload), e.deliveryCfg.ssrfGuardFor("webhook"), deliveryHeaders(headers, n.ID()))
 
 	case "slack", "mattermost":
 		text := renderNotificationText(ntf, payload, "")
@@ -100,7 +100,7 @@ func (e *Engine) deliverNotificationViaAdapter(ctx context.Context, ntf map[stri
 				e.deliveryCfg.PublicURL, e.deliveryCfg.MattermostActionSecret)
 		}
 		res := postWebhookGuarded(ctx, e.deliveryCfg.clientFor(channel), target,
-			body, e.deliveryCfg.ssrfGuardFor(channel), nil)
+			body, e.deliveryCfg.ssrfGuardFor(channel), deliveryHeaders(nil, n.ID()))
 		res.ProviderStatus = channel + "_webhook"
 		return res
 
@@ -294,7 +294,7 @@ func (e *Engine) deliverChatops(ctx context.Context, ntf map[string]any, channel
 	text := renderNotificationText(ntf, payload, "")
 	proxyChannel := e.deliveryCfg.chatopsProxyChannel(utils.StrVal(channel, "platform"))
 	res := postWebhookGuarded(ctx, e.deliveryCfg.clientFor(proxyChannel), webhookURL,
-		map[string]any{"text": text}, e.deliveryCfg.ssrfGuardFor(proxyChannel), headers)
+		map[string]any{"text": text}, e.deliveryCfg.ssrfGuardFor(proxyChannel), deliveryHeaders(headers, model.WrapNotification(ntf).ID()))
 	res.ProviderStatus = utils.StrVal(channel, "platform") + "_chatops"
 	return res
 }

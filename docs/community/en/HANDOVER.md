@@ -5,10 +5,18 @@
 | Task | Where to go in the web UI | What the CSV contains |
 |---|---|---|
 | Inspect monitoring events | **Alerts → Shift report** | Alerts by receipt time, including messages and labels. Status, severity and integration filters from the list apply |
-| Find outstanding incidents | **Alerts → Shift handover** | Group episodes for the selected team, including incidents already open at the start. Alert list filters do not apply |
+| Find outstanding incidents | **Alerts → Shift handover** | Group episodes in the selected scope, including incidents already open at the start. Alert list filters do not apply |
 | Reconcile losses | [Business impact](BUSINESS_IMPACT.md) | Estimates for one currency and period. Requires financial access |
 
 Enter times in your profile time zone. The start is inclusive and the end exclusive. For a Monday 20:00 to Tuesday 08:00 shift, select two different dates. An alert received at exactly 08:00 belongs to the next export. A group opened at 19:50 and closed at 20:15 without new alerts appears in the handover even if the event export is empty.
+
+## Select the report scope
+
+**All accessible teams** is the default. It includes accessible teams and unassigned integrations. The CSV includes the team for each episode. Administrators see integration, received alert and open episode counts per team. Click a row label to inspect the same period.
+
+**No team** includes only visible unassigned integrations. Both aggregate views support reading and export. Select **One team** to access notes, tasks and history.
+
+A warning appears when the selected team has no integrations. Open **Integrations → select an integration → Overview**, choose the owning team and save. Clearing the field makes the integration visible to everyone with read access. Moving an integration requires edit rights on both sides. Use Terraform for Terraform-managed integrations. Rebuilt historical reports use the current team.
 
 ## Finish a shift
 

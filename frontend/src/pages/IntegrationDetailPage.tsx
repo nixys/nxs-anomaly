@@ -105,9 +105,12 @@ function OverviewTab({ integration }: { integration: Integration }) {
   const [secret, setSecret] = useState('');
   const secretSet = Boolean(integration.webhook_secret_set);
   const { t } = useI18n();
-  const canEdit = useTeamPermission('edit').forTeam(integration.team_id);
+  const edit = useTeamPermission('edit');
+  const canEdit = edit.forTeam(integration.team_id);
+  const [team, setTeam] = useState<string | null>(integration.team_id || null);
 
   useEffect(() => {
+    setTeam(integration.team_id || null);
     setName(integration.name);
     setGroupBy((integration.group_by ?? []).join(', '));
     setSecret('');
@@ -118,6 +121,7 @@ function OverviewTab({ integration }: { integration: Integration }) {
       id: integration.id,
       body: {
         name,
+        ...(team !== (integration.team_id || null) ? { team_id: team ?? '' } : {}),
         group_by: groupBy
           .split(',')
           .map((part) => part.trim())
@@ -135,6 +139,18 @@ function OverviewTab({ integration }: { integration: Integration }) {
             label={t('common.name')}
             value={name}
             onChange={(event) => setName(event.currentTarget.value)}
+          />
+          <ReferenceSelect
+            resource="teams"
+            label={t('integrations.owningTeam')}
+            description={t('integration.teamChange')}
+            placeholder={t('ops.noTeam')}
+            clearable={edit.forTeam(null)}
+            allowDeselect={edit.forTeam(null)}
+            value={team}
+            onChange={setTeam}
+            disabled={!canEdit || Boolean(integration.provisioned_by)}
+            error={!edit.forTeam(team) && canEdit ? t('integration.teamDenied') : undefined}
           />
           <TextInput
             label={t('integrations.groupBy')}
@@ -173,7 +189,7 @@ function OverviewTab({ integration }: { integration: Integration }) {
               leftSection={<IconDeviceFloppy size={16} />}
               onClick={save}
               loading={update.isPending}
-              disabled={!canEdit || Boolean(integration.provisioned_by)}
+              disabled={!canEdit || !edit.forTeam(team) || Boolean(integration.provisioned_by)}
             >
               {t('common.save')}
             </Button>

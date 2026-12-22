@@ -4,6 +4,49 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/), and the project follows
 [semantic versioning](https://semver.org/) since 1.0.0.
 
+## [1.15.3] — 2026-12-15
+
+### Added
+
+- CE and EE can select one of two existing on-call schedules in a single `NOTIFY_SCHEDULE` step by weekday, local time and time zone. The worker evaluates the rule each time the step runs. Only administrators can link schedules owned by different teams.
+- Coverage checks follow the hours assigned to each schedule. A missing responder records `schedule_gap` and advances the chain. The other schedule is never used as a fallback.
+
+### Upgrade
+
+- Upgrade all API and worker replicas before enabling `time_window`. Older workers use only `schedule_id`. Restore ordinary schedule steps before rolling back to a version without time routing.
+
+## [1.15.2] — 2026-12-15
+
+### Fixed
+
+- Confine `webhook-source` event reads to the current working directory. Start the sender in the queue directory and pass a relative path such as `pending/event.json`.
+- Generate webhook retry jitter with `crypto/rand` while keeping the existing backoff and `Retry-After` behavior.
+
+## [1.15.1] — 2026-12-15
+
+### Fixed
+
+- Reuse the notification ID as the outbound webhook `Idempotency-Key` after worker recovery. Receivers must deduplicate by this key. It replaces any manually configured value.
+- Use partial PostgreSQL indexes for the retry backlog and due alert groups. Migrations 0044 and 0045 build the indexes concurrently.
+
+### Added
+
+- Retry persisted incoming events on temporary failures with the optional `webhook-source` client. The source retains each event until HTTP 202.
+- Select nodes for the built-in PostgreSQL instance with `postgresql.nodeSelector`. Existing volumes stay on their original storage.
+- Track retries suppressed by the receiver separately from duplicate effects in delivery load tests.
+
+## [1.15.0] — 2026-12-15
+
+### Added
+
+- View and export shift handovers across accessible teams or for unassigned integrations. Administrators can drill down from a per-team overview.
+- Change the owning team of an existing integration in the web UI. The handover warns when a team has no integrations.
+
+### Changed
+
+- Keep financial estimates and currency selection on the business impact page. The handover retains incident priorities, notes and tasks.
+- Align modal headings and form fields and stack paired inputs on narrow screens.
+
 ## [1.14.0] — 2026-12-15
 
 ### Added

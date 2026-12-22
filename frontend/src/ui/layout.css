@@ -173,6 +173,34 @@
 }
 .mantine-Modal-title, .mantine-Drawer-title { line-height: 1.5rem; overflow-wrap: anywhere; }
 .mantine-Modal-close, .mantine-Drawer-close { flex-shrink: 0; }
+/* Dialogs use a 4px rhythm. Leave the headerless command palette edge to edge. */
+.mantine-Modal-content {
+  --nxs-dialog-inset: var(--mantine-spacing-lg);
+  line-height: 1.5rem;
+}
+.mantine-Modal-header {
+  padding: var(--mantine-spacing-md) var(--nxs-dialog-inset);
+  align-items: center;
+}
+.mantine-Modal-title {
+  min-width: 0;
+  font-size: 1.25rem;
+  font-weight: 650;
+  line-height: 1.75rem;
+}
+.mantine-Modal-close { width: 2rem; height: 2rem; }
+.mantine-Modal-body:not(:only-child) {
+  padding: 0 var(--nxs-dialog-inset) var(--nxs-dialog-inset);
+  overflow-wrap: anywhere;
+}
+.mantine-Modal-body:not(:only-child) > .mantine-Stack-root { gap: var(--mantine-spacing-md); }
+.mantine-Modal-body .mantine-InputWrapper-root { min-width: 0; max-width: 100%; }
+.mantine-Modal-body .mantine-InputWrapper-label { line-height: 1.25rem; }
+.mantine-Modal-body .mantine-Table-table { font-variant-numeric: tabular-nums; }
+@media (max-width: 36em) {
+  .mantine-Modal-content { --nxs-dialog-inset: var(--mantine-spacing-md); }
+  .mantine-Modal-title { font-size: 1.125rem; line-height: 1.5rem; }
+}
 @media (pointer: coarse) {
   .mantine-Modal-close, .mantine-Drawer-close { min-width: 44px; min-height: 44px; }
 }
@@ -191,7 +219,6 @@
 .mantine-InputWrapper-description,
 .mantine-InputWrapper-error { line-height: 1rem; }
 
-.mantine-Modal-body .mantine-InputWrapper-root { max-width: 100%; }
 @media (max-width: 36em) {
   .nxs-form-row > .mantine-InputWrapper-root { flex: 1 1 100% !important; }
 }

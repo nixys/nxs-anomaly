@@ -212,13 +212,42 @@ api -X POST "$API/api/v1/escalation-chains" -d '{
 }'
 ```
 
+### TeamX during working hours, TeamS at night and on weekends
+
+As an administrator, open **Escalation chains → Edit steps**, select a single `NOTIFY_SCHEDULE` step and enable **Select schedule by time**. Choose the existing TeamX schedule under **During these hours** and TeamS under **All other times**. Save the chain and assign it to the TeamX integration route. Use **Who this pages now** to check without sending an alert. Replace both schedule IDs in this API example.
+
+```json
+{
+  "kind": "NOTIFY_SCHEDULE",
+  "schedule_id": "sch_team_x",
+  "time_window": {
+    "timezone": "Asia/Novosibirsk",
+    "days": ["mon", "tue", "wed", "thu", "fri"],
+    "start": "09:00",
+    "end": "18:00",
+    "outside_schedule_id": "sch_team_s"
+  }
+}
+```
+
+TeamX covers weekdays from 09:00 inclusive until 18:00 exclusive in Novosibirsk. TeamS covers all remaining hours. Empty days mean every day. Overnight windows belong to the day they start. Each execution uses the current time, including after waits or repeats. Overrides and rotations come from the selected schedule. No shifts need to be copied.
+
+Only an administrator can link schedules across teams or transfer a schedule used by a timed step to another team. Routing does not change incident ownership or grant read or ACK permissions. The seven-day coverage check considers only the hours assigned to each schedule. A missing responder records `schedule_gap` and advances to the next step without calling the other schedule.
+
+Check the boundaries in local time. Public holidays follow the usual weekday rules.
+
+| Day | 08:59 | 09:00 | 17:59 | 18:00 |
+| --- | --- | --- | --- | --- |
+| Friday | TeamS | TeamX | TeamX | TeamS |
+| Saturday | TeamS | TeamS | TeamS | TeamS |
+
 ### Every step type
 
 | `kind` | Fields | What it does |
 |---|---|---|
 | `WAIT` | `delay_minutes` | A pause before the next step. The group gets a `next_run_at` and the worker returns to it later |
 | `NOTIFY_USER` | `user_ids`, `notify_policy` | Pages specific people. `notify_policy` (`default`/`important`) picks the recipient's personal policy |
-| `NOTIFY_SCHEDULE` | `schedule_id`, `allow_uncovered` | Pages whoever is on call by the schedule **at the moment the step runs** |
+| `NOTIFY_SCHEDULE` | `schedule_id`, `time_window`, `allow_uncovered` | Pages whoever is on call by the schedule **at the moment the step runs** |
 | `NOTIFY_TEAM` | `team_id` | Pages every member of the team |
 | `NOTIFY_DUTY_USERS` | `team_id`, `fallback_to_all` | Pages whoever has the `on_duty` flag raised |
 | `NOTIFY_EMERGENCY` | `user_id` | The emergency recipient. Without `user_id`, `emergency_user_id` from the integration's policy is used |

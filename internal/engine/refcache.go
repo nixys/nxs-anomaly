@@ -284,7 +284,7 @@ func (r *refSet) requirePaging(chains, scheds, teams, users *map[string]map[stri
 		for _, step := range asMaps((*chains)[id]["steps"]) {
 			userIDs = append(userIDs, anyToStringSlice(step["user_ids"])...)
 			userIDs = append(userIDs, utils.StrVal(step, "user_id"))
-			schedIDs = append(schedIDs, utils.StrVal(step, "schedule_id"))
+			schedIDs = append(schedIDs, utils.StrVal(step, "schedule_id"), outsideScheduleID(step))
 			teamIDs = append(teamIDs, utils.StrVal(step, "team_id"))
 		}
 	}

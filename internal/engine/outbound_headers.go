@@ -28,6 +28,7 @@ const maxOutboundHeaders = 16
 // configuration set them would either be ignored by net/http or produce a
 // request whose framing disagrees with its body.
 var reservedOutboundHeaders = map[string]bool{
+	"Idempotency-Key":   true,
 	"Host":              true,
 	"Content-Length":    true,
 	"Content-Type":      true,
@@ -134,4 +135,23 @@ func outboundHeaderNames(raw any) []string {
 func hasOutboundHeaders(raw any) bool {
 	m, _ := raw.(map[string]any)
 	return len(m) > 0
+}
+
+// deliveryHeaders owns the per-request map returned by resolveOutboundHeaders.
+// A reclaimed claim has the same persisted notification ID. A new escalation
+// gets a new ID even for the same group and target. The internal dedupe key
+// can contain webhook credentials and must never be sent.
+func deliveryHeaders(headers map[string]string, id string) map[string]string {
+	if headers == nil {
+		headers = make(map[string]string, 1)
+	}
+	for name := range headers {
+		if http.CanonicalHeaderKey(name) == "Idempotency-Key" {
+			delete(headers, name)
+		}
+	}
+	if id != "" {
+		headers["Idempotency-Key"] = id
+	}
+	return headers
 }

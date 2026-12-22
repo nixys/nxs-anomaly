@@ -1,4 +1,3 @@
-import { currencies } from './impact-currencies';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useQuery, useMutation } from '@tanstack/react-query';
@@ -11,6 +10,7 @@ import {
   Modal,
   Paper,
   Select,
+  SimpleGrid,
   Stack,
   Table,
   Text,
@@ -57,38 +57,36 @@ function Board() {
   const { identity } = useOptionalAuth() ?? {};
   const [params] = useSearchParams();
   const [team, setTeam] = useState<string | null>(params.get('team_id'));
+  const [scope, setScope] = useState(team ? 'team' : 'all');
   const [start, setStart] = useState(
     () => params.get('from') || new Date(Math.floor(Date.now() / 60000) * 60000 - 43200000).toISOString(),
   );
   const [end, setEnd] = useState(
     () => params.get('to') || new Date(Math.ceil(Date.now() / 60000) * 60000).toISOString(),
   );
-  const [currency, setCurrency] = useState('RUB');
   const [note, setNote] = useState('');
   const [tasks, setTasks] = useState('');
+  const selectScope = (value: string, id: string | null = null) => {
+    setScope(value);
+    setTeam(id);
+    setNote('');
+    setTasks('');
+  };
   const from = toIso(start, timeZone),
     to = toIso(end, timeZone);
   const valid = Date.parse(from) < Date.parse(to);
   const query = useQuery({
-    queryKey: ['handover', identity?.id, team, from, to],
-    queryFn: ({ signal }) => api.get<Report>('/api/v1/handovers', { team_id: team, from, to }, signal),
-    enabled: !!team && valid,
-    retry: false,
-    gcTime: 0,
-  });
-  const costs = useQuery({
-    queryKey: ['business-impact', 'shift', identity?.id, team, from, to, currency],
+    queryKey: ['handover', identity?.id, scope, team, from, to],
     queryFn: ({ signal }) =>
-      api.get<components['schemas']['ImpactReport']>(
-        '/api/v1/business-impact',
-        { team_id: team, from, to, currency },
+      api.get<Report>(
+        '/api/v1/handovers',
+        { ...(scope === 'team' ? { team_id: team } : { scope }), from, to },
         signal,
       ),
-    enabled: !!identity?.business_impact && !!team && valid && Date.parse(from) < Date.now(),
+    enabled: (scope !== 'team' || !!team) && valid,
     retry: false,
     gcTime: 0,
   });
-  const money = (v: number) => new Intl.NumberFormat(locale, { style: 'currency', currency }).format(v / 100);
   const save = useMutation({
     mutationFn: (body: Partial<Entry> & { accept?: boolean }) => api.post('/api/v1/handovers', body),
     onSuccess: async (_, body) => {
@@ -103,6 +101,7 @@ function Board() {
   const date = (v: string) => new Date(v).toLocaleString(locale, { timeZone });
   const headers = [
     t('common.title'),
+    ...(scope === 'all' ? [t('impact.team')] : []),
     t('common.severity'),
     t('ops.priority'),
     t('ops.in'),
@@ -112,6 +111,7 @@ function Board() {
   ];
   const line = (row: Report['rows'][number]) => [
     row.title,
+    ...(scope === 'all' ? [row.team_name || row.team_id || t('ops.noTeam')] : []),
     row.severity,
     row.business?.priority || '—',
     row.carried ? t('ops.in') : t('ops.new'),
@@ -119,21 +119,29 @@ function Board() {
     row.ack ? date(row.ack) : '—',
     row.closed ? date(row.closed) : t('ops.out'),
   ];
-  const finance = (a: string, b: string) =>
-    '/business-impact?' + new URLSearchParams({ team_id: team ?? '', from: a, to: b, currency });
   return (
     <Stack>
-      <Group grow>
-        <ReferenceSelect
-          resource="teams"
-          label={t('impact.team')}
-          value={team}
-          onChange={(v) => {
-            setTeam(v);
-            setNote('');
-            setTasks('');
-          }}
+      <SimpleGrid className="nxs-field-grid" type="container" cols={{ base: 1, '32rem': 2 }}>
+        <Select
+          style={{ gridColumn: scope === 'team' ? undefined : '1 / -1' }}
+          label={t('ops.scope')}
+          data={[
+            { value: 'all', label: t('ops.allTeams') },
+            { value: 'unassigned', label: t('ops.noTeam') },
+            { value: 'team', label: t('ops.oneTeam') },
+          ]}
+          value={scope}
+          allowDeselect={false}
+          onChange={(v) => v && selectScope(v)}
         />
+        {scope === 'team' && (
+          <ReferenceSelect
+            resource="teams"
+            label={t('impact.team')}
+            value={team}
+            onChange={(v) => selectScope('team', v)}
+          />
+        )}
         <TextInput
           label={t('alerts.begin')}
           type="datetime-local"
@@ -146,10 +154,13 @@ function Board() {
           value={toLocalInput(end, timeZone)}
           onChange={(e) => setEnd(e.currentTarget.value)}
         />
-      </Group>
+      </SimpleGrid>
       <Text size="xs">
         {timeZone} · {t('ops.interval')}
       </Text>
+      {scope !== 'team' && (
+        <Text size="sm" c="dimmed">{t('ops.readOnly')}</Text>
+      )}
       {!valid && <Alert color="red">{t('alerts.invalidRange')}</Alert>}
       {query.isLoading && <Text>{t('common.loading')}</Text>}
       {(query.error || save.error) && (
@@ -168,6 +179,7 @@ function Board() {
       )}
       {r && (
         <>
+          {team && r.integrations === 0 && <Alert color="yellow">{t('ops.noSources')}</Alert>}
           <Paper p="sm" withBorder>
             <Text fw={600}>
               {t('alerts.title')} {r.alerts} · {t('ops.in')} {r.carried} · {t('ops.new')}{' '}
@@ -180,31 +192,39 @@ function Board() {
               {r.closed ? r.resolve_seconds + ' s' : '—'}
             </Text>
           </Paper>
-          {identity?.business_impact && (
-            <Group>
-              <Select
-                w={110}
-                allowDeselect={false}
-                label={t('impact.currency')}
-                value={currency}
-                onChange={(v) => v && setCurrency(v)}
-                data={currencies}
-              />
-              {costs.data && (
-                <>
-                  <Text>
-                    {t('impact.total')} · {money(costs.data.total)}
-                  </Text>
-                  {Date.parse(to) >= Date.now() && (
-                    <Text>
-                      {t('impact.current', { currency })} ·{' '}
-                      {money(costs.data.rows.reduce((n, x) => n + x.current_rate, 0))}
-                    </Text>
-                  )}
-                </>
-              )}
-              {costs.error && <Text c="dimmed">{t('impact.error')}</Text>}
-            </Group>
+          {identity?.permissions.admin && r.overview && (
+            <>
+              <Text fw={600}>{t('ops.overview')}</Text>
+              <Table.ScrollContainer minWidth={480}>
+                <Table>
+                  <Table.Thead>
+                    <Table.Tr>
+                      <Table.Th>{t('impact.team')}</Table.Th>
+                      <Table.Th>{t('integrations.title')}</Table.Th>
+                      <Table.Th>{t('alerts.title')}</Table.Th>
+                      <Table.Th>{t('ops.out')}</Table.Th>
+                    </Table.Tr>
+                  </Table.Thead>
+                  <Table.Tbody>
+                    {r.overview.map((item) => (
+                      <Table.Tr key={item.team_id}>
+                        <Table.Td>
+                          <Anchor
+                            component="button"
+                            onClick={() => item.team_id ? selectScope('team', item.team_id) : selectScope('unassigned')}
+                          >
+                            {item.name || item.team_id || t('ops.noTeam')}
+                          </Anchor>
+                        </Table.Td>
+                        <Table.Td>{item.integrations}</Table.Td>
+                        <Table.Td>{item.alerts}</Table.Td>
+                        <Table.Td>{item.open}</Table.Td>
+                      </Table.Tr>
+                    ))}
+                  </Table.Tbody>
+                </Table>
+              </Table.ScrollContainer>
+            </>
           )}
           <Group>
             <Button
@@ -218,11 +238,6 @@ function Board() {
             >
               {t('impact.export')}
             </Button>
-            {identity?.business_impact && (
-              <Anchor component={Link} to={finance(from, to)}>
-                {t('impact.title')}
-              </Anchor>
-            )}
           </Group>
           <Table.ScrollContainer minWidth={720}>
             <Table>
@@ -252,7 +267,7 @@ function Board() {
               </Table.Tbody>
             </Table>
           </Table.ScrollContainer>
-          {identity?.permissions.respond && (
+          {team && identity?.permissions.respond && (
             <>
               <Textarea
                 label={t('ops.note')}
@@ -269,7 +284,7 @@ function Board() {
                 loading={save.isPending}
                 onClick={() =>
                   save.mutate({
-                    team_id: team!,
+                    team_id: team,
                     from,
                     to,
                     note,
@@ -285,8 +300,8 @@ function Board() {
               </Button>
             </>
           )}
-          <Text fw={600}>{t('ops.history')}</Text>
-          {r.history.map((h) => (
+          {team && <Text fw={600}>{t('ops.history')}</Text>}
+          {team && r.history.map((h) => (
             <Paper
               withBorder
               p="sm"
@@ -329,11 +344,6 @@ function Board() {
                   >
                     {t('alerts.shift')}
                   </Button>
-                  {identity?.business_impact && (
-                    <Anchor component={Link} to={finance(h.from, h.to)}>
-                      {t('impact.title')}
-                    </Anchor>
-                  )}
                   {h.accepted_by ? (
                     <Text>
                       {t('ops.accepted')} {h.accepted_by} · {date(h.accepted_at!)}

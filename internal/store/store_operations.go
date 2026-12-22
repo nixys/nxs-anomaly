@@ -14,9 +14,9 @@ type OperationsStore interface {
 	ImpactBadges(context.Context, []string, time.Time, time.Time) (map[string]Badge, error)
 	ActiveServices(context.Context) ([]string, error)
 	DispatchImpact(context.Context, string, bool, map[string][]map[string]any) error
-	ShiftAlertCount(context.Context, string, time.Time, time.Time) (int, error)
+	ShiftTeams(context.Context, []string, time.Time, time.Time) ([]ShiftTeam, error)
 	LastHandover(context.Context, string, string, time.Time) (time.Time, error)
-	ShiftGroups(context.Context, string, time.Time, time.Time) ([]map[string]any, error)
+	ShiftGroups(context.Context, []string, time.Time, time.Time) ([]map[string]any, error)
 	Handovers(context.Context, string) ([]Handover, error)
 	SaveHandover(context.Context, Handover, []map[string]any, AuditEvent) (bool, error)
 }
@@ -131,11 +131,33 @@ type Handover struct {
 	Summary    string     `json:"summary"`
 }
 
-func (s *pgStore) ShiftAlertCount(ctx context.Context, team string, from, to time.Time) (int, error) {
-	var n int
-	err := s.pool.QueryRow(ctx, `SELECT count(*) FROM nxs_anomaly_alerts a JOIN nxs_anomaly_integrations i ON i.id=a.integration_id
- WHERE i.team_id=$1 AND i.deleted_at IS NULL AND a.received_at >= $2 AND a.received_at < $3`, team, from, to).Scan(&n)
-	return n, err
+type ShiftTeam struct {
+	ID           string `json:"team_id"`
+	Name         string `json:"name"`
+	Integrations int    `json:"integrations"`
+	Alerts       int    `json:"alerts"`
+	Open         int    `json:"open"`
+}
+
+// nil allows every team. The empty ID represents live integrations without an owner.
+func (s *pgStore) ShiftTeams(ctx context.Context, allowed []string, from, to time.Time) ([]ShiftTeam, error) {
+	rows, err := s.pool.Query(ctx, `WITH owners AS (
+ SELECT id,name FROM nxs_anomaly_teams WHERE $1::text[] IS NULL OR id=ANY($1)
+ UNION ALL SELECT '', '' WHERE $1::text[] IS NULL OR ''=ANY($1)
+ ), sources AS (
+ SELECT i.id, o.id AS owner FROM owners o JOIN nxs_anomaly_integrations i ON coalesce(i.team_id,'')=o.id
+ WHERE i.deleted_at IS NULL
+ ), totals AS (
+ SELECT s.owner,count(*) AS alerts FROM sources s JOIN nxs_anomaly_alerts a ON a.integration_id=s.id
+ WHERE a.received_at >= $2 AND a.received_at < $3 GROUP BY s.owner
+ )
+ SELECT o.id,o.name,count(s.id),coalesce(t.alerts,0),0
+ FROM owners o LEFT JOIN sources s ON s.owner=o.id LEFT JOIN totals t ON t.owner=o.id
+ GROUP BY o.id,o.name,t.alerts ORDER BY o.name,o.id`, allowed, from, to)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[ShiftTeam])
 }
 
 func (s *pgStore) LastHandover(ctx context.Context, team, id string, since time.Time) (time.Time, error) {
@@ -144,12 +166,12 @@ func (s *pgStore) LastHandover(ctx context.Context, team, id string, since time.
 	return t, err
 }
 
-func (s *pgStore) ShiftGroups(ctx context.Context, team string, from, to time.Time) ([]map[string]any, error) {
-	rows, err := s.pool.Query(ctx, `SELECT jsonb_build_object('id',g.id,'title',g.data->>'title','severity',g.severity,'created_at',g.data->>'created_at',
+func (s *pgStore) ShiftGroups(ctx context.Context, teams []string, from, to time.Time) ([]map[string]any, error) {
+	rows, err := s.pool.Query(ctx, `SELECT jsonb_build_object('team_id',coalesce(i.team_id,''),'id',g.id,'title',g.data->>'title','severity',g.severity,'created_at',g.data->>'created_at',
  'resolved_at',g.resolved_at,'acknowledged_at',g.acknowledged_at,'logs',g.data->'logs')
  FROM nxs_anomaly_alert_groups g JOIN nxs_anomaly_integrations i ON i.id=g.integration_id
- WHERE i.team_id=$1 AND i.deleted_at IS NULL AND (g.resolved_at IS NULL OR g.resolved_at >= $2)
- AND (g.data->>'created_at')::timestamptz < $3 ORDER BY g.created_at,g.id`, team, from, to)
+ WHERE coalesce(i.team_id,'')=ANY($1::text[]) AND i.deleted_at IS NULL AND (g.resolved_at IS NULL OR g.resolved_at >= $2)
+ AND (g.data->>'created_at')::timestamptz < $3 ORDER BY g.created_at,g.id`, teams, from, to)
 	if err != nil {
 		return nil, err
 	}

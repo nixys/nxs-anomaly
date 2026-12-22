@@ -266,7 +266,13 @@ func (e *Engine) sanitizeStep(ctx context.Context, raw any, index int) (map[stri
 		// that failure is silent at the moment it matters. Attaching one to a
 		// chain therefore requires the caller to say so explicitly.
 		allowUncovered := utils.BoolVal(m, "allow_uncovered", false)
-		if schedID != "" {
+		step["schedule_id"] = schedID
+		step["allow_uncovered"] = allowUncovered
+		if m["time_window"] != nil {
+			if err := e.setScheduleRoute(ctx, step, m); err != nil {
+				return nil, err
+			}
+		} else if schedID != "" {
 			if err := e.ensureSchedulesExist(ctx, []string{schedID}); err != nil {
 				return nil, err
 			}
@@ -276,8 +282,6 @@ func (e *Engine) sanitizeStep(ctx context.Context, raw any, index int) (map[stri
 				}
 			}
 		}
-		step["schedule_id"] = schedID
-		step["allow_uncovered"] = allowUncovered
 
 	case StepNotifyTeam:
 		teamID := utils.StrVal(m, "team_id")
