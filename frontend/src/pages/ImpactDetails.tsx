@@ -83,6 +83,8 @@ export function ImpactSettings({
             value={s.promql ?? ''}
             onChange={(e) => set({ ...s, promql: e.currentTarget.value })}
           />
+          <Select clearable label={t('orders.unit')} value={s.order_unit||null} data={['counter','per_second']}
+            onChange={v=>set({...s,order_unit:v==='counter'||v==='per_second'?v:undefined})}/>
           {rules.map((r, i) => (
             <Paper key={i} p="sm" withBorder>
               <Stack>
@@ -387,4 +389,69 @@ export function ImpactSummary({
       </Stack>
     </Paper>
   );
+}
+
+export function OrderPanel({row,money}:{row:Row;money:(n:number)=>string}) {
+  type Result=components['schemas']['OrderResult'];
+  const {t}=useI18n();
+  const [open,setOpen]=useState(false);
+  const [margin,setMargin]=useState(0);
+  const [delayed,setDelayed]=useState(0);
+  const [refunds,setRefunds]=useState(0);
+  const [weeks,setWeeks]=useState('');
+  const query=useMutation({
+    mutationFn:(save:boolean)=>api.post<Result>('/api/v1/business-impact/orders',{
+      outage_id:row.id,input:save?{revision:revision,margin:Math.round(margin*100),delayed,refunds,
+        promotions:weeks.trim()?weeks.split(',').map(Number):[]}:undefined}),
+    onSuccess:({evidence})=>{
+      const v=evidence.input;
+      setRevision(v.revision);setMargin(v.margin/100);setDelayed(v.delayed);setRefunds(v.refunds);setWeeks(v.promotions?.join(',')??'');
+    }
+  });
+  const [revision,setRevision]=useState(0);
+  const r=query.data;
+  const samples = r?.evidence.samples ?? [];
+  const current = samples.find((sample) => sample.week === 0);
+  const peers = Array.from({ length: 6 }, (_, index) => {
+    const week = index + 1;
+    const sample = samples.find((v) => v.week === week);
+    const reason = !sample ? t('reconcile.absent')
+      : r?.evidence.input.promotions?.includes(week) ? t('reconcile.promo')
+      : sample.status === 'excluded' ? t('reconcile.excluded')
+      : sample.status !== 'complete' || sample.orders == null ? t('reconcile.incomplete')
+      : sample.version !== current?.version || sample.unit !== current?.unit ? t('reconcile.different') : '';
+    return { week, sample, reason };
+  });
+  const e=r?.estimate;
+  return <>
+    <Button size="xs" variant="subtle" onClick={()=>{setOpen(true);query.mutate(false);}}>{t('orders.title')}</Button>
+    <Modal opened={open} onClose={()=>setOpen(false)} title={t('orders.title')}>
+      <Stack>
+        <Text>{t('orders.tariff')} · {money(row.cost)}</Text>
+        {query.error && <Alert color="red">{String(query.error)}</Alert>}
+        {r && <>
+          <Text>{t('orders.selected')} · {t(`orders.${r.selected}`)} · {money(r.amount??row.cost)}</Text>
+          <Text size="sm">PromQL · {r.evidence.timezone} · {current?.unit}</Text>
+          <code style={{overflowWrap:'anywhere'}}>{r.evidence.promql || current?.version || '—'}</code>
+          <Text>{t('reconcile.measured')} · {current?.orders ?? '—'}</Text>
+          <Text>{t('reconcile.eligible')} · {peers.filter((v) => !v.reason).length} / 6</Text>
+          {peers.map(({week, sample, reason}) => <Text key={week} size="xs" c={reason ? 'dimmed' : undefined}>
+            −{week} · {sample && <>{sample.from} – {sample.to} · </>}{reason || sample?.orders}
+          </Text>)}
+          {r.selected==='tariff' && <Text>{t('orders.fallback')}</Text>}
+          {e && <>
+            <Text>{t('orders.orders')} · {money(e.amount)} ({money(e.low)} – {money(e.high)})</Text>
+            <Text>{t('orders.baseline')} · {e.expected.toFixed(2)} / {e.actual.toFixed(2)}</Text>
+            <Text>{t('orders.error')} · {e.mae.toFixed(2)} (n={e.count})</Text>
+          </>}
+          <details><summary>{t('orders.data')}</summary><pre style={{whiteSpace:'pre-wrap'}}>{JSON.stringify(r.evidence,null,2)}</pre></details>
+          <NumberInput min={0} decimalScale={2} label={t('orders.margin')} value={margin} onChange={v=>setMargin(Number(v))}/>
+          <NumberInput min={0} allowDecimal={false} label={t('orders.delayed')} value={delayed} onChange={v=>setDelayed(Number(v))}/>
+          <NumberInput min={0} allowDecimal={false} label={t('orders.refunds')} value={refunds} onChange={v=>setRefunds(Number(v))}/>
+          <TextInput label={t('orders.skip')} value={weeks} onChange={e=>setWeeks(e.currentTarget.value)}/>
+          <Button disabled={!margin} onClick={()=>query.mutate(true)}>{t('work.save')}</Button>
+        </>}
+      </Stack>
+    </Modal>
+  </>;
 }

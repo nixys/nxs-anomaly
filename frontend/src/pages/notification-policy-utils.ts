@@ -1,6 +1,6 @@
 import { POLICY_NAMES, type NotificationPolicies, type PolicyStep } from '../api/types';
 
-export type Profile = { email: string; telegram_id: string; phone: string };
+export type Profile = { max_id?: string; email: string; telegram_id: string; phone: string };
 
 export const EMPTY_STEP: PolicyStep = { channel: 'telegram', target: '', wait_minutes: 5 };
 
@@ -11,6 +11,7 @@ export const EMPTY_STEP: PolicyStep = { channel: 'telegram', target: '', wait_mi
  * or the matching profile field.
  */
 export function policyStepIssue(step: PolicyStep, profile: Profile): string | null {
+  if (step.channel === 'max') return profile.max_id?.trim() && !step.target.trim() ? null : 'MAX ID';
   if (step.target.trim()) return null;
   switch (step.channel) {
     case 'webhook':

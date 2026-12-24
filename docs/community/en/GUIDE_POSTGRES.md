@@ -38,3 +38,9 @@ SELECT version FROM nxs_anomaly_schema_migrations ORDER BY version DESC LIMIT 1;
 Read /health and verify `db_ok`, then create a test group and confirm the worker advances its chain. For connection errors inspect DNS, pg_hba.conf, TLS trust and the Secret used by both pods. Periodically test restoring backups into an isolated database.
 
 [Back up and restore PostgreSQL](BACKUP_RESTORE.md) · [Integration catalogue](INTEGRATIONS.md)
+
+## PostgreSQL cluster and PgBouncer
+
+Point PgBouncer at the writable service for the current primary. Use the pooler address in the DSN for API and worker. Use `pool_mode = session`. Migrations and workers rely on session locks and the worker also uses `LISTEN`. Transaction and statement pooling are incompatible with these operations.
+
+If the pooler rejects the `statement_timeout` startup parameter, set `NXS_ANOMALY_DB_STATEMENT_TIMEOUT_SECONDS=0` on both services and check server timeout policy. Size the [connection budget](SETUP.md) across all replicas with headroom for rolling upgrades. After a primary switch, verify API and worker readiness, ingest a fresh event and check delivery and [queue drain](CAPACITY.md).

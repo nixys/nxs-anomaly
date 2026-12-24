@@ -93,6 +93,9 @@ func (e *Engine) CreateIntegration(ctx context.Context, payload map[string]any) 
 				"created_at":          ts,
 				"updated_at":          ts,
 			}
+			if err := setTechnicalService(integration, payload); err != nil {
+				return nil, err
+			}
 			stampProvisioner(ctx, integration)
 			state.Integrations[integration["id"].(string)] = integration
 			e.auditIn(state, ctx, AuditCreate, "integration", integration["id"].(string), auditFields(payload, nil))
@@ -167,8 +170,15 @@ func (e *Engine) UpdateIntegration(ctx context.Context, integID string, payload 
 			if err := guardProvisioned(ctx, "integrations", integ); err != nil {
 				return nil, err
 			}
-			if teamIDSet {
+			if teamIDSet && integ["team_id"] != teamID {
 				integ["team_id"] = teamID
+				delete(integ, "incident_rule_history")
+				if service, ok := integ["technical_service"].(map[string]any); ok {
+					delete(service, "incident_rule")
+				}
+			}
+			if err := setTechnicalService(integ, payload); err != nil {
+				return nil, err
 			}
 			if v, ok := payload["name"]; ok {
 				integ["name"] = fmt.Sprintf("%v", v)

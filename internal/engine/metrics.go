@@ -35,6 +35,7 @@ type MetricsSink interface {
 	// by stage (deliveries, retries, dead_letter). A non-zero value means a task
 	// crashed but the worker process survived.
 	IncWorkerPanic(stage string)
+	IncRouteShadow(result string)
 	// SetDutyAttendance reports how many of the people currently on call have
 	// not confirmed the shift, out of how many are on call. Coverage answers
 	// whether somebody is assigned; this answers whether they said yes.
@@ -60,6 +61,7 @@ func (noopMetrics) IncDeliveryShortCircuited(string)         {}
 func (noopMetrics) IncNotificationSkipped(string, string)    {}
 func (noopMetrics) IncShiftNotifications(int)                {}
 func (noopMetrics) SetScheduleCoverage(int, int)             {}
+func (noopMetrics) IncRouteShadow(string)                    {}
 func (noopMetrics) IncWorkerPanic(string)                    {}
 func (noopMetrics) SetDutyAttendance(int, int)               {}
 func (noopMetrics) IncRetentionDeleted(string, int)          {}

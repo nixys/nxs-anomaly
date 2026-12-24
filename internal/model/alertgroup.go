@@ -385,6 +385,14 @@ func (g AlertGroup) MarkResolveNotified(ts string) { g.d.Extra["resolve_notified
 // Optional fields not always present (direct-paging shape, silenced state).
 func (g AlertGroup) Description() string     { return utils.StrVal(g.d.Extra, "description") }
 func (g AlertGroup) IntegrationType() string { return utils.StrVal(g.d.Extra, "integration_type") }
+func (g AlertGroup) SetServiceLinks(links string) {
+	if links != "" {
+		g.d.Extra["service_links"] = links
+	} else {
+		delete(g.d.Extra, "service_links")
+	}
+}
+func (g AlertGroup) ServiceLinks() string    { return utils.StrVal(g.d.Extra, "service_links") }
 func (g AlertGroup) IntegrationName() string { return utils.StrVal(g.d.Extra, "integration_name") }
 func (g AlertGroup) SilencedAt() string      { return utils.StrVal(g.d.Extra, "silenced_at") }
 func (g AlertGroup) SilencedUntil() string   { return utils.StrVal(g.d.Extra, "silenced_until") }
@@ -435,6 +443,8 @@ func (g AlertGroup) EnsureEpisodeID() string {
 
 // StartEpisode begins a new pass through the lifecycle and returns its id.
 func (g AlertGroup) StartEpisode() string {
+	delete(g.d.Extra, "incident_job")
+	delete(g.d.Extra, "coordinator")
 	id := utils.MakeID("epd")
 	g.d.Extra["episode_id"] = id
 	return id
@@ -533,6 +543,7 @@ func (g AlertGroup) AppendLogBy(actor authz.Actor, eventType, message string, da
 	}
 	entry := map[string]any{
 		"id":         utils.MakeID("log"),
+		"episode_id": g.EpisodeID(),
 		"type":       eventType,
 		"message":    message,
 		"data":       data,
@@ -557,6 +568,7 @@ func (g AlertGroup) Acknowledge(ts, message string, actor authz.Actor) error {
 	if g.IsResolved() {
 		return ErrAcknowledgeResolved
 	}
+	delete(g.d.Extra, "incident_job")
 	g.d.Status = StatusAcknowledged
 	g.d.Extra["acknowledged_at"] = ts
 	g.d.Extra["acknowledged_by"] = actorRef(actor)
@@ -570,6 +582,7 @@ func (g AlertGroup) Acknowledge(ts, message string, actor authz.Actor) error {
 // guard: resolving is idempotent and allowed from any state (callers that need
 // to distinguish already-resolved groups check Status first).
 func (g AlertGroup) Resolve(ts, reason string, actor authz.Actor) {
+	delete(g.d.Extra, "incident_job")
 	g.d.Status = StatusResolved
 	g.d.Extra["resolved_at"] = ts
 	g.d.Extra["resolved_by"] = actorRef(actor)
@@ -675,6 +688,7 @@ func (g AlertGroup) Silence(ts, silencedUntil, message string, durationMinutes i
 	if g.IsResolved() {
 		return ErrSilenceResolved
 	}
+	delete(g.d.Extra, "incident_job")
 	g.d.Status = StatusSilenced
 	g.d.Extra["silenced_at"] = ts
 	g.d.Extra["silenced_by"] = actorRef(actor)
@@ -712,3 +726,44 @@ func actorRef(actor authz.Actor) any {
 func (g AlertGroup) AcknowledgedBy() any { return g.d.Extra["acknowledged_by"] }
 func (g AlertGroup) ResolvedBy() any     { return g.d.Extra["resolved_by"] }
 func (g AlertGroup) SilencedBy() any     { return g.d.Extra["silenced_by"] }
+
+func (g AlertGroup) SetCoordinator(decision map[string]any) { g.d.Extra["coordinator"] = decision }
+
+// ArmIncidentJob snapshots an immutable rule revision when an episode starts.
+// A step trigger has no deadline until that step actually executes.
+func (g AlertGroup) ArmIncidentJob(team string, rule map[string]any, ts string) {
+	version := utils.StrVal(rule, "version")
+	if version == "" || team == "" {
+		return
+	}
+	job := map[string]any{"key": g.ID() + "/" + g.EnsureEpisodeID() + "/" + version, "team_id": team, "version": version, "step": utils.IntVal(rule, "step"), "cancel_on": "ack,silence,resolve,reopen,rule_change"}
+	if utils.IntVal(rule, "step") == 0 {
+		at, err := utils.ParseDatetime(ts)
+		if err != nil {
+			return
+		}
+		job["due_at"] = utils.ToISO(at.Add(time.Duration(utils.IntVal(rule, "after_seconds")) * time.Second))
+	}
+	g.d.Extra["incident_job"] = job
+}
+func (g AlertGroup) ReachIncidentStep(step int, ts string) {
+	j, _ := g.d.Extra["incident_job"].(map[string]any)
+	if j != nil && j["due_at"] == nil && utils.IntVal(j, "step") == step {
+		j["due_at"] = ts
+	}
+}
+
+// ResumeSilence ends an operator silence early and attributes the action.
+func (g AlertGroup) ResumeSilence(ts string, actor authz.Actor) bool {
+	if g.Status() != StatusSilenced {
+		return false
+	}
+	g.d.Status = StatusOpen
+	delete(g.d.Extra, "silenced_at")
+	delete(g.d.Extra, "silenced_until")
+	delete(g.d.Extra, "silenced_by")
+	g.RestartEscalation(ts)
+	g.d.UpdatedAt = ts
+	g.AppendLogBy(actor, "unsilenced", "Silence ended by "+actor.Describe(), nil)
+	return true
+}

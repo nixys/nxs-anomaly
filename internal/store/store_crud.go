@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/nixys/nxs-anomaly/internal/authz"
@@ -123,9 +124,18 @@ func (s *pgStore) updateCollections(ctx context.Context, loads []LoadSpec, saveC
 		return nil, err
 	}
 
+	// Keep the advisory lock through the commit, but avoid waiting on
+	// PgBouncer once per collection while other ingests queue behind us.
+	var writes pgx.Batch
 	for _, col := range saveCollections {
-		if err := s.upsertCollection(ctx, tx, col, state.recordsOf(col), baselines[col]); err != nil {
+		if err := queueUpserts(&writes, col, state.recordsOf(col), baselines[col]); err != nil {
 			return nil, fmt.Errorf("save %s: %w", col, err)
+		}
+	}
+
+	if writes.Len() > 0 {
+		if err := tx.SendBatch(ctx, &writes).Close(); err != nil {
+			return nil, fmt.Errorf("save collections: %w", err)
 		}
 	}
 
@@ -175,6 +185,7 @@ func lockedRows(saveCollections []string) map[string]bool {
 }
 
 func (s *pgStore) loadPartialStateTx(ctx context.Context, tx pgx.Tx, loads []LoadSpec, state *State, lockRows map[string]bool) error {
+	var reads pgx.Batch
 	for _, spec := range loads {
 		col := spec.Collection
 		table, ok := EntityTables[col]
@@ -196,39 +207,41 @@ func (s *pgStore) loadPartialStateTx(ctx context.Context, tx pgx.Tx, loads []Loa
 			// in the same order and cannot deadlock.
 			q += " ORDER BY id FOR UPDATE"
 		}
-		rows, err := tx.Query(ctx, q, args...)
-		if err != nil {
-			return fmt.Errorf("load %s: %w", col, err)
-		}
-		recs := make(map[string]Record)
-		for rows.Next() {
-			var id string
-			var dataJSON []byte
-			if err := rows.Scan(&id, &dataJSON); err != nil {
-				rows.Close()
+		reads.Queue(q, args...).Query(func(rows pgx.Rows) error {
+			recs := make(map[string]Record)
+			for rows.Next() {
+				var id string
+				var dataJSON []byte
+				if err := rows.Scan(&id, &dataJSON); err != nil {
+					rows.Close()
+					return err
+				}
+				rec, err := decodeRecord(col, id, dataJSON)
+				if err != nil {
+					rows.Close()
+					return err
+				}
+				recs[id] = rec
+			}
+			rows.Close()
+			if err := rows.Err(); err != nil {
 				return err
 			}
-			rec, err := decodeRecord(col, id, dataJSON)
-			if err != nil {
-				rows.Close()
-				return err
+			if len(recs) >= loadCollectionMaxRows {
+				slog.Warn("collection_load_limit_reached",
+					"collection", col,
+					"rows", len(recs),
+					"threshold", loadCollectionMaxRows,
+				)
 			}
-			recs[id] = rec
-		}
-		rows.Close()
-		if err := rows.Err(); err != nil {
-			return err
-		}
-		if len(recs) >= loadCollectionMaxRows {
-			slog.Warn("collection_load_limit_reached",
-				"collection", col,
-				"rows", len(recs),
-				"threshold", loadCollectionMaxRows,
-			)
-		}
-		state.setRecordsOf(col, recs)
+			state.setRecordsOf(col, recs)
+			return nil
+		})
 	}
-	return nil
+	if reads.Len() == 0 {
+		return nil
+	}
+	return tx.SendBatch(ctx, &reads).Close()
 }
 
 // ReadCollections returns a snapshot of the named collections. Rows are decoded
@@ -502,6 +515,9 @@ func (s *pgStore) deleteAuditedOnce(ctx context.Context, collection, id string, 
 
 // NotEqualFilter wraps a value for a != comparison in CountCollection filters.
 type NotEqualFilter struct{ Value any }
+
+// AfterTimeFilter selects timestamps strictly later than Time.
+type AfterTimeFilter struct{ Time time.Time }
 
 // InOrNullFilter matches rows whose column is one of Values *or* is NULL.
 //

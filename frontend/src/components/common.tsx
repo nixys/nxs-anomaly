@@ -1,3 +1,4 @@
+import { useDisplayFormats } from './AlertTimeZone';
 import {
   ActionIcon,
   Alert,
@@ -300,7 +301,7 @@ export function SeverityBadge({ severity }: { severity: string | undefined }) {
  * reading two different wall clocks.
  */
 export function RelativeTime({ value }: { value: string | null | undefined }) {
-  const { fmt } = useI18n();
+  const fmt = useDisplayFormats();
   if (!value) return <Text c="dimmed">{EMPTY_VALUE}</Text>;
   return (
     <Tooltip label={`${fmt.dateTime(value)} ${fmt.zoneLabel(value)}`} withArrow>
@@ -360,7 +361,7 @@ export function AbsoluteTime({
   /** Off where a whole column shares one zone, stated once in the header. */
   withZone?: boolean;
 }) {
-  const { fmt } = useI18n();
+  const fmt = useDisplayFormats();
   if (!value) return <Text c="dimmed">{EMPTY_VALUE}</Text>;
   return (
     <Tooltip label={`${fmt.dateTime(value)} ${fmt.zoneLabel(value)}`} withArrow>

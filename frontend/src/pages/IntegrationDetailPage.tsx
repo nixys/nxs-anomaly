@@ -1,9 +1,10 @@
-import { ReferenceSelect } from '../components/ReferenceSelect';
+import { ReferenceMultiSelect, ReferenceSelect } from '../components/ReferenceSelect';
 import { useEffect, useState } from 'react';
 import {
   ActionIcon,
   Button,
   Card,
+  Checkbox,
   Group,
   JsonInput,
   MultiSelect,
@@ -21,7 +22,7 @@ import {
 } from '@mantine/core';
 import { IconArrowLeft, IconDeviceFloppy, IconPlus, IconRefresh, IconTrash } from '@tabler/icons-react';
 import { Link, useParams } from 'react-router';
-import { useDebugRoute, useItem, useRotateKey, useUpdate } from '../api/hooks';
+import { useRouteSimulation, useDebugRoute, useItem, useRotateKey, useUpdate } from '../api/hooks';
 import {
   NOTIFICATION_TARGET_TYPES,
   type Integration,
@@ -98,6 +99,7 @@ function OverviewTab({ integration }: { integration: Integration }) {
   const update = useUpdate('integrations');
   const rotate = useRotateKey();
   const [name, setName] = useState(integration.name);
+  const [service, setService] = useState(integration.technical_service);
   const [groupBy, setGroupBy] = useState((integration.group_by ?? []).join(', '));
   // The API never returns the secret, only whether one is set. The field holds
   // a replacement: left empty it changes nothing, so saving the name cannot
@@ -112,6 +114,7 @@ function OverviewTab({ integration }: { integration: Integration }) {
   useEffect(() => {
     setTeam(integration.team_id || null);
     setName(integration.name);
+    setService(integration.technical_service);
     setGroupBy((integration.group_by ?? []).join(', '));
     setSecret('');
   }, [integration]);
@@ -122,6 +125,7 @@ function OverviewTab({ integration }: { integration: Integration }) {
       body: {
         name,
         ...(team !== (integration.team_id || null) ? { team_id: team ?? '' } : {}),
+        ...(service !== integration.technical_service ? { technical_service: service ?? null } : {}),
         group_by: groupBy
           .split(',')
           .map((part) => part.trim())
@@ -158,6 +162,63 @@ function OverviewTab({ integration }: { integration: Integration }) {
             value={groupBy}
             onChange={(event) => setGroupBy(event.currentTarget.value)}
           />
+          <Checkbox
+            label={t('integration.serviceCard')}
+            description={t('integration.serviceHelp')}
+            checked={Boolean(service)}
+            disabled={!canEdit || Boolean(integration.provisioned_by)}
+            onChange={(event) => setService(event.currentTarget.checked
+              ? integration.technical_service ?? { name, criticality: 'P3' }
+              : null)}
+          />
+          {service && (
+            <SimpleGrid cols={{ base: 1, sm: 2 }}>
+              <TextInput label={t('integration.serviceName')} required value={service.name}
+                onChange={(event) => setService({ ...service, name: event.currentTarget.value })} />
+              <Select label={t('integration.serviceTier')} data={['P1', 'P2', 'P3', 'P4']}
+                allowDeselect={false} value={service.criticality}
+                onChange={(value) => {
+                  if (value) setService({ ...service, criticality: value as typeof service.criticality });
+                }} />
+              <TextInput label={t('group.coordRole')} placeholder="coordinator"
+                value={service.coordinator_role ?? ''}
+                onChange={(event) => setService({ ...service, coordinator_role: event.currentTarget.value })} />
+              {!!integration.incident_rule_history?.length && <Select label={t('jobs.restore')} clearable
+                data={integration.incident_rule_history.map(r=>({value:r.version!,label:r.mode+' · '+r.version}))}
+                value={service.restore_rule_version ?? null}
+                onChange={v=>setService({...service,restore_rule_version:v ?? undefined})}/>}
+              <Select disabled={!!service.restore_rule_version} label={t('jobs.mode')} value={service.incident_rule?.mode ?? 'off'} allowDeselect={false}
+                data={(['off','preview','draft'] as const).map(value=>({value,label:t(`jobs.${value}`)}))}
+                onChange={mode=>setService({...service,incident_rule:mode==='draft'||mode==='preview'
+                  ? {...(service.incident_rule ?? {after_seconds:300}),mode,declare_for_team_id:undefined} : null})}/>
+              {!service.restore_rule_version && service.incident_rule && <>
+                {team && team===integration.team_id && integration.technical_service?.incident_rule?.mode==='draft' && service.incident_rule.mode==='draft' &&
+                  <Checkbox label={t('jobs.declare')} checked={service.incident_rule.declare_for_team_id===team}
+                    onChange={ev=>setService({...service,incident_rule:{...service.incident_rule!,declare_for_team_id:ev.currentTarget.checked ? team : undefined}})}/>}
+                <Checkbox label={t('jobs.attach')} checked={!!service.incident_rule.attach_if_unique}
+                  onChange={ev=>setService({...service,incident_rule:{...service.incident_rule!,attach_if_unique:ev.currentTarget.checked}})}/>
+                <ReferenceMultiSelect resource="users" maxValues={20} label={t('jobs.invite')} value={service.incident_rule.invite_user_ids ?? []}
+                  onChange={ids=>setService({...service,incident_rule:{...service.incident_rule!,invite_user_ids:ids}})}/>
+                <Select label={t('jobs.suggestion')} clearable value={service.incident_rule.suggest_category ?? null}
+                  data={(['unknown','action','warning','false_positive','duplicate'] as const).map(value=>({value,label:t(`quality.${value}`)}))}
+                  onChange={v=>setService({...service,incident_rule:{...service.incident_rule!,
+                    suggest_category:(v ?? undefined) as typeof service.incident_rule.suggest_category}})}/>
+                <Select label={t('jobs.when')} value={service.incident_rule.step ? 'step':'time'} allowDeselect={false}
+                  data={['step','time'].map(value=>({value,label:t(value==='time'?'jobs.time':'jobs.step')}))}
+                  onChange={v=>setService({...service,incident_rule:{...service.incident_rule!,
+                    ...(v==='step'?{step:1,after_seconds:undefined}:{after_seconds:300,step:undefined})}})}/>
+                {service.incident_rule.step
+                  ? <NumberInput label={t('jobs.step')} min={1} max={1000} allowDecimal={false} value={service.incident_rule.step}
+                      onChange={v=>setService({...service,incident_rule:{...service.incident_rule!,step:Number(v)||1}})}/>
+                  : <NumberInput label={t('jobs.time')} min={0} max={2592000} allowDecimal={false} value={service.incident_rule.after_seconds}
+                      onChange={v=>setService({...service,incident_rule:{...service.incident_rule!,after_seconds:Number(v)}})}/>}
+              </>}
+              <TextInput label={t('integration.runbook')} type="url" value={service.runbook_url ?? ''}
+                onChange={(event) => setService({ ...service, runbook_url: event.currentTarget.value })} />
+              <TextInput label={t('integration.dashboard')} type="url" value={service.dashboard_url ?? ''}
+                onChange={(event) => setService({ ...service, dashboard_url: event.currentTarget.value })} />
+            </SimpleGrid>
+          )}
           <TextInput
             label={t('integration.webhookSecret')}
             description={
@@ -312,6 +373,8 @@ function RoutesTab({ integration }: { integration: Integration }) {
                 onChange={(event) => patch(index, { name: event.currentTarget.value })}
                 w={200}
               />
+              <TextInput label={t('group.coordRole')} value={route.coordinator_role ?? ''}
+                onChange={(event) => patch(index, { coordinator_role: event.currentTarget.value })} />
               <Select
                 label={t('integration.matchType')}
                 data={['all', 'labels', 'regex']}
@@ -667,6 +730,7 @@ function DebugTab({ integration }: { integration: Integration }) {
           </Group>
         </Stack>
       </Paper>
+      {canAdmin && <RouteComparison key={integration.id} id={integration.id} payload={payload} />}
       {debug.data && (
         <Paper withBorder p="lg">
           <Title order={5} mb="sm">
@@ -676,5 +740,123 @@ function DebugTab({ integration }: { integration: Integration }) {
         </Paper>
       )}
     </Stack>
+  );
+}
+
+function RouteComparison({ id, payload }: { id: string; payload: string }) {
+  const { t } = useI18n();
+  const simulation = useRouteSimulation(id);
+  const [start, setStart] = useState(() => new Date().toISOString().slice(0, 16));
+  const [end, setEnd] = useState('');
+  const [chain, setChain] = useState<string | null>(null);
+  const [failFirst, setFailFirst] = useState(false);
+  const [training, setTraining] = useState(false);
+  const [coord, setCoord] = useState<string | null>(null);
+  const [executor, setExecutor] = useState<string | null>(null);
+  const [coordAck, setCoordAck] = useState('');
+  const [executorAck, setExecutorAck] = useState('');
+  const [stop, setStop] = useState('');
+  const [onlyChanges, setOnlyChanges] = useState(false);
+  const [invalid, setInvalid] = useState(false);
+  const [submitted, setSubmitted] = useState('');
+  const inputs = JSON.stringify([payload, start, end, chain, failFirst, training, coord, executor, coordAck, executorAck, stop]);
+  const result = submitted === inputs ? simulation.data : undefined;
+
+  function compare() {
+    try {
+      const event = JSON.parse(payload);
+      if (!event || Array.isArray(event) || typeof event !== 'object' || !start) {
+        setInvalid(true);
+        return;
+      }
+      setInvalid(false);
+      setSubmitted(inputs);
+      simulation.mutate({
+        at: new Date(start + 'Z').toISOString(),
+        until: !training && end ? new Date(end + 'Z').toISOString() : undefined,
+        event,
+        candidate_chain_id: training ? undefined : chain || undefined,
+        fail_first: !training && failFirst,
+        training: training ? {
+          confirm: true,
+          coordinator: coord || '',
+          executor: executor || '',
+          coordinator_ack_at: coordAck ? new Date(coordAck + 'Z').toISOString() : undefined,
+          executor_ack_at: executorAck ? new Date(executorAck + 'Z').toISOString() : undefined,
+          stop_at: stop ? new Date(stop + 'Z').toISOString() : undefined,
+        } : undefined,
+      });
+    } catch {
+      setInvalid(true);
+    }
+  }
+
+  return (
+    <Paper withBorder p="lg">
+      <Stack>
+        <Title order={5}>{t('simulation.heading')}</Title>
+        <Text size="sm">{t('simulation.hint')}</Text>
+        <SimpleGrid cols={{ base: 1, md: 3 }}>
+          <TextInput type="datetime-local" label={t('simulation.start')} value={start}
+            onChange={(e) => setStart(e.currentTarget.value)} />
+          {!training && <>
+          <TextInput type="datetime-local" label={t('simulation.end')} value={end}
+            onChange={(e) => setEnd(e.currentTarget.value)} />
+          <ReferenceSelect resource="escalation-chains" label={t('simulation.alternative')}
+            clearable searchable value={chain} onChange={setChain} />
+          </>}
+          {training && <>
+            <ReferenceSelect resource="users" label={t('simulation.coord')} value={coord} onChange={setCoord} searchable />
+            <ReferenceSelect resource="users" label={t('simulation.executor')} value={executor} onChange={setExecutor} searchable />
+            <TextInput type="datetime-local" label={t('simulation.coordAck')} value={coordAck} onChange={(e) => setCoordAck(e.currentTarget.value)} />
+            <TextInput type="datetime-local" label={t('simulation.executorAck')} value={executorAck} onChange={(e) => setExecutorAck(e.currentTarget.value)} />
+            <TextInput type="datetime-local" label={t('simulation.stop')} value={stop} onChange={(e) => setStop(e.currentTarget.value)} />
+          </>}
+        </SimpleGrid>
+        <Checkbox label={t('simulation.training')} checked={training} onChange={(e) => {
+          setTraining(e.currentTarget.checked);
+          setOnlyChanges(false);
+        }} />
+        {!training && <Checkbox label={t('simulation.fail')} checked={failFirst} onChange={(e) => setFailFirst(e.currentTarget.checked)} />}
+        <Group>
+          <Button disabled={training && (!coord || !executor || coord === executor)} loading={simulation.isPending} onClick={compare}>
+            {training ? t('simulation.drill') : t('simulation.run')}
+          </Button>
+          {!training && (chain || failFirst) && <Checkbox label={t('simulation.differences')} checked={onlyChanges}
+            onChange={(e) => setOnlyChanges(e.currentTarget.checked)} />}
+        </Group>
+        {invalid && <Text role="alert">{t('simulation.invalid')}</Text>}
+        {simulation.error && submitted === inputs && <Text role="alert">{simulation.error.message}</Text>}
+        {result && (
+          <>
+            <Text size="sm">{[result.route_reason, result.route_id, result.chain_id].filter(Boolean).join(' · ')}</Text>
+            <details><summary>{t('simulation.versions')}</summary><JsonBlock value={result.versions} /></details>
+            {onlyChanges && (chain || failFirst) && !result.samples.some((s) => s.changed) && <Text>{t('simulation.same')}</Text>}
+            {result.samples.filter((s) => !onlyChanges || !s.candidate || s.changed).map((sample) => (
+              <details key={sample.at} open={result.samples.length === 1}>
+                <summary>{sample.at} {sample.candidate && (sample.changed ? t('simulation.changed') : t('simulation.same'))}</summary>
+                <SimpleGrid cols={{ base: 1, md: sample.candidate ? 2 : 1 }}>
+                  {(['current', 'candidate'] as const).map((side) => sample[side] && (
+                    <div key={side}>
+                      <Text fw={600}>{t(`simulation.${side}`)}</Text>
+                      <ol>
+                        {sample[side].map((event, index) => (
+                          <li key={index}>
+                            <Text size="sm" style={{ overflowWrap: 'anywhere' }}
+                              fw={sample.changed && JSON.stringify(event) !== JSON.stringify(sample[side === 'current' ? 'candidate' : 'current']?.[index]) ? 700 : 400}>
+                              {[event.at, event.due, event.step, event.code, event.schedule_id, event.role, event.user_id, event.channel].filter(Boolean).join(' · ')}
+                            </Text>
+                          </li>
+                        ))}
+                      </ol>
+                    </div>
+                  ))}
+                </SimpleGrid>
+              </details>
+            ))}
+          </>
+        )}
+      </Stack>
+    </Paper>
   );
 }

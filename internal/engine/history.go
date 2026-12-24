@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"time"
 
 	"github.com/nixys/nxs-anomaly/internal/authz"
 	"github.com/nixys/nxs-anomaly/internal/model"
@@ -200,12 +201,16 @@ func (e *Engine) GetDeliveryAttempts(ctx context.Context, notificationID string,
 
 // DebugRoute simulates route selection and notification preview without ingesting.
 func (e *Engine) DebugRoute(ctx context.Context, integrationKey string, payload map[string]any) (map[string]any, error) {
+	now := utils.UTCNow()
 	integration, err := e.store.FindIntegrationByKey(ctx, integrationKey)
 	if err != nil {
 		return nil, err
 	}
 	if integration == nil {
 		return nil, errNotFound("integration key not found")
+	}
+	if err := e.authorizeItem(ctx, "integrations", integration); err != nil {
+		return nil, err
 	}
 	// Same order as ingest: the route is decided from what the source sent, then
 	// the pipeline runs. Previewing them the other way round would show a route
@@ -266,23 +271,65 @@ func (e *Engine) DebugRoute(ctx context.Context, integrationKey string, payload 
 		"notification_channels": toAnySlice(anyToStringSlice(payload["notification_channels"])),
 	}
 	ntfPayload := map[string]any{
+		"service_links":  serviceLinks(integration["technical_service"]),
 		"alert_group_id": "debug",
 		"title":          title,
 		"severity":       previewGroup["severity"],
 		"reason":         "debug preview",
 	}
 	fakeNotif := map[string]any{"alert_group_id": "debug", "reason": "debug preview"}
+	var decision map[string]any
+	service, _ := integration["technical_service"].(map[string]any)
+	if rule, ok := service["incident_rule"].(map[string]any); ok && e.incidentJobs != nil {
+		team := utils.StrVal(integration, "team_id")
+		if team != "" && authz.FromContext(ctx).MayAccessTeam(team) {
+			decision = map[string]any{"version": rule["version"], "service": service["name"], "mode": rule["mode"], "decision": "draft", "suggest_category": rule["suggest_category"]}
+			if utils.StrVal(rule, "declare_for_team_id") == team {
+				decision["decision"] = "declare"
+			}
+			if raw, ok := payload["incident_replay"]; ok {
+				replay, err := replayIncidentRule(rule, raw)
+				if err != nil {
+					return nil, err
+				}
+				decision["replay"] = replay
+			}
+			if step := utils.IntVal(rule, "step"); step > 0 {
+				decision["step"] = step
+			} else {
+				decision["due_at"] = utils.ToISO(now.Add(time.Duration(utils.IntVal(rule, "after_seconds")) * time.Second))
+			}
+			if utils.BoolVal(rule, "attach_if_unique", false) {
+				options, err := e.incidentJobs.IncidentCandidates(ctx, team, utils.StrVal(integration, "id"))
+				if err != nil {
+					return nil, err
+				}
+				switch len(options) {
+				case 1:
+					decision["decision"], decision["candidate_id"] = "attach", options[0].ID
+				case 2:
+					decision["decision"] = "manual_choice"
+				}
+			}
+		}
+	}
+	safe := hideIntegrationSecret(integration)
+	safe["key"] = ""
+	safe["routing_key"] = ""
+	safe["webhook_secret"] = nil
 	return map[string]any{
-		"integration":          integration,
+		"integration":          safe,
 		"route":                route,
 		"dedupe_key":           dedupeKey,
 		"pipeline":             pipelinePreview(before, beforeTitle, labels, title),
-		"notification_preview": e.notificationDebugPreview(state, previewGroup),
+		"incident_preview":     decision,
+		"coordinator":          coordinatorSuggestion(state, integration, route, now),
+		"notification_preview": e.notificationDebugPreview(state, previewGroup, now),
 		"message_preview":      renderNotificationText(fakeNotif, ntfPayload, ""),
 	}, nil
 }
 
-func (e *Engine) notificationDebugPreview(state *store.State, group map[string]any) []map[string]any {
+func (e *Engine) notificationDebugPreview(state *store.State, group map[string]any, now time.Time) []map[string]any {
 	g := model.WrapAlertGroup(group)
 	chainID := g.EscalationChainID()
 	if chainID == "" {
@@ -292,7 +339,6 @@ func (e *Engine) notificationDebugPreview(state *store.State, group map[string]a
 	if chain == nil {
 		return nil
 	}
-	now := utils.UTCNow()
 	var previews []map[string]any
 	steps, _ := chain["steps"].([]any)
 	for _, raw := range steps {
@@ -300,24 +346,14 @@ func (e *Engine) notificationDebugPreview(state *store.State, group map[string]a
 		if !ok {
 			continue
 		}
-		var recipients []string
-		switch step["kind"] {
-		case StepNotifyUser:
-			recipients = anyToStringSlice(step["user_ids"])
-		case StepNotifyTeam:
-			team := state.Teams[utils.StrVal(step, "team_id")]
-			if team != nil {
-				recipients = anyToStringSlice(team["member_ids"])
-			}
-		case StepNotifySchedule:
-			sched := state.Schedules[stepScheduleID(step, now)]
-			recipients = e.getScheduleUserIDs(sched, now)
-		case StepNotifyEmergency:
-			recipients = e.emergencyUserIDs(state, g, utils.StrVal(step, "user_id"))
-		default:
-			continue
+		if step["kind"] == StepResolve || step["kind"] == StepRepeat {
+			break
 		}
-		for _, uid := range recipients {
+		d := e.decideStep(state, g, step, now)
+		if !d.due.IsZero() {
+			now = d.due
+		}
+		for _, uid := range d.recipients {
 			user := state.Users[uid]
 			if user != nil {
 				previews = append(previews, map[string]any{

@@ -377,6 +377,9 @@ func maskIntegrationKey(key string) string {
 // /integrations/v1/{type}/{key} carries the integration key as its last
 // segment. Other paths are returned unchanged.
 func redactPath(path string) string {
+	if strings.HasPrefix(path, "/api/v1/routes/debug/") {
+		return "/api/v1/routes/debug/[redacted]"
+	}
 	const prefix = "/integrations/v1/"
 	if !strings.HasPrefix(path, prefix) || pathDepth(path, prefix) != 2 {
 		return path

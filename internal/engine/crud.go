@@ -15,6 +15,9 @@ import (
 // ── Users ────────────────────────────────────────────────────────────────────
 
 func (e *Engine) CreateUser(ctx context.Context, payload map[string]any) (map[string]any, error) {
+	if err := validateMaxAccount(payload); err != nil {
+		return nil, err
+	}
 	if err := utils.EnsureRequired(payload, []string{"name"}); err != nil {
 		return nil, errValidation(err.Error())
 	}
@@ -53,6 +56,7 @@ func (e *Engine) CreateUser(ctx context.Context, payload map[string]any) (map[st
 		"username":    username,
 		"email":       utils.StrVal(payload, "email"),
 		"phone":       utils.StrVal(payload, "phone"),
+		"max_id":      utils.StrVal(payload, "max_id"),
 		"telegram_id": utils.StrVal(payload, "telegram_id"),
 		// The chat account ids are what attribute an acknowledge from a chat to
 		// this person rather than to the bot; without one, a tap in Slack or
@@ -87,18 +91,21 @@ func (e *Engine) CreateUser(ctx context.Context, payload map[string]any) (map[st
 			return user, nil
 		}, advisoryLock["create_user"])
 	if err != nil {
-		return nil, err
+		return nil, userWriteError(err)
 	}
 	return result.(map[string]any), nil
 }
 
 func (e *Engine) UpdateUser(ctx context.Context, userID string, payload map[string]any) (map[string]any, error) {
 	ts := utils.ToISO(utils.UTCNow())
+	if err := validateMaxAccount(payload); err != nil {
+		return nil, err
+	}
 	// oidc_subject links a local user to an identity-provider account. It is
 	// written by the SSO callback, never by a person: the API accepts it here
 	// only because that callback goes through UpdateUser like everything else.
 	updatable := map[string]bool{"name": true, "username": true, "email": true, "phone": true, "timezone": true,
-		"telegram_id": true, "slack_id": true, "mattermost_id": true,
+		"max_id": true, "telegram_id": true, "slack_id": true, "mattermost_id": true,
 		"role": true, "finance": true, "oidc_subject": true, "locale": true}
 
 	if v, ok := payload["finance"]; ok {
@@ -165,7 +172,7 @@ func (e *Engine) UpdateUser(ctx context.Context, userID string, payload map[stri
 			return user, nil
 		}, advisoryLock["update_user"])
 	if err != nil {
-		return nil, err
+		return nil, userWriteError(err)
 	}
 	return result.(map[string]any), nil
 }
@@ -339,6 +346,7 @@ func (e *Engine) CreateSchedule(ctx context.Context, payload map[string]any) (ma
 				// Opt-in: enabling shift notifications for an existing
 				// deployment is a decision about messaging people, not a
 				// default.
+				"duty_role":              "primary",
 				"handover_since":         ts,
 				"auto_handover":          e.AnalyticsSupported() && utils.BoolVal(payload, "auto_handover", false),
 				"notify_on_shift_change": utils.BoolVal(payload, "notify_on_shift_change", false),
@@ -348,6 +356,9 @@ func (e *Engine) CreateSchedule(ctx context.Context, payload map[string]any) (ma
 				"overrides":              []any{},
 				"created_at":             ts,
 				"updated_at":             ts,
+			}
+			if err := setDutyRole(sched, payload, "primary"); err != nil {
+				return nil, err
 			}
 			stampProvisioner(ctx, sched)
 			state.Schedules[sched["id"].(string)] = sched
@@ -444,6 +455,9 @@ func (e *Engine) UpdateSchedule(ctx context.Context, schedID string, payload map
 			if _, ok := payload["auto_handover"]; ok && e.AnalyticsSupported() && utils.BoolVal(payload, "auto_handover", false) != utils.BoolVal(sched, "auto_handover", false) {
 				sched["handover_since"] = ts
 				sched["auto_handover"] = utils.BoolVal(payload, "auto_handover", false)
+			}
+			if err := setDutyRole(sched, payload, "primary"); err != nil {
+				return nil, err
 			}
 			if v, ok := payload["notify_on_shift_change"]; ok {
 				sched["notify_on_shift_change"] = utils.BoolVal(
@@ -583,6 +597,7 @@ func (e *Engine) GetScheduleOncall(ctx context.Context, schedID string, atStr st
 	}
 	out := map[string]any{
 		"schedule_id": schedID,
+		"duty_role":   dutyRole(sched),
 		"at":          utils.ToISO(at),
 		"user_ids":    userIDs,
 		"users":       users,
@@ -635,6 +650,7 @@ func (e *Engine) CurrentlyOnCall(ctx context.Context) (map[string]any, error) {
 				"username":      utils.StrVal(u, "username"),
 				"exists":        u != nil,
 				"schedule_id":   schedID,
+				"duty_role":     dutyRole(sched),
 				"schedule_name": utils.StrVal(sched, "name"),
 				"source":        source,
 			})

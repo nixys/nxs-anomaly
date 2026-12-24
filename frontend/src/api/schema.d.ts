@@ -1923,6 +1923,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/routes/simulate/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Compare saved chains at fixed times by integration ID (unscoped administrator) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["RouteSimulationRequest"];
+                };
+            };
+            responses: {
+                /** @description Planned actions only. No delivery or persistence. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RouteSimulation"];
+                    };
+                };
+                400: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/routes/debug/{key}": {
         parameters: {
             query?: never;
@@ -3152,6 +3197,437 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/alert-groups/{id}/quality": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Episode classification history */
+        get: {
+            parameters: {
+                query: {
+                    episode_id: string;
+                };
+                header?: never;
+                path: {
+                    id: components["parameters"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["EpisodeQuality"][];
+                        };
+                    };
+                };
+                400: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        /** Classify an episode */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        episode_id: string;
+                        /** @enum {string} */
+                        category: "unknown" | "action" | "warning" | "false_positive" | "duplicate";
+                        revision?: number;
+                        flapping?: boolean;
+                        configuration_error?: boolean;
+                        first_useful?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["EpisodeQuality"][];
+                        };
+                    };
+                };
+                400: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/alert-groups/{id}/coordinator": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Assign a team member or select the on-call coordinator */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        episode_id: string;
+                        user_id?: string;
+                    };
+                };
+            };
+            responses: {
+                200: components["responses"]["AlertGroup"];
+                400: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/incidents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List up to 50 team incidents, most recently updated first */
+        get: {
+            parameters: {
+                query: {
+                    team_id: string;
+                    id?: string;
+                    offset?: number;
+                    reviews?: boolean;
+                    review_revision?: number;
+                    /** @description Compare current team episodes for the selected incident without affecting delivery. */
+                    pairs?: boolean;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Team cases */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["Incident"][];
+                            reviews?: components["schemas"]["IncidentReview"][];
+                            reminders?: string[];
+                            pairs?: components["schemas"]["IncidentPair"][];
+                            pair_version?: string;
+                        };
+                    };
+                };
+                403: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        /** Create, update, preview or split a team incident */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        cross_team?: boolean;
+                        /** @enum {string} */
+                        action: "create" | "attach" | "declare" | "mitigate" | "restore" | "close" | "comment" | "join" | "assign" | "preview_split" | "split" | "review_draft" | "review_submit" | "review_sign" | "review_approve" | "review_skip" | "review_task" | "pair_accept" | "pair_reject" | "pair_undo";
+                        id?: string;
+                        team_id: string;
+                        revision?: number;
+                        title?: string;
+                        comment?: string;
+                        user_id?: string;
+                        group_id?: string;
+                        episode_id?: string;
+                        episodes?: string[];
+                        cause?: string;
+                        impact?: string;
+                        response?: string;
+                        notes?: string;
+                        reason?: string;
+                        task_id?: string;
+                        task_title?: string;
+                        owner?: string;
+                        link?: string;
+                        evidence?: string;
+                        review_revision?: number;
+                        /** Format: date-time */
+                        due?: string;
+                        /** Format: date-time */
+                        assign_by?: string;
+                        /** @enum {string} */
+                        task_action?: "assign" | "complete" | "reopen";
+                        pair_version?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Updated incident or split preview */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["IncidentResult"];
+                    };
+                };
+                400: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business-impact/work": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Allocate confirmed work and billed events in hundredths by episode */
+        get: {
+            parameters: {
+                query: {
+                    team_id: string;
+                    currency: components["schemas"]["ImpactCurrency"];
+                    from: string;
+                    to: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WorkReport"];
+                    };
+                };
+                400: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        /** Record work or a charge, or request a non-billable Enterprise estimate */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["WorkEntry"] | {
+                        /** @enum {boolean} */
+                        estimate: true;
+                        team_id: string;
+                        incident_id: string;
+                        episode_id: string;
+                        user_id: string;
+                        currency: components["schemas"]["ImpactCurrency"];
+                        duty_role: string;
+                        hourly: number;
+                        supplement?: number;
+                        timezone: string;
+                        days: number[];
+                        shift_start: number;
+                        shift_end: number;
+                        context_minutes?: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id: string;
+                            /** Format: int64 */
+                            revision: number;
+                        } | {
+                            /** @enum {string} */
+                            status: "estimate" | "insufficient_actions" | "manual_override";
+                            segments?: components["schemas"]["WorkEntry"][];
+                            labor?: number;
+                            currency?: components["schemas"]["ImpactCurrency"];
+                            context_minutes?: number;
+                        };
+                    };
+                };
+                400: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business-impact/slo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Evaluate service availability over a complete historical window */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        service_id: string;
+                        good?: number;
+                        eligible?: number;
+                        complete: boolean;
+                        /** Format: date-time */
+                        from: string;
+                        /** Format: date-time */
+                        to: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AvailabilityResult"];
+                    };
+                };
+                400: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business-impact/response": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record first response to customer without sending a message */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        outage_id: string;
+                        /** Format: date-time */
+                        responded_at: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: date-time */
+                            responded_at: string;
+                        };
+                    };
+                };
+                400: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3202,6 +3678,7 @@ export interface components {
             })[];
             /** @description Users the schedule names that no longer exist; their slots page nobody. */
             unknown_users: string[];
+            duty_role?: string;
         } & {
             [key: string]: unknown;
         };
@@ -3222,6 +3699,8 @@ export interface components {
             /** @description Every referencing step set allow_uncovered, i.e. the gap is an accepted decision. */
             acknowledged: boolean;
             first_gap?: components["schemas"]["ScheduleSegment"];
+            duty_role?: string;
+            role_mismatch?: boolean;
         } & {
             [key: string]: unknown;
         };
@@ -3248,6 +3727,7 @@ export interface components {
             /** @enum {string} */
             source: "override" | "rotation" | "shift" | "";
             next?: components["schemas"]["ScheduleSegment"];
+            duty_role?: string;
         } & {
             [key: string]: unknown;
         };
@@ -3261,6 +3741,7 @@ export interface components {
             schedule_name: string;
             /** @enum {string} */
             source: "override" | "rotation" | "shift" | "";
+            duty_role?: string;
         } & {
             [key: string]: unknown;
         };
@@ -3390,6 +3871,62 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        RouteSimulationRequest: {
+            /** Format: date-time */
+            at: string;
+            /**
+             * Format: date-time
+             * @description Exclusive end. Sample every minute for up to 24 hours, at most 4096 trace events.
+             */
+            until?: string;
+            event: {
+                [key: string]: unknown;
+            };
+            /** @description Explicit dry run with two distinct server-allowlisted users. Single instant only. */
+            training?: {
+                /** @enum {boolean} */
+                confirm: true;
+                coordinator: string;
+                executor: string;
+                /** Format: date-time */
+                coordinator_ack_at?: string;
+                /** Format: date-time */
+                executor_ack_at?: string;
+                /** Format: date-time */
+                stop_at?: string;
+            };
+            candidate_chain_id?: string;
+            fail_first?: boolean;
+            /** @enum {string} */
+            status?: "open" | "silenced" | "acknowledged" | "resolved";
+        };
+        RouteEvent: {
+            /** Format: date-time */
+            at: string;
+            /** Format: date-time */
+            due?: string;
+            code: string;
+            step?: number;
+            user_id?: string;
+            channel?: string;
+            schedule_id?: string;
+            role?: string;
+        };
+        RouteSimulation: {
+            route_reason?: string;
+            route_id: string;
+            chain_id: string;
+            versions: {
+                [key: string]: string;
+            };
+            samples: {
+                /** Format: date-time */
+                at: string;
+                current: components["schemas"]["RouteEvent"][];
+                candidate?: components["schemas"]["RouteEvent"][];
+                changed: boolean;
+            }[];
+        };
         /** @description Dry-run of an alert against an integration: which route and chain it resolves to and who would be paged. Nothing is delivered. notification_preview is null when the route reaches no chain — the case the readiness routing check calls a blocker. */
         RouteDebug: {
             integration: components["schemas"]["Integration"];
@@ -3415,6 +3952,21 @@ export interface components {
             } | null;
             /** @description Присутствует только когда пайплайн отбросил алерт: dropped_by_pipeline. В этом случае маршрут и предпросмотр не считаются. */
             result?: string;
+            incident_preview?: {
+                service?: string;
+                decision?: string;
+                mode?: string;
+                version?: string;
+                candidate_id?: string;
+                step?: number;
+                replay?: {
+                    [key: string]: number;
+                };
+                /** Format: date-time */
+                due_at?: string;
+                suggest_category?: string | null;
+            } | null;
+            coordinator?: components["schemas"]["Coordinator"] | null;
         } & {
             [key: string]: unknown;
         };
@@ -3550,6 +4102,9 @@ export interface components {
                 limit: number;
                 per_minute: boolean;
             }[];
+            objectives?: components["schemas"]["ObjectivePolicy"];
+            /** @enum {string} */
+            order_unit?: "" | "counter" | "per_second";
         };
         ImpactReport: {
             catalog: {
@@ -3606,6 +4161,11 @@ export interface components {
                 customer?: string;
                 stale?: boolean;
                 minutes_to_threshold?: number;
+                objectives?: {
+                    [key: string]: components["schemas"]["ObjectiveClock"];
+                };
+                potential_paths?: string[][];
+                order_unit?: string;
             }[];
             total: number;
             admin: boolean;
@@ -3633,6 +4193,17 @@ export interface components {
             /** @description Overlapping losses excluded from the period total in minor units. */
             excluded_cost?: number;
             currency?: components["schemas"]["ImpactCurrency"];
+            objective_summary?: {
+                [key: string]: {
+                    matured: number;
+                    on_time: number;
+                    overdue: number;
+                    pending: number;
+                    completed: number;
+                    p50_seconds: number;
+                    p95_seconds: number;
+                };
+            };
         };
         /** @description The principal behind the current request, as the backend sees it. `team_scoped` lets the UI explain an empty list as a boundary rather than as "nothing has happened yet". */
         Identity: {
@@ -3677,13 +4248,13 @@ export interface components {
         };
         NotificationTarget: {
             /** @enum {string} */
-            type: "log" | "webhook" | "telegram" | "email" | "call" | "slack" | "mattermost";
+            type: "log" | "webhook" | "telegram" | "email" | "call" | "slack" | "mattermost" | "max";
             target: string;
         };
         /** @description One notify/wait step of a personal notification policy (BETA-031). */
         PolicyStep: {
             /** @enum {string} */
-            channel: "telegram" | "email" | "webhook" | "call" | "log";
+            channel: "telegram" | "email" | "webhook" | "call" | "log" | "max";
             target: string;
             wait_minutes: number;
         };
@@ -3725,6 +4296,8 @@ export interface components {
             created_at: string;
             updated_at: string;
             finance?: boolean;
+            /** @description Personal MAX account ID. Empty unlinks the account. */
+            max_id?: string;
         } & {
             [key: string]: unknown;
         };
@@ -3794,6 +4367,7 @@ export interface components {
             updated_at: string;
             /** @description Enterprise. Send the previous shift summary to incoming users on a team schedule. */
             auto_handover?: boolean;
+            duty_role?: string;
         } & {
             [key: string]: unknown;
         };
@@ -3839,6 +4413,7 @@ export interface components {
                 timezone: string;
                 outside_schedule_id: string;
             };
+            duty_role?: string;
         } & {
             [key: string]: unknown;
         };
@@ -3865,6 +4440,7 @@ export interface components {
             } | null;
             pattern?: string;
             escalation_chain_id: string | null;
+            coordinator_role?: string;
         };
         IntegrationNotificationPolicy: {
             channels: string[] | null;
@@ -3905,6 +4481,32 @@ export interface components {
             updated_at: string;
             /** @description Пайплайн приёма: список этапов, каждый — одно действие (extract, set, rename, remove, gsub, truncate, drop) и необязательное условие if. Выполняется ПОСЛЕ выбора маршрута и до всего остального, поэтому влияет на дедупликацию, сохранённый алерт и текст уведомления, но не на маршрутизацию. См. docs/CONFIGURATION.md. */
             pipeline?: Record<string, never>[] | null;
+            readonly incident_rule_history?: {
+                version?: string;
+                mode?: string;
+            }[];
+            /** @description Optional service card identified and owned by this integration. Send null to remove it. */
+            technical_service?: {
+                name: string;
+                /** @enum {string} */
+                criticality: "P1" | "P2" | "P3" | "P4";
+                coordinator_role?: string;
+                restore_rule_version?: string;
+                incident_rule?: {
+                    /** @enum {string} */
+                    mode: "preview" | "draft";
+                    declare_for_team_id?: string;
+                    attach_if_unique?: boolean;
+                    /** @enum {string} */
+                    suggest_category?: "unknown" | "action" | "warning" | "false_positive" | "duplicate";
+                    invite_user_ids?: string[];
+                    readonly version?: string;
+                    after_seconds?: number;
+                    step?: number;
+                } | null;
+                runbook_url?: string;
+                dashboard_url?: string;
+            } | null;
         } & {
             [key: string]: unknown;
         };
@@ -3948,6 +4550,8 @@ export interface components {
             emergency_alert?: boolean | null;
             epic_sent_at?: string | null;
             business?: components["schemas"]["BusinessBadge"];
+            episode_id?: string;
+            coordinator?: components["schemas"]["Coordinator"];
         } & {
             [key: string]: unknown;
         };
@@ -3975,6 +4579,8 @@ export interface components {
             external_url?: string | null;
             created_at?: string;
             updated_at?: string;
+            /** @description Episode at ingest. Absent for historical records and events without a matching group. */
+            episode_id?: string;
         } & {
             [key: string]: unknown;
         };
@@ -4270,6 +4876,20 @@ export interface components {
             accepted_at?: string;
         };
         ShiftReport: {
+            load?: {
+                integration: string;
+                service: string;
+                rule: string;
+                events: number;
+                delivered: number;
+                interruptions: number;
+                night: number;
+                reviewed: number;
+                noise: number;
+                unknown: number;
+                identified: number;
+                test_events: number;
+            }[];
             rows: {
                 id: string;
                 title: string;
@@ -4307,6 +4927,596 @@ export interface components {
                 alerts: number;
                 open: number;
             }[];
+        };
+        IncidentEpisode: {
+            suggest_category?: string;
+            team_id?: string;
+            group_id: string;
+            episode_id: string;
+            integration_id: string;
+            service: string;
+            priority?: string;
+        };
+        Incident: {
+            id: string;
+            team_id: string;
+            title: string;
+            status: string;
+            invited?: string[];
+            required_teams?: string[];
+            coordinator?: string;
+            revision: number;
+            participants: string[];
+            episodes: components["schemas"]["IncidentEpisode"][];
+            events: {
+                at: string;
+                actor: string;
+                action: string;
+                detail?: string;
+                related_id?: string;
+                pair?: components["schemas"]["IncidentPair"];
+                pair_version?: string;
+                anchor_episode?: string;
+            }[];
+        };
+        IncidentResult: {
+            incident?: components["schemas"]["Incident"];
+            child?: components["schemas"]["Incident"] | null;
+            revision?: number;
+            moving?: components["schemas"]["IncidentEpisode"][];
+            remaining?: components["schemas"]["IncidentEpisode"][];
+            review?: components["schemas"]["IncidentReview"];
+        };
+        Coordinator: {
+            source: string;
+            duty_role?: string;
+            user_id?: string;
+            warning?: string;
+            episode_id?: string;
+        };
+        AvailabilityResult: {
+            availability: {
+                /** @enum {string} */
+                status: "unknown" | "met" | "breached";
+                /** @enum {string} */
+                unit: "seconds" | "requests";
+                eligible: number;
+                bad: number;
+                budget: number;
+                remaining: number;
+                sli: number;
+                burn: number;
+            };
+            version: string;
+            target_ppm: number;
+            /** Format: date-time */
+            from: string;
+            /** Format: date-time */
+            to: string;
+        };
+        Contract: {
+            team_id: string;
+            contract_id: string;
+            customer_id: string;
+            customer_name: string;
+            revision: number;
+            effective_month: string;
+            timezone: string;
+            currency: components["schemas"]["ImpactCurrency"];
+            fee: number;
+            cap_bp: number;
+            /** @enum {string} */
+            combine: "highest" | "sum";
+            obligations: {
+                service_id: string;
+                levels: {
+                    below_ppm: number;
+                    credit_bp: number;
+                }[];
+                policy?: components["schemas"]["ObjectivePolicy"];
+                sources?: string[];
+            }[];
+        };
+        ContractResult: {
+            /** @enum {string} */
+            cost_status?: "preview" | "saved" | "no_snapshot";
+            can_finalize?: boolean;
+            cost_work?: components["schemas"]["WorkEntry"][];
+            snapshot?: {
+                team_id: string;
+                month: string;
+                currency: string;
+                summary?: {
+                    dimension: string;
+                    id: string;
+                    loss: number;
+                    expense: number;
+                    fee: number;
+                    compensation: number;
+                    result: number;
+                    margin?: number;
+                    plan?: number;
+                }[];
+                previous_revision?: number;
+                changes?: {
+                    contract_id: string;
+                    source: string;
+                    kind: string;
+                    service_id?: string;
+                    before: number;
+                    after: number;
+                    delta: number;
+                }[];
+                losses?: {
+                    service_id: string;
+                    outage_id: string;
+                    customer_id?: string;
+                    contract_id?: string;
+                    amount: number;
+                }[];
+                input_version: string;
+                algorithm: string;
+                event_id?: string;
+                by?: string;
+                note?: string;
+                from?: string;
+                to?: string;
+                revision: number;
+                hours?: number;
+                profits: {
+                    [key: string]: components["schemas"]["ProviderProfit"];
+                };
+                allocation?: {
+                    lines?: {
+                        contract_id: string;
+                        source: string;
+                        kind: string;
+                        service_id?: string;
+                        amount: number;
+                    }[];
+                    total: number;
+                    unassigned: number;
+                    rows: {
+                        [key: string]: {
+                            fixed: number;
+                            variable: number;
+                        };
+                    };
+                    evidence: components["schemas"]["ProviderItem"][];
+                };
+                book?: components["schemas"]["ProviderBook"];
+                resources?: {
+                    [key: string]: number;
+                };
+                periods?: {
+                    [key: string]: unknown;
+                }[];
+                work?: {
+                    [key: string]: unknown;
+                }[];
+                source_windows?: {
+                    cluster: string;
+                    hours: number;
+                    expected: number;
+                    first?: string;
+                    last?: string;
+                    sources: string[];
+                    rules: string[];
+                    runs?: {
+                        /** Format: date-time */
+                        finished: string;
+                        /** Format: date-time */
+                        from: string;
+                        /** Format: date-time */
+                        to: string;
+                        source: string;
+                        /** @enum {string} */
+                        reason: "complete" | "cancelled" | "incomplete" | "unconfirmed" | "request_limit";
+                        requests: number;
+                        remaining: number;
+                    }[];
+                }[];
+            };
+            contracts: components["schemas"]["Contract"][];
+            report?: {
+                contract: components["schemas"]["Contract"];
+                month: string;
+                lines: {
+                    service_id: string;
+                    availability: {
+                        /** @enum {string} */
+                        status: "unknown" | "met" | "breached";
+                        /** @enum {string} */
+                        unit: "seconds" | "requests";
+                        eligible: number;
+                        bad: number;
+                        budget: number;
+                        remaining: number;
+                        sli: number;
+                        burn: number;
+                    };
+                    credit_bp: number;
+                    signals: {
+                        Integration: string;
+                        /** Format: date-time */
+                        Start: string;
+                        /** Format: date-time */
+                        End: string;
+                        Percent: number;
+                    }[];
+                    exclusions: {
+                        Integration: string;
+                        /** Format: date-time */
+                        Start: string;
+                        /** Format: date-time */
+                        End: string;
+                        Percent: number;
+                    }[];
+                    manual_review_ids: string[];
+                }[];
+                status: string;
+                calculated: number;
+                confirmed: number;
+                revision: number;
+                event_id: string;
+                note: string;
+                by: string;
+                /** Format: date-time */
+                from: string;
+                /** Format: date-time */
+                to: string;
+            };
+            history?: {
+                revision: number;
+                event_id: string;
+                /** Format: date-time */
+                recorded_at: string;
+                by: string;
+                note: string;
+                confirmed: number;
+            }[];
+            book?: components["schemas"]["ProviderBook"];
+            allocation?: {
+                lines?: {
+                    contract_id: string;
+                    source: string;
+                    kind: string;
+                    service_id?: string;
+                    amount: number;
+                }[];
+                total: number;
+                unassigned: number;
+                rows: {
+                    [key: string]: {
+                        fixed: number;
+                        variable: number;
+                    };
+                };
+                evidence: components["schemas"]["ProviderItem"][];
+            };
+            profits?: {
+                [key: string]: components["schemas"]["ProviderProfit"];
+            };
+            imported_hours?: number;
+            comparison?: {
+                service_id: string;
+                /** Format: date-time */
+                hour: string;
+                successful: number;
+                previous: number;
+                additional: number;
+                reason: string;
+                cost: number;
+                baseline: number;
+                per_thousand?: number;
+                deviation?: number;
+            };
+            improvements?: components["schemas"]["Improvement"][];
+            source_windows?: {
+                cluster: string;
+                hours: number;
+                expected: number;
+                first?: string;
+                last?: string;
+                sources: string[];
+                rules: string[];
+                runs?: {
+                    /** Format: date-time */
+                    finished: string;
+                    /** Format: date-time */
+                    from: string;
+                    /** Format: date-time */
+                    to: string;
+                    source: string;
+                    /** @enum {string} */
+                    reason: "complete" | "cancelled" | "incomplete" | "unconfirmed" | "request_limit";
+                    requests: number;
+                    remaining: number;
+                }[];
+            }[];
+        };
+        ObjectiveClock: {
+            version: string;
+            /** Format: date-time */
+            deadline: string;
+            /** Format: date-time */
+            stopped_at?: string;
+            elapsed_seconds: number;
+            /** @enum {string} */
+            status: "met" | "pending" | "overdue" | "late";
+        };
+        ObjectivePolicy: {
+            burn_user_id?: string;
+            burn_limit?: number;
+            target_ppm?: number;
+            weighted?: boolean;
+            version?: string;
+            timezone: string;
+            days: number[];
+            start: number;
+            end: number;
+            holidays?: string[];
+            pause_maintenance: boolean;
+            ack_minutes: number;
+            response_minutes: number;
+            recovery_minutes: number;
+        };
+        EpisodeQuality: {
+            episode_id: string;
+            /** @enum {string} */
+            category: "unknown" | "action" | "warning" | "false_positive" | "duplicate";
+            revision: number;
+            flapping: boolean;
+            configuration_error: boolean;
+            first_useful: boolean;
+            team_id: string;
+            group_id: string;
+            author: string;
+            /** Format: date-time */
+            at: string;
+        };
+        WorkEntry: {
+            readonly integration_id?: string;
+            readonly service?: string;
+            readonly rule?: string;
+            id: string;
+            team_id: string;
+            group_id: string;
+            episode_id: string;
+            user_id?: string;
+            /** Format: int64 */
+            revision?: number;
+            /** Format: date-time */
+            start: string;
+            /** Format: date-time */
+            end?: string;
+            /** Format: int64 */
+            hourly?: number;
+            /** Format: int64 */
+            channel?: number;
+            currency: components["schemas"]["ImpactCurrency"];
+            source: string;
+        };
+        WorkReport: {
+            quality: {
+                [key: string]: {
+                    group_id: string;
+                    integration_id: string;
+                    service: string;
+                    rule: string;
+                    category: string;
+                    first_useful: boolean;
+                    night_pages: number;
+                };
+            };
+            episodes: {
+                [key: string]: string;
+            };
+            rows: {
+                [key: string]: {
+                    /** Format: int64 */
+                    labor: number;
+                    /** Format: int64 */
+                    channel: number;
+                    /** Format: int64 */
+                    seconds: number;
+                };
+            };
+            entries: components["schemas"]["WorkEntry"][];
+            /** Format: int64 */
+            total: number;
+            currency: components["schemas"]["ImpactCurrency"];
+        };
+        ProviderItem: {
+            id: string;
+            kind: string;
+            amount: number;
+            fixed: boolean;
+            shares: {
+                [key: string]: number;
+            };
+            user_id?: string;
+            start?: string;
+            end?: string;
+            resource?: string;
+            service_id?: string;
+        };
+        ProviderBook: {
+            planned_costs?: {
+                [key: string]: number;
+            };
+            exclusions?: {
+                [key: string]: string;
+            };
+            revision: number;
+            complete: boolean;
+            items: components["schemas"]["ProviderItem"][];
+            episodes: {
+                [key: string]: {
+                    [key: string]: number;
+                };
+            };
+            import_cluster?: string;
+            mappings?: {
+                [key: string]: {
+                    service_id: string;
+                    shares: {
+                        [key: string]: number;
+                    };
+                };
+            };
+            observation?: {
+                service_id: string;
+                /** Format: date-time */
+                hour: string;
+                successful: number;
+                previous: number;
+                additional: number;
+                reason: string;
+            };
+            improvements?: components["schemas"]["Candidate"][];
+            combine_infra?: boolean;
+            additional_clusters?: string[];
+        };
+        ProviderProfit: {
+            fee: number;
+            fixed: number;
+            variable: number;
+            compensation: number;
+            result: number;
+            complete: boolean;
+            period_revision: number;
+            margin?: number;
+        };
+        OrderInput: {
+            revision: number;
+            margin: number;
+            delayed: number;
+            refunds: number;
+            promotions?: number[];
+        };
+        OrderResult: {
+            evidence: {
+                ended_at: string;
+                input: components["schemas"]["OrderInput"];
+                samples: {
+                    week: number;
+                    unit: string;
+                    version: string;
+                    status: string;
+                    to: string;
+                    from: string;
+                    orders?: number;
+                }[];
+                previous: components["schemas"]["ImpactReview"][];
+                shared: boolean;
+                review?: components["schemas"]["ImpactReview"];
+                promql?: string;
+                timezone?: string;
+            };
+            /** @enum {string} */
+            selected: "tariff" | "orders" | "confirmed";
+            amount?: number;
+            estimate?: {
+                count: number;
+                mae: number;
+                expected: number;
+                actual: number;
+                amount: number;
+                low: number;
+                high: number;
+            };
+        };
+        PilotSample: {
+            volume: number;
+            cost: number;
+            incidents: number;
+            missed: number;
+            p95_seconds: number;
+            breaches: number;
+            merges: number;
+            wrong: number;
+        };
+        Pilot: {
+            /** @enum {string} */
+            unit: "shift" | "operations";
+            synthetic: boolean;
+            rollback: string;
+            before: components["schemas"]["PilotSample"];
+            after: components["schemas"]["PilotSample"];
+        };
+        Candidate: {
+            id: string;
+            /** @enum {string} */
+            kind: "rule" | "automation" | "recovery" | "resources";
+            source: string;
+            owner: string;
+            due: string;
+            risk: string;
+            investment: number;
+            monthly_savings: number;
+            monthly_cost: number;
+            pilot?: components["schemas"]["Pilot"];
+        };
+        Improvement: components["schemas"]["Candidate"] & {
+            net: number;
+            payback?: number;
+            effect?: {
+                status: string;
+                saving: number;
+                wrong_before: number;
+                wrong_after: number;
+            };
+        };
+        ReviewTask: {
+            id: string;
+            title: string;
+            owner: string;
+            link: string;
+            status: string;
+            evidence: string;
+            /** Format: date-time */
+            assigned: string;
+            /** Format: date-time */
+            assign_by: string;
+            /** Format: date-time */
+            due: string;
+        };
+        ReviewEntry: {
+            source: string;
+            action: string;
+            actor: string;
+            /** Format: date-time */
+            at: string;
+            episode_id?: string;
+        };
+        IncidentReview: {
+            incident_id: string;
+            editor: string;
+            author: string;
+            reviewer: string;
+            reason: string;
+            cause: string;
+            impact: string;
+            response: string;
+            notes: string;
+            action: string;
+            /** @enum {string} */
+            status: "draft" | "submitted" | "reviewed" | "approved" | "skipped";
+            /** Format: date-time */
+            at: string;
+            revision: number;
+            timeline: components["schemas"]["ReviewEntry"][];
+            tasks: components["schemas"]["ReviewTask"][];
+        };
+        IncidentPair: {
+            group_id: string;
+            episode_id: string;
+            service: string;
+            severity: string;
+            /** @enum {string} */
+            basis: "correlation" | "conflict" | "dependency" | "independent" | "instance";
+            seconds: number;
         };
     };
     responses: {

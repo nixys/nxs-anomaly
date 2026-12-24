@@ -1,0 +1,16 @@
+{
+  "format":"oncall-oss/v1", "source":"lab",
+  "teams":[
+    {
+      "id":"east",
+      "users":[{"id":"u1","name":"Operator","contact":true}],
+      "integrations":[{"id":"monitor","template":"custom"}]
+    },
+    {
+      "id":"west",
+      "users":[{"id":"u1","name":"Operator","contact":false}],
+      "chains":[{"id":"critical","steps":[{"id":"first","kind":"NOTIFY_USER","target":"u1"}]}],
+      "routes":[{"id":"p1","integration":"monitor","chain":"critical"}]
+    }
+  ]
+}

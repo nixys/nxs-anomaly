@@ -278,6 +278,9 @@ func (p ChannelPolicy) checkOutboundPolicy(channel, target string) (deliveryOutc
 // rule, not that they made a typo. Both name the environment variable that
 // carries the decision, because the fix is an operator's, not a user's.
 func (p ChannelPolicy) validateTarget(channel, target string) error {
+	if channel == "max" && target != "" {
+		return errValidation("MAX uses the linked account only")
+	}
 	if p.ChannelBlocked(channel) {
 		return errValidation(fmt.Sprintf(
 			"channel %q is refused by this installation's outbound policy (NXS_ANOMALY_BLOCKED_CHANNELS=%s)",

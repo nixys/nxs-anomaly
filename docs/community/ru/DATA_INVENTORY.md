@@ -39,6 +39,7 @@
 | Email | `nxs_anomaly_users.email` | то же; используется как адрес доставки канала `email` | то же |
 | Телефон | `nxs_anomaly_users.data->>'phone'` | то же; адрес доставки канала `call` | то же |
 | Telegram ID | `nxs_anomaly_users.data->>'telegram_id'` | то же; адрес доставки канала `telegram` | то же |
+| MAX ID | `nxs_anomaly_users.data->>'max_id'` | то же; адрес доставки канала `max` | то же |
 | Хеш пароля | `nxs_anomaly_user_credentials.password_hash` | установка пароля | вынесен из `users.data` намеренно (миграция 0019): этот JSONB отдаётся дословно через `/api/v1/users`. **В экспорт не попадает никогда** — это учётные данные, а не сведения о человеке; экспорт сообщает только факт наличия. |
 
 ### 2. Сессии и адреса
@@ -205,13 +206,13 @@ POST /api/v1/users/{id}/erase        # admin only
 
 ## Ограничение внешних каналов
 
-Telegram, Slack, Mattermost и произвольные webhooks — это передача вовне того,
+Telegram, MAX, Slack, Mattermost и произвольные webhooks — это передача вовне того,
 кто сейчас дежурит и что у клиента ломается. Два независимых рычага:
 
 ```yaml
 config:
   # Channels forbidden installation-wide.
-  NXS_ANOMALY_BLOCKED_CHANNELS: "telegram,slack,mattermost"
+  NXS_ANOMALY_BLOCKED_CHANNELS: "telegram,max,slack,mattermost"
   # Where delivery may go at all: hostnames (a leading dot covers subdomains)
   # and/or CIDRs. Empty means no restriction.
   NXS_ANOMALY_EGRESS_ALLOWLIST: ".example.com,10.20.0.0/16"

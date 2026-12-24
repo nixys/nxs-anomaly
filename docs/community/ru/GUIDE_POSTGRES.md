@@ -38,3 +38,9 @@ SELECT version FROM nxs_anomaly_schema_migrations ORDER BY version DESC LIMIT 1;
 Проверьте `db_ok` в /health, создайте тестовую группу и убедитесь, что воркер выполняет цепочку. При ошибках проверьте DNS, pg_hba.conf, CA и Secret обоих подов. Периодически проверяйте восстановление копии в отдельную БД.
 
 [Резервное копирование и восстановление PostgreSQL](BACKUP_RESTORE.md) · [Каталог интеграций](INTEGRATIONS.md)
+
+## Кластер PostgreSQL и PgBouncer
+
+Направьте PgBouncer на доступный для записи сервис текущего primary. Для API и worker задайте адрес пулера в DSN. Поддерживается `pool_mode = session`. Миграции и worker используют сессионные блокировки, а worker также выполняет `LISTEN`. Режимы transaction и statement несовместимы с этим поведением.
+
+Если пулер отклоняет стартовый параметр `statement_timeout`, задайте `NXS_ANOMALY_DB_STATEMENT_TIMEOUT_SECONDS=0` обеим службам и проверьте политику таймаутов на сервере. Рассчитайте [бюджет соединений](SETUP.md) по всем репликам с запасом на обновление. После переключения primary проверьте готовность API и worker, приём нового события, доставку и [опустошение очереди](CAPACITY.md).

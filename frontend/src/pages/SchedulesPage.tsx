@@ -82,6 +82,7 @@ export function SchedulesPage() {
                         <Text component={Link} to={`/schedules/${schedule.id}`} size="sm" fw={500}>
                           {schedule.name}
                         </Text>
+                        <Badge variant="outline">{schedule.duty_role || 'primary'}</Badge>
                         <ProvisionedBadge by={schedule.provisioned_by} />
                       </Group>
                     </Table.Td>
@@ -179,6 +180,7 @@ function CoverageCell({
     );
   }
   const reasons = [
+    item.role_mismatch ? t('schedule.roleMismatch') : '',
     item.disabled ? t('schedules.disabled') : '',
     item.gap_count > 0 ? t('schedules.gaps', { count: item.gap_count }) : '',
     item.unknown_users.length > 0 ? t('schedules.unknownUsers', { count: item.unknown_users.length }) : '',

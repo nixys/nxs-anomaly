@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -16,29 +17,54 @@ func (s *pgStore) initialize(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	defer conn.Release()
+	// End the migration session on every exit. This releases the session lock
+	// even on cancellation and keeps its timeout settings out of the pool.
+	session := conn.Hijack()
+	defer session.Close(context.Background()) //nolint:errcheck
 
-	// Waiting for the lock is waiting for another replica's migrations, which may
-	// legitimately take longer than statement_timeout. Under the timeout this
-	// replica gave up after 30s and exited, and restarted into the same wait.
-	// The session default is restored before the connection goes back to the pool.
-	if _, err := conn.Exec(ctx, "SET statement_timeout = 0"); err != nil {
-		return fmt.Errorf("disable statement_timeout for init lock: %w", err)
+	// A blocking advisory-lock query holds a transaction snapshot while it
+	// waits. CREATE INDEX CONCURRENTLY can wait for that same snapshot.
+	for {
+		var locked bool
+		if err := session.QueryRow(ctx, "SELECT pg_try_advisory_lock(72544000)").Scan(&locked); err != nil {
+			return fmt.Errorf("acquire init lock: %w", err)
+		}
+		if locked {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(100 * time.Millisecond):
+		}
 	}
-	defer conn.Exec(context.WithoutCancel(ctx), "RESET statement_timeout") //nolint:errcheck
-	if _, err := conn.Exec(ctx, "SELECT pg_advisory_lock(72544000)"); err != nil {
-		return fmt.Errorf("acquire init lock: %w", err)
+	if _, err := session.Exec(ctx, "SET statement_timeout = 0"); err != nil {
+		return fmt.Errorf("disable migration timeout: %w", err)
 	}
-	defer conn.Exec(ctx, "SELECT pg_advisory_unlock(72544000)") //nolint:errcheck
-
-	return s.runMigrations(ctx, conn.Conn())
+	return s.runMigrations(ctx, session)
 }
 
-// runMigrations applies the embedded migration set. The fs.FS is taken as a
-// parameter (defaulting to migrationsFS) so tests can drive the runner with a
-// synthetic migration set — e.g. to exercise the no-transaction path.
+// runMigrations applies the embedded migrations and checks the concurrent indexes.
 func (s *pgStore) runMigrations(ctx context.Context, conn *pgx.Conn) error {
-	return s.runMigrationsFS(ctx, conn, migrationsFS)
+	if err := s.runMigrationsFS(ctx, conn, migrationsFS); err != nil {
+		return err
+	}
+	// A failed concurrent build can leave an invalid index. Older replicas
+	// could then record the migration because CREATE ... IF NOT EXISTS skipped it.
+	for _, index := range []string{"nxs_anomaly_notifications_retry_count_idx", "nxs_anomaly_alert_groups_unresolved_due_idx"} {
+		var invalid bool
+		if err := conn.QueryRow(ctx, `SELECT EXISTS (
+			SELECT FROM pg_index WHERE indexrelid = to_regclass($1) AND NOT indisvalid
+		)`, index).Scan(&invalid); err != nil {
+			return fmt.Errorf("check migration index %s: %w", index, err)
+		}
+		if invalid {
+			if _, err := conn.Exec(ctx, "REINDEX INDEX CONCURRENTLY "+index); err != nil {
+				return fmt.Errorf("repair migration index %s: %w", index, err)
+			}
+		}
+	}
+	return nil
 }
 
 func (s *pgStore) runMigrationsFS(ctx context.Context, conn *pgx.Conn, migs fs.FS) error {

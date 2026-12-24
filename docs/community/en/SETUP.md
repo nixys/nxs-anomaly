@@ -391,3 +391,17 @@ HTTP 429 activates a shared cooldown even when the rate is `0`. The provider's r
 Deferred notifications keep their pending status and use `next_retry_at` as the earliest delivery time. Deferral creates no provider attempt and consumes no retry budget; other channels continue processing. If the shared check fails, Telegram delivery is deferred for five seconds. The bucket key contains a SHA-256 hash of the bot token, never the token itself.
 
 This limit covers queued notification sends. Interactive callback answers and inline webhook responses are outside its scope.
+
+## Route checks and incident review settings
+
+Drills, sampled comparisons and reminders are disabled by default. In Helm use `config` for ordinary values and `secretKeyRef` in `api.extraEnv` and `worker.extraEnv` for secrets. Roll the affected replicas after changes.
+
+| Variable | Process | Purpose |
+|---|---|---|
+| `ROUTE_DRILL_USER_IDS` | API | Comma-separated test user IDs including backup drill participants |
+| `ROUTE_SHADOW_INTEGRATION_ID`, `ROUTE_SHADOW_CHAIN_ID`, `ROUTE_SHADOW_EVERY` | API | Integration, alternative chain and sampling step N ≥ 10. Set all three |
+| `INCIDENT_REVIEW_REMINDERS` | worker | `true` enables in-app reminders for action owners |
+| `NXS_ANOMALY_MAX_BOT_TOKEN` | API and worker | Bot secret for delivery and callback responses |
+| `NXS_ANOMALY_MAX_WEBHOOK_SECRET` | API | Separate MAX subscription secret. Buttons are disabled without it |
+
+[Request examples and limits](API.md) · [Verification steps](FEATURES.md)

@@ -29,9 +29,13 @@ acknowledgements and resolutions in one shared timeline.
 
 ### Features
 
+[Feature guide](docs/community/en/FEATURES.md) · [Integration catalogue](docs/community/en/INTEGRATIONS.md) · [Grafana OnCall OSS preflight](docs/community/en/GUIDE_ONCALL_IMPORT.md)
+
 - **Reach the duty engineer:** rotations, timezones, schedule overrides and escalation chains.
-- **Use your team's channels:** Telegram, email, webhooks, Slack/Mattermost-compatible endpoints and Asterisk calls.
+- **Use your team's channels:** Telegram, MAX, email, webhooks, Slack/Mattermost-compatible endpoints and Asterisk calls.
 - **Handle repeated alerts:** grouping, deduplication, acknowledgement, resolution and silencing.
+- **Coordinate incidents** with episode links, a coordinator, shift handover, signed reviews and corrective actions.
+- **Check routes before rollout** with the experimental simulator and a saved alternative chain.
 - **See what happened:** alert timelines, delivery attempts, audit history, Prometheus metrics and tracing.
 - **Run it your way:** Docker Compose, Kubernetes with Helm, or a Go service with PostgreSQL; configure resources through the API or Terraform.
 

@@ -19,3 +19,17 @@ func (e *Engine) processOperations(context.Context, time.Time) {}
 func (e *Engine) ImpactMetric(context.Context, string, string) (map[string]any, error) {
 	return nil, errForbidden("Enterprise required")
 }
+
+func (e *Engine) estimateWork(context.Context, map[string]any) (map[string]any, error) {
+	return nil, errForbidden("Enterprise required")
+}
+
+func (e *Engine) Contracts(context.Context, map[string]any) (map[string]any, error) {
+	return nil, errForbidden("Enterprise required")
+}
+
+func (e *Engine) RunSampling(context.Context) {}
+func (e *Engine) Orders(context.Context, map[string]any) (map[string]any, error) {
+	return nil, errForbidden("Enterprise required")
+}
+func (e *Engine) RunInfrastructure(context.Context) {}

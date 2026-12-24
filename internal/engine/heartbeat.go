@@ -84,7 +84,7 @@ func (e *Engine) ProcessSourceHeartbeats(ctx context.Context) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	windows, err := e.refCollection(ctx, "maintenance_windows")
+	windows, err := e.loadRefCollection(ctx, "maintenance_windows")
 	if err != nil {
 		return 0, err
 	}

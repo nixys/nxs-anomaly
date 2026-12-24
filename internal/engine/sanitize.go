@@ -268,6 +268,9 @@ func (e *Engine) sanitizeStep(ctx context.Context, raw any, index int) (map[stri
 		allowUncovered := utils.BoolVal(m, "allow_uncovered", false)
 		step["schedule_id"] = schedID
 		step["allow_uncovered"] = allowUncovered
+		if err := setDutyRole(step, m, ""); err != nil {
+			return nil, err
+		}
 		if m["time_window"] != nil {
 			if err := e.setScheduleRoute(ctx, step, m); err != nil {
 				return nil, err
@@ -279,6 +282,21 @@ func (e *Engine) sanitizeStep(ctx context.Context, raw any, index int) (map[stri
 			if !allowUncovered {
 				if err := e.assertScheduleCovered(ctx, schedID); err != nil {
 					return nil, err
+				}
+			}
+		}
+
+		if !allowUncovered && utils.StrVal(step, "duty_role") != "" {
+			for _, id := range []string{schedID, outsideScheduleID(step)} {
+				if id == "" {
+					continue
+				}
+				sched, err := e.GetItem(ctx, "schedules", id)
+				if err != nil {
+					return nil, err
+				}
+				if !matchesDuty(step, sched) {
+					return nil, errValidation("schedule " + id + " does not cover the required duty_role")
 				}
 			}
 		}
@@ -402,6 +420,9 @@ func sanitizeRoutes(payload map[string]any) ([]any, error) {
 			"labels":              map[string]any{},
 			"pattern":             "",
 			"escalation_chain_id": chainID,
+		}
+		if err := setCoordinatorRole(route, rm); err != nil {
+			return nil, err
 		}
 		if matchType == "labels" {
 			labels, err := utils.CoerceLabelMap(rm["labels"])

@@ -27,6 +27,19 @@ func (srv *Server) routeAPI(w http.ResponseWriter, r *http.Request) {
 	eng := srv.eng
 
 	switch {
+	case path == "/api/v1/incidents" && (method == "GET" || method == "POST"):
+		w.Header().Set("Cache-Control", "private, no-store")
+		q := r.URL.Query()
+		p := map[string]any{"team_id": q.Get("team_id"), "id": q.Get("id"), "pairs": q.Get("pairs"), "reviews": q.Get("reviews"), "review_revision": parseIntParam(q.Get("review_revision"), 0), "offset": parseIntParam(q.Get("offset"), 0)}
+		if method == "POST" {
+			var ok bool
+			p, ok = readJSON(w, r)
+			if !ok {
+				return
+			}
+		}
+		result, err := eng.Incidents(ctx, p, method == "POST")
+		writeResult(w, http.StatusOK, result, err)
 	case path == "/api/v1/handovers" && (method == "GET" || method == "POST"):
 		w.Header().Set("Cache-Control", "private, no-store")
 		q := r.URL.Query()
@@ -39,6 +52,50 @@ func (srv *Server) routeAPI(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		v, err := eng.Handover(ctx, p, method == "POST")
+		writeResult(w, 200, v, err)
+	case path == "/api/v1/business-impact/work" && (method == "GET" || method == "POST"):
+		w.Header().Set("Cache-Control", "private, no-store")
+		q := r.URL.Query()
+		p := map[string]any{"team_id": q.Get("team_id"), "currency": q.Get("currency"), "from": q.Get("from"), "to": q.Get("to")}
+		if method == "POST" {
+			var ok bool
+			p, ok = readJSON(w, r)
+			if !ok {
+				return
+			}
+		}
+		result, err := eng.EpisodeWork(ctx, p, method == "POST")
+		writeResult(w, http.StatusOK, result, err)
+	case path == "/api/v1/business-impact/orders" && method == "POST":
+		w.Header().Set("Cache-Control", "private, no-store")
+		body, ok := readJSON(w, r)
+		if !ok {
+			return
+		}
+		v, err := eng.Orders(ctx, body)
+		writeResult(w, 200, v, err)
+	case path == "/api/v1/business-impact/contracts" && method == "POST":
+		w.Header().Set("Cache-Control", "private, no-store")
+		body, ok := readJSON(w, r)
+		if !ok {
+			return
+		}
+		v, err := eng.Contracts(ctx, body)
+		writeResult(w, 200, v, err)
+	case path == "/api/v1/business-impact/slo" && method == "POST":
+		w.Header().Set("Cache-Control", "private, no-store")
+		body, ok := readJSON(w, r)
+		if !ok {
+			return
+		}
+		v, err := eng.Availability(ctx, body)
+		writeResult(w, 200, v, err)
+	case path == "/api/v1/business-impact/response" && method == "POST":
+		body, ok := readJSON(w, r)
+		if !ok {
+			return
+		}
+		v, err := eng.RecordCustomerResponse(ctx, body)
 		writeResult(w, 200, v, err)
 	case path == "/api/v1/business-impact/review" && method == "POST":
 		body, ok := readJSON(w, r)
@@ -457,6 +514,24 @@ func (srv *Server) routeAPI(w http.ResponseWriter, r *http.Request) {
 		}
 		v, err := eng.BulkSilenceGroups(ctx, extractGroupIDs(body), durationMin)
 		writeResult(w, http.StatusOK, v, err)
+	case (method == "GET" || method == "POST") && strings.HasSuffix(path, "/quality") && strings.HasPrefix(path, "/api/v1/alert-groups/"):
+		p := map[string]any{"episode_id": r.URL.Query().Get("episode_id")}
+		if method == "POST" {
+			var ok bool
+			p, ok = readJSON(w, r)
+			if !ok {
+				return
+			}
+		}
+		v, err := eng.Quality(ctx, segment(path, 3), p, method == "POST")
+		writeResult(w, 200, v, err)
+	case method == http.MethodPost && strings.HasSuffix(path, "/coordinator") && strings.HasPrefix(path, "/api/v1/alert-groups/"):
+		body, ok := readJSON(w, r)
+		if !ok {
+			return
+		}
+		v, err := eng.AssignCoordinator(ctx, segment(path, 3), utils.StrVal(body, "episode_id"), utils.StrVal(body, "user_id"))
+		writeResult(w, http.StatusOK, v, err)
 	case method == http.MethodPost && strings.HasSuffix(path, "/acknowledge") && strings.HasPrefix(path, "/api/v1/alert-groups/"):
 		v, err := eng.AcknowledgeGroup(ctx, segment(path, 3))
 		writeResult(w, http.StatusOK, v, err)
@@ -540,6 +615,17 @@ func (srv *Server) routeAPI(w http.ResponseWriter, r *http.Request) {
 		writeResult(w, http.StatusOK, v, err)
 
 	// Debug / escalations
+	case method == http.MethodPost && strings.HasPrefix(path, "/api/v1/routes/simulate/") && pathDepth(path, "/api/v1/routes/simulate/") == 1:
+		body, ok := readJSON(w, r)
+		if !ok {
+			return
+		}
+		result, err := eng.SimulateRoute(ctx, lastSegment(path), body)
+		if err != nil {
+			writeEngineError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, result)
 	case method == http.MethodPost && strings.HasPrefix(path, "/api/v1/routes/debug/"):
 		key := lastSegment(path)
 		body, ok := readJSON(w, r)

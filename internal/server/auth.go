@@ -280,9 +280,9 @@ func requiredAction(method, path string) authz.Action {
 	// The audit trail names who did what; reading it is an administrative act.
 	case hasPrefixPath(path, "/api/v1/audit"):
 		return authz.ActionAdmin
-	case path == "/api/v1/handovers" && method == http.MethodPost:
+	case (path == "/api/v1/handovers" || path == "/api/v1/incidents") && method == http.MethodPost:
 		return authz.ActionRespond
-	case path == "/api/v1/business-impact/review":
+	case path == "/api/v1/business-impact/orders", path == "/api/v1/business-impact/contracts", path == "/api/v1/business-impact/slo", path == "/api/v1/business-impact/response", path == "/api/v1/business-impact/review", path == "/api/v1/business-impact/work":
 		return authz.ActionRead
 	case path == "/api/v1/business-impact/managers":
 		return authz.ActionAdmin
@@ -320,7 +320,7 @@ func requiredAction(method, path string) authz.Action {
 		return authz.ActionAdmin
 	// Forcing escalation processing and dumping route resolution both reach
 	// beyond a single configuration object.
-	case hasPrefixPath(path, "/api/v1/escalations"), hasPrefixPath(path, "/api/v1/routes/debug"):
+	case hasPrefixPath(path, "/api/v1/escalations"), hasPrefixPath(path, "/api/v1/routes/debug"), hasPrefixPath(path, "/api/v1/routes/simulate"):
 		return authz.ActionAdmin
 	// Accepting readiness blockers, and asserting that a backup exists, are both
 	// claims about the installation that the readiness gate then trusts. Reading
@@ -354,7 +354,7 @@ func hasPrefixPath(path, prefix string) bool {
 
 // respondSuffixes are the alert-group state transitions a responder may perform.
 var respondSuffixes = []string{
-	"/acknowledge", "/unacknowledge", "/resolve", "/unresolve", "/silence",
+	"/quality", "/coordinator", "/acknowledge", "/unacknowledge", "/resolve", "/unresolve", "/silence",
 }
 
 func isRespondPath(path string) bool {

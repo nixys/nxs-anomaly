@@ -7,6 +7,8 @@ Create an integration, select its escalation chain and copy the keyed URL into t
 | Sender or format | Destination |
 |---|---|
 | [Generic JSON webhook](GUIDE_WEBHOOK.md) | `/integrations/v1/webhook/{key}`. Reuse the same `nxs_event_id` when retrying an event. |
+| Yandex Monium | `/integrations/v1/monium/{key}`. Forward the Cloud Functions event. Reuse `eventId` on retry. OK closes the sub-alert with the matching `alertId` and labels. |
+| Incoming Slack | `/integrations/v1/slack/{key}`. Send JSON with `text`, `attachments` or textual blocks. Reuse `client_msg_id` on retry. Success returns HTTP 200. |
 | [Prometheus Alertmanager](GUIDE_ALERTMANAGER.md) | `/integrations/v1/alertmanager/{key}` for an Alertmanager webhook receiver |
 | [Grafana Alerting](GUIDE_GRAFANA_ALERTING.md) | `/integrations/v1/grafana-alerting/{key}` for a Webhook contact point |
 | [PagerDuty Events v2](GUIDE_PAGERDUTY.md) | `/integrations/v1/pagerduty/{key}` for Events v2 payloads |
@@ -21,6 +23,7 @@ Create an integration, select its escalation chain and copy the keyed URL into t
 | Destination | How to connect |
 |---|---|
 | [Telegram](GUIDE_TELEGRAM.md) | Configure a bot token to deliver to a person or shared chat. Receive commands and button presses via webhook or MTProto through MTProxy. [Add a Telegram bot](CONFIGURATION.md#adding-a-telegram-bot). |
+| [MAX](API.md#max-chatops) | Bind a numeric ID to a user and set a bot token and a separate button secret. Subscribe to `message_callback` at `/integrations/v1/chatops/max`. |
 | [Slack](GUIDE_SLACK.md) · [Mattermost](GUIDE_MATTERMOST.md) | Set the chat's incoming webhook for delivery. Configure callbacks and platform-specific secrets for commands and buttons. [ChatOps](CONFIGURATION.md#8-chatops). |
 | [Email delivery over SMTP](GUIDE_SMTP.md) | Connect an SMTP server and add the `email` channel to the user's notification policy. [SMTP setup](CONFIGURATION.md#email-smtp). |
 | [Voice calls through Asterisk AMI](GUIDE_ASTERISK.md) | Configure Asterisk AMI and its dialplan. The `call` channel calls the recipient's phone number. |

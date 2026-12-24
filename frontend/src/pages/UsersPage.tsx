@@ -438,6 +438,11 @@ function UserModal({
             onChange={(event) => setForm({ ...form, telegram_id: event.currentTarget.value })}
           />
           <TextInput
+            label="MAX ID"
+            value={form.max_id}
+            onChange={(event) => setForm({ ...form, max_id: event.currentTarget.value })}
+          />
+          <TextInput
             label={t('users.slackId')}
             value={form.slack_id}
             onChange={(event) => setForm({ ...form, slack_id: event.currentTarget.value })}
@@ -499,7 +504,7 @@ function UserModal({
                   setTargets(
                     targets.map((item, i) =>
                       i === index
-                        ? { ...item, type: (value ?? 'log') as NotificationTargetType }
+                        ? { ...item, type: (value ?? 'log') as NotificationTargetType, target: value === 'max' ? '' : item.target }
                         : item,
                     ),
                   )
@@ -508,7 +513,8 @@ function UserModal({
                 allowDeselect={false}
               />
               <TextInput
-                placeholder={t('users.targetPlaceholder')}
+                disabled={target.type === 'max'}
+                placeholder={target.type === 'max' ? 'MAX ID' : t('users.targetPlaceholder')}
                 value={target.target}
                 onChange={(event) =>
                   setTargets(
@@ -535,7 +541,7 @@ function UserModal({
         <PolicyEditor
           policies={policies}
           onChange={setPolicies}
-          profile={{ email: form.email, telegram_id: form.telegram_id, phone: form.phone }}
+          profile={{ max_id: form.max_id, email: form.email, telegram_id: form.telegram_id, phone: form.phone }}
           userId={isEdit ? user?.id : undefined}
         />
 
@@ -622,13 +628,14 @@ function PolicyEditor({
               <Select
                 data={(POLICY_CHANNELS as unknown as string[]).map((value) => ({ value, label: channelLabel(value) }))}
                 value={step.channel}
-                onChange={(v) => update(index, { channel: (v ?? 'telegram') as PolicyChannel })}
+                onChange={(v) => update(index, { channel: (v ?? 'telegram') as PolicyChannel, target: v === 'max' ? '' : step.target })}
                 w={130}
                 allowDeselect={false}
                 aria-label={t('users.stepChannel', { number: index + 1 })}
               />
               <TextInput
-                placeholder={t('users.targetOverride')}
+                disabled={step.channel === 'max'}
+                placeholder={step.channel === 'max' ? 'MAX ID' : t('users.targetOverride')}
                 value={step.target}
                 onChange={(e) => update(index, { target: e.currentTarget.value })}
                 style={{ flex: 1 }}
@@ -739,6 +746,7 @@ function initialForm(user?: User | null) {
     phone: user?.phone ?? '',
     telegram_id: user?.telegram_id ?? '',
     slack_id: user?.slack_id ?? '',
+    max_id: user?.max_id ?? '',
     mattermost_id: user?.mattermost_id ?? '',
     timezone: user?.timezone ?? 'UTC',
     priority: user?.priority ?? 'medium',

@@ -117,3 +117,26 @@ describe('handover ownership', () => {
     expect(screen.queryByText(/This team has no integrations/)).toBeNull();
   });
 });
+
+describe('saved route comparison', () => {
+  it('uses the integration ID, displays the changed channel and hides stale results', async () => {
+    role = 'admin';
+    post.mockResolvedValue({
+      versions: { teams: 'snapshot' },
+      samples: [{
+        at: '2026-10-25T01:00:00Z', changed: true,
+        current: [{ at: '2026-10-25T01:00:00Z', code: 'channel_selected', channel: 'log' }],
+        candidate: [{ at: '2026-10-25T01:00:00Z', code: 'simulated_failure', channel: 'log' }],
+      }],
+    });
+    renderPage('/integrations/i1');
+    await userEvent.click(await screen.findByRole('tab', { name: /debug/i }));
+    const fail = screen.getByRole('checkbox', { name: /simulate failure/i });
+    await userEvent.click(fail);
+    await userEvent.click(screen.getByRole('button', { name: 'Compare' }));
+    expect(await screen.findByText(/simulated_failure/)).toBeInTheDocument();
+    expect(post).toHaveBeenCalledWith('/api/v1/routes/simulate/i1', expect.objectContaining({ fail_first: true }));
+    await userEvent.click(fail);
+    expect(screen.queryByText(/simulated_failure/)).toBeNull();
+  });
+});

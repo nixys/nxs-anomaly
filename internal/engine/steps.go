@@ -3,6 +3,7 @@ package engine
 import (
 	"fmt"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/nixys/nxs-anomaly/internal/authz"
@@ -24,6 +25,7 @@ func (e *Engine) advanceGroupLocked(state *store.State, g model.AlertGroup, time
 	}
 	steps, _ := chain["steps"].([]any)
 	currentStep := g.CurrentStep()
+	at := mustParseTime(timestamp)
 
 	for currentStep < len(steps) && g.Status() == model.StatusOpen {
 		step, ok := steps[currentStep].(map[string]any)
@@ -38,63 +40,30 @@ func (e *Engine) advanceGroupLocked(state *store.State, g model.AlertGroup, time
 		// return from inside the switch. The mutator is atomic, so an event for a
 		// step whose transaction then rolls back cannot survive — the ordering
 		// here decides nothing except how many places have to remember to emit.
+		g.ReachIncidentStep(currentStep+1, timestamp)
 		e.emitEscalationStep(state, g, currentStep, kind, timestamp)
 
+		decision := e.decideStep(state, g, step, at)
 		switch kind {
 		case StepWait:
-			delayMin := utils.IntVal(step, "delay_minutes")
-			due := mustParseTime(timestamp).Add(time.Duration(delayMin) * time.Minute)
-			g.SetNextRunAt(utils.ToISO(due))
+			g.SetNextRunAt(utils.ToISO(decision.due))
 			g.SetCurrentStep(currentStep + 1)
 			g.AppendLog("wait_scheduled", "Scheduled next escalation step after wait window",
 				map[string]any{"next_run_at": g.NextRunAt()})
 			return
 
-		case StepNotifyUser:
-			recipients := anyToStringSlice(step["user_ids"])
-			// A step may page with the user's "important" policy instead of the
-			// default one; unset means default.
-			e.notifyUsersPolicy(state, g, recipients, "direct user notification", timestamp,
-				normalizePolicyName(utils.StrVal(step, "notify_policy")))
-
-		case StepNotifySchedule:
-			at := mustParseTime(timestamp)
-			schedID := stepScheduleID(step, at)
-			sched := state.Schedules[schedID]
-			recipients := e.getScheduleUserIDs(sched, at)
-			if len(recipients) > 0 {
-				e.notifyUsers(state, g, recipients, "on-call schedule notification", timestamp)
+		case StepNotifyUser, StepNotifySchedule, StepNotifyTeam, StepNotifyEmergency, StepNotifyDutyUsers:
+			if decision.gap != "" {
+				var details map[string]any
+				if kind == StepNotifySchedule {
+					details = map[string]any{"schedule_id": decision.schedule, "required_role": utils.StrVal(step, "duty_role"), "actual_role": decision.role}
+				}
+				g.AppendLog(decision.gap, decision.message, details)
 			} else {
-				g.AppendLog("schedule_gap", "No active user found in current schedule window", map[string]any{"schedule_id": schedID})
-			}
-
-		case StepNotifyTeam:
-			teamID := utils.StrVal(step, "team_id")
-			team := state.Teams[teamID]
-			var recipients []string
-			if team != nil {
-				recipients = anyToStringSlice(team["member_ids"])
-			}
-			if len(recipients) > 0 {
-				e.notifyUsers(state, g, recipients, "team escalation notification", timestamp)
-			} else {
-				g.AppendLog("team_empty", "Team escalation step has no members", nil)
-			}
-
-		case StepNotifyEmergency:
-			recipients := e.emergencyUserIDs(state, g, utils.StrVal(step, "user_id"))
-			if len(recipients) > 0 {
-				e.notifyUsers(state, g, recipients, "emergency escalation notification", timestamp)
-			} else {
-				g.AppendLog("emergency_missing", "Emergency escalation step has no configured user", nil)
-			}
-
-		case StepNotifyDutyUsers:
-			recipients := e.electDutyUsers(state, step)
-			if len(recipients) > 0 {
-				e.notifyUsers(state, g, recipients, "duty user notification", timestamp)
-			} else {
-				g.AppendLog("no_duty_users", "No on-duty users available for this escalation step", nil)
+				if decision.source == sourceOverride {
+					g.AppendLog("schedule_override", "On-call override selected", map[string]any{"schedule_id": decision.schedule})
+				}
+				e.notifyUsersPolicy(state, g, decision.recipients, decision.reason, timestamp, decision.policy)
 			}
 
 		case StepTriggerWebhook:
@@ -112,7 +81,7 @@ func (e *Engine) advanceGroupLocked(state *store.State, g model.AlertGroup, time
 		case StepRepeat:
 			fromPos := utils.IntVal(step, "from_position")
 			maxRepeats := maxInt(utils.IntVal(step, "max_repeat_count"), 1)
-			cooldownMin := utils.IntVal(step, "cooldown_minutes")
+
 			repeatCount := g.RepeatCount() + 1
 			if repeatCount > maxRepeats {
 				g.AppendLog("escalation_repeat_exhausted",
@@ -121,8 +90,8 @@ func (e *Engine) advanceGroupLocked(state *store.State, g model.AlertGroup, time
 				return
 			}
 			g.SetRepeatCount(repeatCount)
-			due := mustParseTime(timestamp).Add(time.Duration(cooldownMin) * time.Minute)
-			g.SetNextRunAt(utils.ToISO(due))
+
+			g.SetNextRunAt(utils.ToISO(decision.due))
 			g.SetCurrentStep(fromPos)
 			g.AppendLog("escalation_repeat",
 				fmt.Sprintf("Repeating escalation from step %d (#%d/%d)", fromPos, repeatCount, maxRepeats), nil)
@@ -179,6 +148,7 @@ func (e *Engine) electDutyUsers(state *store.State, step map[string]any) []strin
 		for uid := range state.Users {
 			candidateIDs = append(candidateIDs, uid)
 		}
+		slices.Sort(candidateIDs)
 	}
 
 	var onDuty []map[string]any
@@ -290,6 +260,8 @@ func (e *Engine) sendEpicNotification(state *store.State, g model.AlertGroup, ep
 		target := utils.StrVal(t, "target")
 		if channel == "email" && target == "" {
 			target = utils.StrVal(user, "email")
+		} else if channel == "max" {
+			target = utils.StrVal(user, "max_id")
 		} else if channel == "telegram" && target == "" {
 			target = utils.StrVal(user, "telegram_id")
 		}

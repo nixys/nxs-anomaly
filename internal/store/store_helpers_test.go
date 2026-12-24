@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// isUnchanged mirrors the skip condition in upsertCollection.
+// isUnchanged mirrors the skip condition in queueUpserts.
 func isUnchanged(baseline map[string][]byte, id string, item map[string]any) bool {
 	data, err := json.Marshal(item)
 	if err != nil {
@@ -26,6 +26,7 @@ type testMapRecord struct {
 	m          map[string]any
 }
 
+func (r testMapRecord) Raw() map[string]any          { return r.m }
 func (r testMapRecord) RecordID() string             { id, _ := r.m["id"].(string); return id }
 func (r testMapRecord) MarshalData() ([]byte, error) { return json.Marshal(r.m) }
 func (r testMapRecord) TypedValues() []any {
@@ -33,6 +34,8 @@ func (r testMapRecord) TypedValues() []any {
 	// snapshot/upsert tests rely on. Limited to the few collections used in
 	// store unit tests; production paths use the model wrappers.
 	switch r.collection {
+	case "teams":
+		return []any{nullOrStr(r.m, "name")}
 	case "users":
 		return []any{nullOrStr(r.m, "username"), nullOrStr(r.m, "email"), boolOrFalse(r.m, "on_duty"), nullOrStr(r.m, "priority")}
 	case "notifications":

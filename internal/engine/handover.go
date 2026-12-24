@@ -195,6 +195,14 @@ func (e *Engine) Handover(ctx context.Context, p map[string]any, write bool) (ma
 		if err != nil {
 			return nil, err
 		}
+		if reader, ok := e.impactStore.(interface {
+			ShiftLoad(context.Context, string, time.Time, time.Time) ([]store.ShiftLoad, error)
+		}); ok && team != "" {
+			report["load"], err = reader.ShiftLoad(ctx, team, h.From, h.To)
+			if err != nil {
+				return nil, err
+			}
+		}
 		report["history"] = prior
 		report["advanced"] = e.AnalyticsSupported()
 		return report, nil

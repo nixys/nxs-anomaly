@@ -38,6 +38,7 @@ Three things worth understanding before the table:
 | E-mail | `nxs_anomaly_users.email` | the same; used as the `email` channel's delivery address | the same |
 | Phone | `nxs_anomaly_users.data->>'phone'` | the same; the `call` channel's delivery address | the same |
 | Telegram id | `nxs_anomaly_users.data->>'telegram_id'` | the same; the `telegram` channel's delivery address | the same |
+| MAX id | `nxs_anomaly_users.data->>'max_id'` | the same; the `max` channel's delivery address | the same |
 | Password hash | `nxs_anomaly_user_credentials.password_hash` | setting a password | kept out of `users.data` on purpose (migration 0019): that JSONB is returned verbatim through `/api/v1/users`. **Never included in an export** — it is a credential, not information about a person; the export reports only that one exists. |
 
 ### 2. Sessions and addresses
@@ -202,13 +203,13 @@ The operation is idempotent: calling it again re-verifies and answers
 
 ## Restricting external channels
 
-Telegram, Slack, Mattermost and arbitrary webhooks send outward who is on call
+Telegram, MAX, Slack, Mattermost and arbitrary webhooks send outward who is on call
 now and what is breaking at a customer. Two independent levers:
 
 ```yaml
 config:
   # Channels forbidden installation-wide.
-  NXS_ANOMALY_BLOCKED_CHANNELS: "telegram,slack,mattermost"
+  NXS_ANOMALY_BLOCKED_CHANNELS: "telegram,max,slack,mattermost"
   # Where delivery may go at all: hostnames (a leading dot covers subdomains)
   # and/or CIDRs. Empty means no restriction.
   NXS_ANOMALY_EGRESS_ALLOWLIST: ".example.com,10.20.0.0/16"

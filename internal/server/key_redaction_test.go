@@ -78,3 +78,10 @@ func TestRedactPathLeavesOtherPathsAlone(t *testing.T) {
 		}
 	}
 }
+
+func TestIncomingSlackRedaction(t *testing.T) {
+	path := "/integrations/v1/slack/" + syntheticKey
+	if strings.Contains(redactPath(path), syntheticKey) {
+		t.Fatal("unmasked Slack key")
+	}
+}

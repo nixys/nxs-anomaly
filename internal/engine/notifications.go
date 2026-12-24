@@ -79,6 +79,11 @@ func (e *Engine) notifyUsersPolicy(state *store.State, g model.AlertGroup, userI
 
 // notificationTargetsForUser resolves which channels/targets a user should receive for a group.
 func (e *Engine) notificationTargetsForUser(state *store.State, g model.AlertGroup, user map[string]any) []map[string]any {
+	targets, _ := notificationTargets(state, g, user)
+	return targets
+}
+
+func notificationTargets(state *store.State, g model.AlertGroup, user map[string]any) ([]map[string]any, []string) {
 	integID := g.IntegrationID()
 	var policy map[string]any
 	if integ := state.Integrations[integID]; integ != nil {
@@ -122,17 +127,20 @@ func (e *Engine) notificationTargetsForUser(state *store.State, g model.AlertGro
 	}
 
 	var targets []map[string]any
+	var missing []string
 	for _, ch := range channels {
 		// A target entry without an address ({"type": "telegram"}) means the
 		// address on the profile, exactly as when the channel has no entry.
 		if addr, ok := resolveChannelTarget(user, ch, utils.StrVal(targetsByType[ch], "target")); ok {
 			targets = append(targets, map[string]any{"type": ch, "target": addr})
+		} else {
+			missing = append(missing, ch)
 		}
 	}
 	if len(targets) == 0 {
-		return []map[string]any{{"type": "log", "target": ""}}
+		return []map[string]any{{"type": "log", "target": ""}}, missing
 	}
-	return targets
+	return targets, missing
 }
 
 // attachNotificationBatch tries to batch the notification; returns true if batched.
@@ -375,6 +383,7 @@ func buildNotification(g model.AlertGroup, userID, channel, target, reason, time
 
 func notificationPayload(g model.AlertGroup, user map[string]any, reason string) map[string]any {
 	p := map[string]any{
+		"episode_id":     g.EpisodeID(),
 		"alert_group_id": g.ID(),
 		"integration_id": g.IntegrationID(),
 		"title":          g.Title(),
@@ -385,6 +394,9 @@ func notificationPayload(g model.AlertGroup, user map[string]any, reason string)
 	}
 	// Carried on the payload so the delivery span can link back to the ingest
 	// that caused it without the worker re-reading the group.
+	if links := g.ServiceLinks(); links != "" {
+		p["service_links"] = links
+	}
 	if tp := g.TraceParent(); tp != "" {
 		p["trace_parent"] = tp
 	}
@@ -497,6 +509,9 @@ func (e *Engine) notifyGroupResolved(state *store.State, g model.AlertGroup, tim
 
 // renderNotificationText renders the notification text using templates or a fallback.
 func renderNotificationText(notification, payload map[string]any, templateStr string) string {
+	return renderNotificationBody(notification, payload, templateStr) + utils.StrVal(payload, "service_links")
+}
+func renderNotificationBody(notification, payload map[string]any, templateStr string) string {
 	// A report digest is not alert-shaped: it carries its own pre-rendered
 	// text (Report.PlainText) and has no title/severity/labels to fall back
 	// on. Rendering it through the alert template below would print

@@ -1,3 +1,4 @@
+import { IncidentPanel } from './IncidentPanel';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useQuery, useMutation } from '@tanstack/react-query';
@@ -25,6 +26,7 @@ import { useI18n } from '../i18n/I18nProvider';
 import { csvRow, downloadCSV } from '../ui/csv';
 import { toIso, toLocalInput } from './schedule-utils';
 
+const loadColumns = ['integration', 'service', 'rule', 'events', 'identified', 'test_events', 'delivered', 'interruptions', 'night', 'reviewed', 'noise', 'unknown'] as const;
 type Report = components['schemas']['ShiftReport'];
 type Entry = components['schemas']['Handover'];
 
@@ -158,6 +160,7 @@ function Board() {
       <Text size="xs">
         {timeZone} · {t('ops.interval')}
       </Text>
+      {scope === 'team' && team && <IncidentPanel key={team} team={team} />}
       {scope !== 'team' && (
         <Text size="sm" c="dimmed">{t('ops.readOnly')}</Text>
       )}
@@ -192,6 +195,22 @@ function Board() {
               {r.closed ? r.resolve_seconds + ' s' : '—'}
             </Text>
           </Paper>
+          {!!r.load?.length && (
+            <Table.ScrollContainer minWidth={1120}>
+              <Table>
+                <Table.Thead><Table.Tr>
+                  {loadColumns.map(k => <Table.Th key={k}>{t(`load.${k}`)}</Table.Th>)}
+                </Table.Tr></Table.Thead>
+                <Table.Tbody>
+                  {r.load.map(row => (
+                    <Table.Tr key={JSON.stringify([row.integration, row.service, row.rule])}>
+                      {loadColumns.map(k => <Table.Td key={k}>{row[k] === '' ? '—' : row[k]}</Table.Td>)}
+                    </Table.Tr>
+                  ))}
+                </Table.Tbody>
+              </Table>
+            </Table.ScrollContainer>
+          )}
           {identity?.permissions.admin && r.overview && (
             <>
               <Text fw={600}>{t('ops.overview')}</Text>

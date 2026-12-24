@@ -28,28 +28,30 @@ type Review struct {
 	At       time.Time `json:"at"`
 }
 type Service struct {
-	HasMetric    bool         `json:"has_metric,omitempty"`
-	Priority     string       `json:"priority,omitempty"`
-	StaleMinutes int          `json:"stale_minutes,omitempty"`
-	Customer     string       `json:"customer,omitempty"`
-	Model        string       `json:"model,omitempty"`
-	Query        string       `json:"promql,omitempty"`
-	Escalations  []Escalation `json:"escalations,omitempty"`
-	Currency     string       `json:"currency,omitempty"`
-	DependsOn    []string     `json:"depends_on,omitempty"`
-	RevenueGroup string       `json:"revenue_group,omitempty"`
-	Thresholds   []int64      `json:"thresholds,omitempty"`
-	ID           string       `json:"id"`
-	Team         string       `json:"team_id"`
-	Name         string       `json:"name"`
-	Enabled      bool         `json:"enabled"`
-	Rate         int64        `json:"rate"`
-	OffRate      int64        `json:"off_rate"`
-	Zone         string       `json:"timezone"`
-	Days         []int        `json:"days"`  // ISO weekdays, Monday = 1
-	Start        int          `json:"start"` // minutes after midnight; equal bounds mean 24 hours
-	End          int          `json:"end"`
-	Rules        []Rule       `json:"rules"`
+	Policy       *ObjectivePolicy `json:"objectives,omitempty"`
+	HasMetric    bool             `json:"has_metric,omitempty"`
+	Priority     string           `json:"priority,omitempty"`
+	StaleMinutes int              `json:"stale_minutes,omitempty"`
+	Customer     string           `json:"customer,omitempty"`
+	Model        string           `json:"model,omitempty"`
+	OrderUnit    string           `json:"order_unit,omitempty"`
+	Query        string           `json:"promql,omitempty"`
+	Escalations  []Escalation     `json:"escalations,omitempty"`
+	Currency     string           `json:"currency,omitempty"`
+	DependsOn    []string         `json:"depends_on,omitempty"`
+	RevenueGroup string           `json:"revenue_group,omitempty"`
+	Thresholds   []int64          `json:"thresholds,omitempty"`
+	ID           string           `json:"id"`
+	Team         string           `json:"team_id"`
+	Name         string           `json:"name"`
+	Enabled      bool             `json:"enabled"`
+	Rate         int64            `json:"rate"`
+	OffRate      int64            `json:"off_rate"`
+	Zone         string           `json:"timezone"`
+	Days         []int            `json:"days"`  // ISO weekdays, Monday = 1
+	Start        int              `json:"start"` // minutes after midnight; equal bounds mean 24 hours
+	End          int              `json:"end"`
+	Rules        []Rule           `json:"rules"`
 }
 
 // Snapshots created before currency selection were always in RUB.
@@ -67,6 +69,11 @@ func ValidCurrency(code string) bool {
 	return false
 }
 func (s Service) Validate() error {
+	if s.Policy != nil {
+		if err := s.Policy.Validate(); err != nil {
+			return err
+		}
+	}
 	if !slices.Contains([]string{"", "P1", "P2", "P3", "P4"}, s.Priority) || s.StaleMinutes < 0 || s.StaleMinutes > 525600 || len(s.Customer) > 200 || len(s.Query) > 4096 || len(s.Escalations) > 32 || !slices.Contains([]string{"", "revenue", "profit", "labor", "recovery", "sla"}, s.Model) {
 		return fmt.Errorf("invalid impact settings")
 	}
@@ -152,7 +159,10 @@ type Span struct {
 	Group       string
 }
 type Outage struct {
-	Review *Review
+	// Secondary operational groups are references, never additional priced spans.
+	LinkedGroups     []string `json:"-"`
+	CustomerResponse *time.Time
+	Review           *Review
 	// Present only when this outage participates in shared revenue accounting.
 	priced     []interval
 	allocated  []interval
@@ -174,23 +184,26 @@ type Analysis struct {
 	Next           int64      `json:"next_threshold"`
 }
 type Row struct {
-	Review      *Review    `json:"review,omitempty"`
-	Priority    string     `json:"priority,omitempty"`
-	Customer    string     `json:"customer,omitempty"`
-	Model       string     `json:"model,omitempty"`
-	Stale       bool       `json:"stale"`
-	Forecast    int64      `json:"minutes_to_threshold,omitempty"`
-	Analysis    *Analysis  `json:"analysis,omitempty"`
-	ID          string     `json:"id"`
-	Service     string     `json:"service_id"`
-	Name        string     `json:"name"`
-	Start       time.Time  `json:"started_at"`
-	End         *time.Time `json:"ended_at"`
-	Seconds     int64      `json:"seconds"`
-	Cost        int64      `json:"cost"`
-	CurrentRate int64      `json:"current_rate"`
-	Percent     int        `json:"percent"`
-	Groups      []string   `json:"groups"`
+	OrderUnit      string                    `json:"order_unit,omitempty"`
+	Objectives     map[string]ObjectiveClock `json:"objectives,omitempty"`
+	PotentialPaths [][]string                `json:"potential_paths,omitempty"`
+	Review         *Review                   `json:"review,omitempty"`
+	Priority       string                    `json:"priority,omitempty"`
+	Customer       string                    `json:"customer,omitempty"`
+	Model          string                    `json:"model,omitempty"`
+	Stale          bool                      `json:"stale"`
+	Forecast       int64                     `json:"minutes_to_threshold,omitempty"`
+	Analysis       *Analysis                 `json:"analysis,omitempty"`
+	ID             string                    `json:"id"`
+	Service        string                    `json:"service_id"`
+	Name           string                    `json:"name"`
+	Start          time.Time                 `json:"started_at"`
+	End            *time.Time                `json:"ended_at"`
+	Seconds        int64                     `json:"seconds"`
+	Cost           int64                     `json:"cost"`
+	CurrentRate    int64                     `json:"current_rate"`
+	Percent        int                       `json:"percent"`
+	Groups         []string                  `json:"groups"`
 }
 type Day struct {
 	Date string `json:"date"`
@@ -300,6 +313,12 @@ func (o Outage) Calculate(from, to time.Time, windows []Span) (Row, []Day) {
 		if s.Group != "" && !groups[s.Group] {
 			groups[s.Group] = true
 			row.Groups = append(row.Groups, s.Group)
+		}
+	}
+	for _, id := range o.LinkedGroups {
+		if id != "" && !groups[id] {
+			groups[id] = true
+			row.Groups = append(row.Groups, id)
 		}
 	}
 	parts := o.priced

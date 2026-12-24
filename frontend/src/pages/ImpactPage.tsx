@@ -1,5 +1,7 @@
+import { ContractPanel } from './ContractPanel';
+import { WorkPanel } from './WorkPanel';
 import { currencies } from './impact-currencies';
-import { ImpactSettings, ImpactSummary, Metric, ReviewButton } from './ImpactDetails';
+import { ImpactSettings, ImpactSummary, Metric, ReviewButton, OrderPanel } from './ImpactDetails';
 import { toLocalInput, toIso } from './schedule-utils';
 import { csvRow, downloadCSV } from '../ui/csv';
 import { useState } from 'react';
@@ -246,14 +248,38 @@ export default function ImpactPage() {
       ) : !r || !c ? (
         <Loader />
       ) : (
-        <Tabs defaultValue="report">
+        <Tabs defaultValue="report" keepMounted={false}>
           <Tabs.List mb="md">
+            {!group && !customer && services.some(s=>s.objectives?.target_ppm) && <Tabs.Tab value="slo">SLO</Tabs.Tab>}
+            {!!r.previous && !!team && !group && !customer && (r.admin || identity?.role==='manager' || identity?.finance) && <Tabs.Tab value="contracts">{t('contract.title')}</Tabs.Tab>}
+            <Tabs.Tab value="work">{t('work.title')}</Tabs.Tab>
             <Tabs.Tab value="report">{t('impact.total')}</Tabs.Tab>
             {r.admin && <Tabs.Tab value="services">{t('impact.services')}</Tabs.Tab>}
             {r.admin && !!c.managers?.length && <Tabs.Tab value="managers">{t('impact.managers')}</Tabs.Tab>}
           </Tabs.List>
+          <Tabs.Panel value="slo">
+            <AvailabilityPanel advanced={!!r.previous} key={[identity?.id,team,r.from,r.to,currency].join('/')} services={services} from={r.from} to={r.to}/>
+          </Tabs.Panel>
+          <Tabs.Panel value="contracts">
+            {team && <ContractPanel key={[identity?.id,team,currency].join('/')} actor={identity?.id} team={team} admin={!!r.admin} currency={currency} services={services.filter(s=>s.team_id===team && s.objectives?.target_ppm).flatMap(s=>s.id?[s.id]:[])}/>}
+          </Tabs.Panel>
+          <Tabs.Panel value="work">
+            {team && !customer ? <WorkPanel key={[identity?.id,team,currency,group,params.get('episode_id')].join('/')}
+              team={team} currency={currency} from={since} to={until} group={group} episode={params.get('episode_id')}
+              actor={identity?.id} edit={!!(r.admin || identity?.role === 'manager' || identity?.finance)} /> : t('work.filter')}
+          </Tabs.Panel>
           <Tabs.Panel value="report">
             <Stack>
+              {(['ack','response','recovery'] as const).map(key=>{
+                const v=r.objective_summary?.[key];
+                if (!v) return null;
+                return <Paper p="xs" withBorder key={key}>
+                  <Text fw={600}>{t(`sla.${key}`)} · {t('sla.met')} {v.on_time}/{v.matured}</Text>
+                  <Text size="sm">{t('sla.pending')} {v.pending} · {t('sla.overdue')} {v.overdue} · n={v.completed}
+                    {!!v.completed && <> · p50 {(v.p50_seconds/60).toFixed(1)} · p95 {(v.p95_seconds/60).toFixed(1)}</>}
+                  </Text>
+                </Paper>;
+              })}
               <SimpleGrid cols={{ base: 1, sm: 2, lg: 4 }}>
                 <StatTile label={t('impact.total')} value={money(r.total)} color="orange" />
                 <StatTile label={t('impact.count')} value={r.rows.length} />
@@ -340,6 +366,10 @@ export default function ImpactPage() {
                         <Table.Tr key={row.id}>
                           <Table.Td>
                             {row.name}
+                            {row.objectives && <ObjectiveRows row={row} edit={!!(r.admin || identity?.role==='manager' || identity?.finance)}/>}
+                            {row.potential_paths?.map((path,i)=><Text size="xs" c="dimmed" key={i}>
+                              {t('impact.potential')} · {path.join(' → ')}
+                            </Text>)}
                             <Text size="xs">
                               {[
                                 row.priority,
@@ -382,7 +412,7 @@ export default function ImpactPage() {
                             {row.ended_at &&
                               Date.parse(row.ended_at) <= Date.parse(r.to) &&
                               (r.admin || identity?.role === 'manager' || identity?.finance) && (
-                                <ReviewButton row={row} report={r} />
+                                <><ReviewButton row={row} report={r} />{row.order_unit && <OrderPanel key={row.id+row.review?.at} row={row} money={money}/>}</>
                               )}
                             {!!row.analysis?.excluded_cost && (
                               <Text size="xs" c="dimmed">
@@ -874,6 +904,38 @@ function ServiceEditor({
         <Text size="sm" c="dimmed">
           {t('impact.hint')}
         </Text>
+        <Checkbox label={t('sla.enabled')} checked={!!s.objectives} onChange={ev=>set({...s,objectives:ev.currentTarget.checked
+          ? {timezone:s.timezone,days:[1,2,3,4,5,6,7],start:0,end:0,ack_minutes:15,response_minutes:30,recovery_minutes:120,pause_maintenance:false}
+          : undefined})}/>
+        {s.objectives && <Paper p="sm" withBorder>
+          <SimpleGrid cols={{base:1,sm:2}}>
+            <TextInput label={t('impact.zone')} value={s.objectives.timezone} required
+              onChange={ev=>set({...s,objectives:{...s.objectives!,timezone:ev.currentTarget.value}})}/>
+            <MultiSelect required label={t('impact.days')} value={s.objectives.days.map(String)}
+              data={Array.from({length:7},(_,i)=>({value:String(i+1),label:new Date(2024,0,i+1).toLocaleDateString(locale,{weekday:'short'})}))}
+              onChange={days=>set({...s,objectives:{...s.objectives!,days:days.map(Number)}})}/>
+            {(['start','end'] as const).map(k=><TextInput key={k} required type="time"
+              label={t(k==='start'?'impact.begin':'impact.finish')} value={clock(s.objectives![k])}
+              onChange={ev=>ev.target.value&&set({...s,objectives:{...s.objectives!,[k]:minutes(ev.target.value)}})}/>)}
+            {(['ack','response','recovery'] as const).map(k=><NumberInput key={k} label={t(`sla.${k}`)} min={0} allowDecimal={false}
+              value={s.objectives![`${k}_minutes`]} onChange={v=>set({...s,objectives:{...s.objectives!,[`${k}_minutes`]:Number(v)}})}/>)}
+            <TextInput label={t('sla.holidays')} placeholder="2026-01-01,2026-01-02" defaultValue={s.objectives.holidays?.join(',')}
+              onChange={ev=>set({...s,objectives:{...s.objectives!,holidays:ev.currentTarget.value.split(',').map(d=>d.trim()).filter(Boolean)}})}/>
+            <NumberInput label={t('sla.target')} min={0} max={99.9999} decimalScale={4}
+              value={(s.objectives.target_ppm ?? 0)/10000} onChange={v=>set({...s,objectives:{...s.objectives!,target_ppm:Math.round(Number(v)*10000),...(Number(v)?{}:{burn_limit:undefined,burn_user_id:undefined})}})}/>
+            <Checkbox label={t('sla.weighted')} checked={!!s.objectives.weighted}
+              onChange={ev=>set({...s,objectives:{...s.objectives!,weighted:ev.currentTarget.checked}})}/>
+            {advanced && !!s.objectives.target_ppm && <>
+              <Select label={t('sla.burnUser')} searchable clearable value={s.objectives.burn_user_id??null}
+                data={(catalog.users??[]).map(u=>({value:u.id,label:u.name}))}
+                onChange={v=>set({...s,objectives:{...s.objectives!,burn_user_id:v??undefined,burn_limit:v?10:undefined}})}/>
+              {!!s.objectives.burn_user_id && <NumberInput label={t('sla.burnLimit')} min={1} allowDecimal={false}
+                value={s.objectives.burn_limit} onChange={v=>set({...s,objectives:{...s.objectives!,burn_limit:Number(v)}})}/>}
+            </>}
+            <Checkbox label={t('sla.pause')} checked={s.objectives.pause_maintenance}
+              onChange={ev=>set({...s,objectives:{...s.objectives!,pause_maintenance:ev.currentTarget.checked}})}/>
+          </SimpleGrid>
+        </Paper>}
         <Title order={4}>{t('impact.signals')}</Title>
         {!sources.length && <Alert>{t('impact.noTeam')}</Alert>}
         {rules.map((r, i) => (
@@ -932,4 +994,63 @@ function ServiceEditor({
       </Stack>
     </form>
   );
+}
+
+function ObjectiveRows({row,edit}:{row:Report['rows'][number];edit:boolean}) {
+  const {t,locale,timeZone}=useI18n();
+  const client=useQueryClient();
+  const [stamp,setStamp]=useState('');
+  const record=useMutation({
+    mutationFn:()=>api.post(endpoint+'/response',{outage_id:row.id,responded_at:toIso(stamp,timeZone)}),
+    onSuccess:()=>client.invalidateQueries({queryKey:['business-impact']}),
+  });
+  return <Stack gap={3}>
+    {(['ack','response','recovery'] as const).map(k=>{
+      const c=row.objectives?.[k];
+      if (!c) return null;
+      return <Text key={k} size="xs" c={c.status==='late'||c.status==='overdue'?'red':undefined}>
+        {t(`sla.${k}`)} · {(c.elapsed_seconds/60).toFixed(1)} · {t(`sla.${c.status}`)} · {t('sla.deadline')} {new Date(c.deadline).toLocaleString(locale,{timeZone})}
+      </Text>;
+    })}
+    {edit && row.objectives?.response && !row.objectives.response.stopped_at && <Group>
+      <TextInput type="datetime-local" size="xs" label={t('sla.first')+' ('+timeZone+')'} value={stamp} onChange={ev=>setStamp(ev.currentTarget.value)}/>
+      <Button size="xs" disabled={!stamp} loading={record.isPending} onClick={()=>record.mutate()}>{t('work.save')}</Button>
+      {record.isError&&<Alert color="red">{t('impact.error')}</Alert>}
+    </Group>}
+  </Stack>;
+}
+
+function AvailabilityPanel({services,from,to,advanced}:{services:Service[];from:string;to:string;advanced:boolean}) {
+  const {t,locale}=useI18n();
+  const [service,setService]=useState<string|null>(null);
+  const [complete,setComplete]=useState(false);
+  const [requests,setRequests]=useState(false);
+  const calc=useMutation({mutationFn:(body:object)=>api.post<components['schemas']['AvailabilityResult']>(endpoint+'/slo',body)});
+  const a=calc.data?.availability;
+  const format=(v:number)=>v.toLocaleString(locale,{maximumFractionDigits:5});
+  return <form onChange={()=>calc.reset()} onSubmit={ev=>{
+    ev.preventDefault();
+    const data=new FormData(ev.currentTarget);
+    calc.mutate({service_id:service,from,to,complete,
+      ...(requests?{good:Number(data.get('good')),eligible:Number(data.get('eligible'))}:{})});
+  }}>
+    <Stack>
+      <Text>{from} – {to}</Text>
+      <Select label={t('impact.service')} required value={service}
+        data={services.filter(v=>v.objectives?.target_ppm&&v.id).map(v=>({value:v.id!,label:v.name}))}
+        onChange={v=>{calc.reset();setComplete(false);setService(v);}}/>
+      <Checkbox label={t('sla.requests')} checked={requests} onChange={ev=>{setRequests(ev.currentTarget.checked);setComplete(false);}}/>
+      {requests && <Group><TextInput type="number" min={0} required name="good" label={t('sla.good')}/>
+        <TextInput type="number" min={0} required name="eligible" label={t('sla.eligible')}/></Group>}
+      <Checkbox label={t('sla.complete')} checked={complete} onChange={ev=>setComplete(ev.currentTarget.checked)}/>
+      <Button type="submit" disabled={!service} loading={calc.isPending}>{t('sla.calculate')}</Button>
+      {calc.isError && <Alert color="red">{t('impact.error')}</Alert>}
+      {a && (a.status==='unknown'?<Alert>{t('sla.unknown')}</Alert>:<Paper withBorder p="sm">
+        <Text fw={600}>SLI {format(a.sli*100)}% · SLO {format(calc.data!.target_ppm/10000)}% · {format(a.burn)}×</Text>
+        <Text>{t('sla.remaining')} {format(a.remaining)} / {format(a.budget)} {a.unit==='seconds'?t('work.seconds'):t('sla.requests')}</Text>
+        {advanced && a.bad>0 && a.remaining>0 && <Text>{t('sla.forecast')} · {format(a.remaining*a.eligible/a.bad)} {a.unit==='seconds'?t('work.seconds'):t('sla.requests')}</Text>}
+        <Text size="xs">{calc.data!.version}</Text>
+      </Paper>)}
+    </Stack>
+  </form>;
 }

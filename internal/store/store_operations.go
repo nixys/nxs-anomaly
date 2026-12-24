@@ -69,7 +69,7 @@ func (s *pgStore) ImpactBadges(ctx context.Context, ids []string, from, to time.
 func (s *pgStore) ActiveServices(ctx context.Context) ([]string, error) {
 	// Include peers so shared revenue is allocated before threshold checks.
 	rows, err := s.pool.Query(ctx, `SELECT id FROM nxs_impact_services WHERE team_id IN (
- SELECT config->>'team_id' FROM nxs_impact_outages WHERE ended_at IS NULL AND (config ? 'thresholds' OR config ? 'escalations'))`)
+ SELECT config->>'team_id' FROM nxs_impact_outages WHERE ended_at IS NULL AND (config ? 'thresholds' OR config ? 'escalations' OR config#>>'{objectives,burn_user_id}' IS NOT NULL))`)
 	if err != nil {
 		return nil, err
 	}

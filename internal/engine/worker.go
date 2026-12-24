@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"os"
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -69,6 +70,27 @@ func (e *Engine) RunWorkerCycle(ctx context.Context) (map[string]any, error) {
 		return nil, err
 	}
 	stage("escalation", s)
+	if os.Getenv("INCIDENT_REVIEW_REMINDERS") == "true" {
+		if db, ok := e.incidents.(interface{ RemindReviewTasks(context.Context) error }); ok {
+			if err := db.RemindReviewTasks(ctx); err != nil {
+				slog.Warn("review_reminders_failed", "error", err)
+			}
+		}
+	}
+	if e.incidentJobs != nil {
+		s = time.Now()
+		for range 32 {
+			ran, jobErr := e.incidentJobs.RunIncidentJob(ctx, s.UTC())
+			if jobErr != nil {
+				slog.Warn("incident_job_failed", "error", jobErr)
+				break
+			}
+			if !ran {
+				break
+			}
+		}
+		stage("incident_jobs", s)
+	}
 
 	s = time.Now()
 	e.processOperations(ctx, time.Now().UTC())

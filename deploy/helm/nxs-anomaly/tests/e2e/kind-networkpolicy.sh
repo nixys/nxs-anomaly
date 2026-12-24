@@ -14,13 +14,14 @@
 #     -> must NOT reach either port (proves default-deny + the worker-ingress
 #     policy are actually enforced, not just present in the rendered YAML).
 #
-# Requires: docker, kind, kubectl, helm. Run from anywhere in the repo.
+# Requires: docker, kind, kubectl, helm, curl. Run from anywhere in the repo.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../../.." && pwd)"
 CHART_DIR="${REPO_ROOT}/deploy/helm/nxs-anomaly"
 VALUES="${CHART_DIR}/tests/e2e/values-ci.yaml"
 CALICO_MANIFEST="${CALICO_MANIFEST:-https://raw.githubusercontent.com/projectcalico/calico/v3.28.2/manifests/calico.yaml}"
+downloaded_manifest=""
 CLUSTER="${CLUSTER:-nxs-anomaly-netpol-$$}"
 # Pinned to a cgroup v1-capable node image — see the same block in kind-smoke.sh.
 KIND_NODE_IMAGE="${KIND_NODE_IMAGE:-kindest/node:v1.32.11@sha256:5fc52d52a7b9574015299724bd68f183702956aa4a2116ae75a63cb574b35af8}"
@@ -53,6 +54,9 @@ dump_diagnostics() {
     return
   fi
   echo "----- diagnostics -----" >&2
+  kubectl -n kube-system describe pods -l 'k8s-app in (calico-node,calico-kube-controllers)' >&2 || true
+  kubectl -n kube-system logs daemonset/calico-node --all-containers --tail=40 --prefix >&2 || true
+  kubectl -n kube-system logs deployment/calico-kube-controllers --tail=40 >&2 || true
   kubectl get networkpolicy -n "${NS}" -o yaml 2>&1 | sed 's/^/  /' >&2 || true
   kubectl -n "${NS}" get pods -o wide 2>&1 | sed 's/^/  /' >&2 || true
   kubectl -n monitoring get pods -o wide 2>&1 | sed 's/^/  /' >&2 || true
@@ -82,13 +86,14 @@ dump_diagnostics() {
 cleanup() {
   rc=$?
   if [ "$rc" != "0" ]; then dump_diagnostics; fi
+  if [[ -n $downloaded_manifest ]]; then rm -f "$downloaded_manifest"; fi
   if [ "${KEEP}" != "1" ]; then
     kind delete cluster --name "${CLUSTER}" >/dev/null 2>&1 || true
   fi
 }
 trap cleanup EXIT
 
-for bin in docker kind kubectl helm; do
+for bin in docker kind kubectl helm curl; do
   command -v "${bin}" >/dev/null 2>&1 || { echo "missing: ${bin}"; exit 1; }
 done
 
@@ -106,22 +111,21 @@ networking:
 EOF
 
 log "Installing Calico"
-if [[ ${RELEASE_ACCEPTANCE:-0} == 1 ]]; then
-  # The host daemon has registry access; a freshly created kind node may not.
-  manifest=$(mktemp)
-  if [[ $CALICO_MANIFEST == https://* ]]; then
-    curl -fsSL --retry 3 "$CALICO_MANIFEST" -o "$manifest"
-  else
-    cp "$CALICO_MANIFEST" "$manifest"
-  fi
-  mapfile -t images < <(awk '$1 == "image:" {print $2}' "$manifest" | sort -u)
-  for image in "${images[@]}"; do docker pull "$image"; done
-  kind load docker-image "${images[@]}" --name "$CLUSTER"
-  CALICO_MANIFEST=$manifest
+# Pull through the host daemon before starting the rollout clock. Cold pulls
+# inside kind consumed nearly the entire controller timeout on the CI runner.
+if [[ $CALICO_MANIFEST == https://* || $CALICO_MANIFEST == http://* ]]; then
+  downloaded_manifest=$(mktemp)
+  curl -fsSL --retry 3 "$CALICO_MANIFEST" -o "$downloaded_manifest"
+  CALICO_MANIFEST=$downloaded_manifest
 fi
+mapfile -t images < <(awk '$1 == "image:" {print $2}' "$CALICO_MANIFEST" | sort -u)
+for image in "${images[@]}"; do
+  docker pull "$image"
+  kind load docker-image "$image" --name "$CLUSTER"
+done
 kubectl apply -f "${CALICO_MANIFEST}"
-kubectl -n kube-system rollout status deployment/calico-kube-controllers --timeout=180s
 kubectl -n kube-system rollout status daemonset/calico-node --timeout=180s
+kubectl -n kube-system rollout status deployment/calico-kube-controllers --timeout=180s
 log "Waiting for nodes to go Ready (blocked on CNI until Calico is up)"
 kubectl wait --for=condition=Ready nodes --all --timeout=180s
 

@@ -47,6 +47,7 @@ export const NOTIFICATION_TARGET_TYPES: NotificationTargetType[] = [
   'log',
   'webhook',
   'telegram',
+  'max',
   'email',
   'call',
   'slack',
@@ -59,7 +60,7 @@ export type NotificationTarget = Schemas['NotificationTarget'];
 // subset of the target types (the ones that reach one person directly).
 export type PolicyChannel = PolicyStep['channel'];
 
-export const POLICY_CHANNELS: PolicyChannel[] = ['telegram', 'email', 'webhook', 'call', 'log'];
+export const POLICY_CHANNELS: PolicyChannel[] = ['telegram', 'max', 'email', 'webhook', 'call', 'log'];
 
 /** The policy names the contract defines; dropping one from the spec breaks the list below. */
 export type PolicyName = keyof NotificationPolicies;
@@ -142,6 +143,8 @@ export const INTEGRATION_TYPES = [
   'alertmanager',
   'pagerduty',
   'victorops',
+  'slack',
+  'monium',
   'grafana-alerting',
   'opensearch',
   'elasticsearch',
@@ -232,6 +235,8 @@ export type BulkSilenceResult = Schemas['BulkSilenceResult'];
 
 export type BulkActionResult = BulkResolveResult | BulkAcknowledgeResult | BulkSilenceResult;
 
+export type RouteSimulation = Schemas['RouteSimulation'];
+export type RouteSimulationRequest = Schemas['RouteSimulationRequest'];
 export type DebugRouteResult = Schemas['RouteDebug'];
 
 export type NotificationPreview = Schemas['NotificationPreview'];

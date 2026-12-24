@@ -437,6 +437,10 @@ func channelTransportGap(channel string, cfg DeliveryConfig) string {
 		return "delivery proxy is misconfigured: " + err.Error()
 	}
 	switch channel {
+	case "max":
+		if cfg.MaxToken == "" {
+			return "NXS_ANOMALY_MAX_BOT_TOKEN is not set"
+		}
 	case "telegram":
 		if cfg.TelegramToken == "" {
 			return "NXS_ANOMALY_TELEGRAM_BOT_TOKEN is not set"

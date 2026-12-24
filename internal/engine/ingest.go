@@ -78,6 +78,17 @@ type preparedAlert struct {
 	traceParent string
 }
 
+func requestedAlertChannels(payload map[string]any) []string {
+	notifChannels, _ := utils.CoerceStringList(payload["notification_channels"])
+	var filteredChannels []string
+	for _, ch := range notifChannels {
+		if supportedNotificationTargets[ch] {
+			filteredChannels = append(filteredChannels, ch)
+		}
+	}
+	return filteredChannels
+}
+
 // prepareAlert does the per-alert work that can run outside the advisory lock.
 func (e *Engine) prepareAlert(ctx context.Context, integration, payload map[string]any) (*preparedAlert, error) {
 	// Routing is decided from what the source sent, before the pipeline runs.
@@ -134,13 +145,7 @@ func (e *Engine) prepareAlert(ctx context.Context, integration, payload map[stri
 		dedupeKey = buildDedupeKey(integration, labels, title)
 	}
 
-	notifChannels, _ := utils.CoerceStringList(payload["notification_channels"])
-	var filteredChannels []string
-	for _, ch := range notifChannels {
-		if supportedNotificationTargets[ch] {
-			filteredChannels = append(filteredChannels, ch)
-		}
-	}
+	filteredChannels := requestedAlertChannels(payload)
 	emergencyAlert := utils.BoolVal(payload, "emergency_alert", false)
 	if labels["emergency"] == "true" {
 		emergencyAlert = true
@@ -237,13 +242,7 @@ func (e *Engine) ingestPrepared(ctx context.Context, integration map[string]any,
 	ts := utils.ToISO(utils.UTCNow())
 	integrationID := utils.StrVal(integration, "id")
 
-	// All six collections below are read-only inside the mutator — fetch them via
-	// the short-TTL reference cache outside the advisory lock, so alert bursts
-	// (e.g. one Alertmanager envelope with N alerts) don't reload them per alert.
-	// Only alert_groups and notification_batches stay inside the lock because
-	// they carry mutable state that must be re-read under the lock.
-	// A failure here aborts the ingest: routing an alert against half-loaded
-	// reference data would silently page nobody. See refSet.
+	// Routing references are shared read-only across envelopes.
 	refs := e.newRefSet(ctx)
 	chatopsMap := refs.get("chatops_channels")
 	mobileDevicesMap := refs.get("mobile_devices")
@@ -251,15 +250,11 @@ func (e *Engine) ingestPrepared(ctx context.Context, integration map[string]any,
 	teamsMap := refs.get("teams")
 	schedsMap := refs.get("schedules")
 	chainsMap := refs.get("escalation_chains")
-	// Windows are read here, with the other reference data, because they are
-	// consulted inside the advisory lock where a database read is not allowed.
-	windowsMap := refs.get("maintenance_windows")
 	refs.requirePaging(&chainsMap, &schedsMap, &teamsMap, &usersMap,
 		append(routeChainIDs(integration), utils.StrVal(integration, "default_chain_id")), policyUserIDs(integration))
 	if err := refs.Err(); err != nil {
 		return nil, err
 	}
-	maintenance := activeMaintenance(windowsMap, integrationID, utils.UTCNow())
 	// Build single-entry integrations map from the already-loaded integration object.
 	integsMap := map[string]map[string]any{integrationID: integration}
 
@@ -304,6 +299,8 @@ func (e *Engine) ingestPrepared(ctx context.Context, integration map[string]any,
 		batchKeys = append(batchKeys, integrationID+":"+p.dedupeKey)
 	}
 	loads := []store.LoadSpec{
+		// Read committed windows once per envelope, under the ingest lock.
+		{Collection: "maintenance_windows", Filters: map[string]any{"ends_at": store.AfterTimeFilter{Time: utils.UTCNow()}}},
 		{Collection: "alert_groups", Filters: map[string]any{
 			"integration_id": integrationID,
 			"dedupe_key":     dedupeKeys,
@@ -329,6 +326,7 @@ func (e *Engine) ingestPrepared(ctx context.Context, integration map[string]any,
 		saveCols = append(saveCols, "kafka_outbox")
 	}
 
+	var windows map[string]map[string]any
 	result, err := e.store.UpdateCollectionsFiltered(ctx, loads, saveCols,
 		func(state *store.State) (any, error) {
 			// Inject pre-fetched read-only collections into state.
@@ -340,6 +338,8 @@ func (e *Engine) ingestPrepared(ctx context.Context, integration map[string]any,
 			state.EscalationChains = chainsMap
 			state.Integrations = integsMap
 
+			windows = state.MaintenanceWindows
+			maintenance := activeMaintenance(windows, integrationID, utils.UTCNow())
 			addOutbox := e.outboxAppender(state, integration, ts)
 
 			results := make([]map[string]any, 0, len(preps))
@@ -401,6 +401,18 @@ func (e *Engine) ingestPrepared(ctx context.Context, integration map[string]any,
 	// Wake worker loops immediately: the ingest may have scheduled
 	// notifications or escalation steps.
 	e.wakeWorker(ctx)
+	if e.shadow != nil && e.shadow.integration == integrationID {
+		// Never pass the transaction state or incoming alert to a background probe.
+		snapshot := func() *store.State {
+			return &store.State{MaintenanceWindows: windows, EscalationChains: chainsMap, Teams: teamsMap, Schedules: schedsMap, Users: usersMap,
+				Integrations: map[string]map[string]any{integrationID: {"team_id": integration["team_id"], "notification_policy": integration["notification_policy"], "legacy_pool": integration["legacy_pool"]}}}
+		}
+		for i, r := range results {
+			if r["result"] == "ingested" {
+				e.sampleRoute(integrationID, preps[i], ts, snapshot)
+			}
+		}
+	}
 	return results, nil
 }
 
@@ -468,6 +480,15 @@ func (e *Engine) ingestOneLocked(state *store.State, integration map[string]any,
 		}
 	}
 
+	// Snapshot the current episode before a later ACK/reopen changes it.
+	// WrapAlert copies the map, so refresh the stored record as well.
+	attachAlert := func(group model.AlertGroup) {
+		group.AddAlertID(alertID)
+		alert["alert_group_id"] = group.ID()
+		alert["episode_id"] = group.EnsureEpisodeID()
+		state.Alerts[alertID] = model.WrapAlert(alert)
+	}
+
 	// Handle resolved events.
 	if resolvedStatuses[p.status] {
 		if !hasGroup {
@@ -478,7 +499,7 @@ func (e *Engine) ingestOneLocked(state *store.State, integration map[string]any,
 				"result": "resolved_without_group",
 			}
 		}
-		g.AddAlertID(alert["id"].(string))
+		attachAlert(g)
 		g.SetLastReceivedAt(ts)
 		g.AppendLog("source_resolve", "Received resolving event from upstream source",
 			map[string]any{"alert_id": alert["id"]})
@@ -502,6 +523,15 @@ func (e *Engine) ingestOneLocked(state *store.State, integration map[string]any,
 	}
 
 	// Firing event.
+	// Each source-triggered episode snapshots the current service and rule.
+	startEpisodeContext := func() {
+		g.SetServiceLinks(serviceLinks(integration["technical_service"]))
+		service, _ := integration["technical_service"].(map[string]any)
+		if rule, ok := service["incident_rule"].(map[string]any); ok {
+			g.ArmIncidentJob(utils.StrVal(integration, "team_id"), rule, ts)
+		}
+		g.SetAnalyticsContext(utils.StrVal(integration, "team_id"), utils.StrVal(integration, "kafka_topic"))
+	}
 	// reopened records that this alert took an acknowledged group back to open,
 	// which is the one case where an alert arriving on an existing group has to
 	// restart its escalation chain.
@@ -526,7 +556,7 @@ func (e *Engine) ingestOneLocked(state *store.State, integration map[string]any,
 		// Snapshotted now, while the integration is in hand: the lifecycle
 		// transitions run in mutators that load only alert_groups, and reading
 		// the integration there would be a nested query inside an advisory lock.
-		g.SetAnalyticsContext(utils.StrVal(integration, "team_id"), utils.StrVal(integration, "kafka_topic"))
+		startEpisodeContext()
 		e.emitGroupEvent(state, g, EventGroupOpened, ts, map[string]any{
 			"severity": p.severity,
 			"source":   utils.StrVal(alert, "source"),
@@ -572,6 +602,7 @@ func (e *Engine) ingestOneLocked(state *store.State, integration map[string]any,
 		// a second response, not a continuation of the first.
 		if e.reopenAckedOnNewAlert && g.ReopenOnNewAlert() {
 			reopened = true
+			startEpisodeContext()
 			e.emitGroupEvent(state, g, EventGroupReopened, ts, map[string]any{
 				"reason":            "new_alert",
 				"severity":          p.severity,
@@ -590,12 +621,7 @@ func (e *Engine) ingestOneLocked(state *store.State, integration map[string]any,
 		g.AppendLog("alert_attached", "Attached alert to existing alert group", nil)
 	}
 
-	g.AddAlertID(alert["id"].(string))
-	alert["alert_group_id"] = g.ID()
-	// Re-wrap: the alert was added to state.Alerts before its group was known,
-	// and the typed Alert wrapper copies on Wrap, so the stored record must be
-	// refreshed now that alert_group_id is set.
-	state.Alerts[alert["id"].(string)] = model.WrapAlert(alert)
+	attachAlert(g)
 	g.IncAlertCount()
 	g.SetLabels(labelsAny(p.labels))
 	g.SetLastReceivedAt(ts)

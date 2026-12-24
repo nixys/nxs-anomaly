@@ -1,0 +1,19 @@
+{
+  "format":"oncall-oss/v1", "source":"lab",
+  "teams":[{
+    "id":"ops",
+    "users":[
+      {"id":"u1","name":"Operator","contact":true},
+      {"id":"u2","name":"Substitute","contact":true},
+      {"id":"u3","name":"Backup","contact":true}
+    ],
+    "schedules":[{"id":"night","zone":"Europe/Berlin","start":"22:00","end":"06:00","users":["u1"]}],
+    "overrides":[{"id":"dst","schedule":"night","user":"u2","start":"2026-10-25T02:30:00+02:00","end":"2026-10-25T02:30:00+01:00"}],
+    "chains":[{"id":"critical","steps":[
+      {"id":"first","kind":"NOTIFY_SCHEDULE","target":"night"},
+      {"id":"backup","kind":"NOTIFY_USER","target":"u3"}
+    ]}],
+    "integrations":[{"id":"monitor","template":"webhook"}],
+    "routes":[{"id":"p1","integration":"monitor","chain":"critical"}]
+  }]
+}

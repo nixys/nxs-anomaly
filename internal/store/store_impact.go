@@ -171,13 +171,28 @@ func recordServiceChanges(ctx context.Context, tx pgx.Tx, svc impact.Service, in
 				}
 			}
 		}
-		tag, err := tx.Exec(ctx, `INSERT INTO nxs_impact_signals(outage_id,integration_id,signal_key,group_id,percent,started_at)
+		// The service lock serializes matching signals. A repeat firing can
+		// associate a new episode without opening another priced interval.
+		var inserted bool
+		err = tx.QueryRow(ctx, `WITH added AS (
+    INSERT INTO nxs_impact_signals(outage_id,integration_id,signal_key,group_id,percent,started_at)
     VALUES ($1,$2,$3,$4,$5,$6)
-    ON CONFLICT DO NOTHING`, id, integration, key, utils.StrVal(a, "alert_group_id"), pct, start)
+    ON CONFLICT DO NOTHING RETURNING id
+), linked AS (
+    INSERT INTO nxs_impact_signal_episodes(signal_id,group_id,episode_id)
+    SELECT id, $4, $7 FROM (
+        SELECT id FROM added
+        UNION ALL
+        SELECT id FROM nxs_impact_signals
+        WHERE outage_id=$1 AND integration_id=$2 AND signal_key=$3 AND ended_at IS NULL
+    ) active WHERE $7::text <> '' AND $4::text <> ''
+    ON CONFLICT DO NOTHING
+)
+SELECT EXISTS(SELECT 1 FROM added)`, id, integration, key, utils.StrVal(a, "alert_group_id"), pct, start, utils.StrVal(a, "episode_id")).Scan(&inserted)
 		if err != nil {
 			return err
 		}
-		if tag.RowsAffected() > 0 {
+		if inserted {
 			if _, err := tx.Exec(ctx, `UPDATE nxs_impact_outages SET started_at=$2
      WHERE id=$1 AND started_at>$2 AND NOT EXISTS
        (SELECT 1 FROM nxs_impact_outages prev WHERE prev.service_id=$3 AND prev.ended_at > $2)`, id, start, svc.ID); err != nil {
@@ -321,6 +336,14 @@ func (s *pgStore) SaveImpact(ctx context.Context, svc impact.Service, user strin
 	if err != nil {
 		return err
 	}
+	if user == "" {
+		_, err = tx.Exec(ctx, `INSERT INTO nxs_impact_topology(service_id,team_id,name,customer,enabled,parents)
+ SELECT id,team_id,config->>'name',COALESCE(config->>'customer',''),(config->>'enabled')::boolean,COALESCE(config->'depends_on','[]'::jsonb)
+ FROM nxs_impact_services WHERE id=$1 AND team_id=$2`, svc.ID, svc.Team)
+		if err != nil {
+			return err
+		}
+	}
 	if err = insertAuditEventExec(ctx, tx, audit); err != nil {
 		return err
 	}
@@ -328,17 +351,23 @@ func (s *pgStore) SaveImpact(ctx context.Context, svc impact.Service, user strin
 }
 
 func (s *pgStore) ImpactHistory(ctx context.Context, ids []string, from, to time.Time, group string) ([]impact.Outage, []impact.Span, error) {
+	return impactHistoryFrom(ctx, s.pool, ids, from, to, group)
+}
+func impactHistoryFrom(ctx context.Context, db costReader, ids []string, from, to time.Time, group string) ([]impact.Outage, []impact.Span, error) {
 	// Include competitors even for a single alert group. A short report
 	// may need older overlaps for a still-active outage's cumulative threshold.
-	rows, err := s.pool.Query(ctx, `WITH selected AS (
+	rows, err := db.Query(ctx, `WITH selected AS (
    SELECT o.id, o.started_at, o.config->>'team_id' AS team, o.config->>'revenue_group' AS revenue
    FROM nxs_impact_outages o
    WHERE o.service_id=ANY($1) AND o.started_at<$3 AND (o.ended_at IS NULL OR o.ended_at>$2)
-     AND ($4='' OR EXISTS (SELECT 1 FROM nxs_impact_signals g WHERE g.outage_id=o.id AND g.group_id=$4))
+     AND ($4='' OR EXISTS (SELECT 1 FROM nxs_impact_signals g WHERE g.outage_id=o.id AND (g.group_id=$4
+       OR EXISTS (SELECT 1 FROM nxs_impact_signal_episodes l WHERE l.signal_id=g.id AND l.group_id=$4))))
  ), shared AS (
    SELECT team,revenue,min(started_at) AS earliest FROM selected WHERE revenue<>'' GROUP BY team,revenue
  )
- SELECT o.id,o.config,o.started_at,o.ended_at,o.first_ack_at,o.review,s.integration_id,s.started_at,s.ended_at,s.percent,s.group_id
+ SELECT o.id,o.config,o.started_at,o.ended_at,o.first_ack_at,o.customer_response_at,o.review,s.integration_id,s.started_at,s.ended_at,s.percent,s.group_id,
+ ARRAY(SELECT DISTINCT l.group_id FROM nxs_impact_signal_episodes l
+       WHERE l.signal_id=s.id AND l.group_id<>s.group_id ORDER BY l.group_id)
  FROM nxs_impact_outages o JOIN nxs_impact_signals s ON o.id=s.outage_id
  WHERE o.service_id=ANY($1) AND o.started_at<$3 AND (o.id IN (SELECT id FROM selected)
  OR EXISTS (SELECT 1 FROM shared WHERE team=o.config->>'team_id' AND revenue=o.config->>'revenue_group'
@@ -353,8 +382,9 @@ func (s *pgStore) ImpactHistory(ctx context.Context, ids []string, from, to time
 	for rows.Next() {
 		var o impact.Outage
 		var a impact.Span
+		var linked []string
 		var end, stop *time.Time
-		if err := rows.Scan(&o.ID, &o.Service, &o.Start, &end, &o.FirstACK, &o.Review, &a.Integration, &a.Start, &stop, &a.Percent, &a.Group); err != nil {
+		if err := rows.Scan(&o.ID, &o.Service, &o.Start, &end, &o.FirstACK, &o.CustomerResponse, &o.Review, &a.Integration, &a.Start, &stop, &a.Percent, &a.Group, &linked); err != nil {
 			return nil, nil, err
 		}
 		// A threshold belongs to the whole outage. Include maintenance
@@ -373,15 +403,24 @@ func (s *pgStore) ImpactHistory(ctx context.Context, ids []string, from, to time
 		}
 		last := &out[len(out)-1]
 		last.Signals = append(last.Signals, a)
+		last.LinkedGroups = append(last.LinkedGroups, linked...)
 		sources[a.Integration] = true
 	}
 	if rows.Err() != nil || len(out) == 0 {
 		return out, nil, rows.Err()
 	}
-	rows, err = s.pool.Query(ctx, `SELECT data->'integration_ids',starts_at,ends_at FROM nxs_anomaly_maintenance_windows WHERE starts_at<$2 AND ends_at>$1
+	windows, err := impactWindowsFrom(ctx, db, sources, from, to)
+	return out, windows, err
+}
+
+func (s *pgStore) impactWindows(ctx context.Context, sources map[string]bool, from, to time.Time) ([]impact.Span, error) {
+	return impactWindowsFrom(ctx, s.pool, sources, from, to)
+}
+func impactWindowsFrom(ctx context.Context, db costReader, sources map[string]bool, from, to time.Time) ([]impact.Span, error) {
+	rows, err := db.Query(ctx, `SELECT data->'integration_ids',starts_at,ends_at FROM nxs_anomaly_maintenance_windows WHERE starts_at<$2 AND ends_at>$1
  UNION ALL SELECT integration_ids,starts_at,ends_at FROM nxs_impact_maintenance WHERE starts_at<$2 AND ends_at>$1`, from, to)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	defer rows.Close()
 	var windows []impact.Span
@@ -389,7 +428,7 @@ func (s *pgStore) ImpactHistory(ctx context.Context, ids []string, from, to time
 		var integrations []string
 		var w impact.Span
 		if err := rows.Scan(&integrations, &w.Start, &w.End); err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		for _, id := range integrations {
 			if sources[id] {
@@ -398,5 +437,27 @@ func (s *pgStore) ImpactHistory(ctx context.Context, ids []string, from, to time
 			}
 		}
 	}
-	return out, windows, rows.Err()
+	return windows, rows.Err()
+}
+
+type ResponseStore interface {
+	RecordCustomerResponse(context.Context, string, []string, time.Time, AuditEvent) (bool, error)
+}
+
+func (s *pgStore) RecordCustomerResponse(ctx context.Context, id string, teams []string, at time.Time, a AuditEvent) (bool, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	tag, err := tx.Exec(ctx, `UPDATE nxs_impact_outages SET customer_response_at=$3
+ WHERE id=$1 AND config->>'team_id'=ANY($2::text[]) AND started_at<=$3 AND customer_response_at IS NULL
+ AND (config#>>'{objectives,response_minutes}')::integer>0`, id, teams, at)
+	if err != nil || tag.RowsAffected() != 1 {
+		return false, err
+	}
+	if err = insertAuditEventExec(ctx, tx, a); err != nil {
+		return false, err
+	}
+	return true, tx.Commit(ctx)
 }

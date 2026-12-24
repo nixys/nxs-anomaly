@@ -76,6 +76,7 @@ func (s *recordingSink) IncNotificationSkipped(channel, reason string) {
 }
 func (s *recordingSink) SetScheduleCoverage(int, int) {}
 
+func (s *recordingSink) IncRouteShadow(string) {}
 func (s *recordingSink) IncWorkerPanic(stage string) {
 	s.mu.Lock()
 	s.panics[stage]++

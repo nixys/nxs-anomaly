@@ -215,6 +215,8 @@ func shiftNotificationTargets(user map[string]any) []map[string]any {
 			switch channel {
 			case "email":
 				target = utils.StrVal(user, "email")
+			case "max":
+				target = utils.StrVal(user, "max_id")
 			case "telegram":
 				target = utils.StrVal(user, "telegram_id")
 			case "call":

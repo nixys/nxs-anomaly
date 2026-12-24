@@ -1,3 +1,9 @@
+import { AlertTimeZone, useAlertTimeZone } from '../components/AlertTimeZone';
+import { QualityPanel } from './QualityPanel';
+import { IncidentPanel } from './IncidentPanel';
+import { useState } from 'react';
+import { ReferenceSelect } from '../components/ReferenceSelect';
+import { useAssignCoordinator } from '../api/hooks';
 import { useOptionalAuth } from '../auth/AuthProvider';
 import { useReferences, referenceIds } from '../api/hooks';
 import {
@@ -47,7 +53,22 @@ import type { StringKey } from '../i18n/I18nProvider';
 import { useChannelLabel } from '../i18n/domain';
 import { EMPTY_VALUE } from '../i18n/format';
 
+function CoordinatorPicker({ id, episode }: { id: string; episode: string }) {
+  const { t } = useI18n();
+  const [user, setUser] = useState<string | null>(null);
+  const assign = useAssignCoordinator();
+  return (
+    <Group align="end">
+      <ReferenceSelect resource="users" label={t('group.coord')} value={user} onChange={setUser} clearable />
+      <Button loading={assign.isPending} onClick={() => assign.mutate({ id, episode_id: episode, user_id: user || undefined })}>
+        {t(user ? 'group.assignCoord' : 'group.autoCoord')}
+      </Button>
+    </Group>
+  );
+}
+
 export function AlertGroupDetailPage() {
+  const { formats, picker } = useAlertTimeZone();
   const { t } = useI18n();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -62,6 +83,7 @@ export function AlertGroupDetailPage() {
   const action = useGroupAction();
   const silence = useSilenceGroup();
   const owningIntegration = useReferences('integrations', referenceIds(group.data, ['integration_id']));
+  const incidentTeam = owningIntegration.data?.find(i => i.id === group.data?.integration_id)?.team_id;
   const canRespond = useTeamPermission('respond').forTeam(owningIntegration.data?.find(i => i.id === group.data?.integration_id)?.team_id);
 
   // The same letters as the queue. Somebody who learned `a` and `r` on the list
@@ -75,12 +97,12 @@ export function AlertGroupDetailPage() {
   ]);
 
   return (
-    <>
+    <AlertTimeZone formats={formats}>
       <PageHeader
         title={t('group.title')}
         description={id}
         actions={
-          <>
+          <>{picker}
             <Button
               component={Link}
               to="/alert-groups"
@@ -90,7 +112,7 @@ export function AlertGroupDetailPage() {
               {t('common.back')}
             </Button>
             {id && canViewImpact && (
-              <Button component={Link} to={`/business-impact?group_id=${encodeURIComponent(id)}`} variant="light">
+              <Button component={Link} to={`/business-impact?group_id=${encodeURIComponent(id)}${incidentTeam && group.data?.episode_id ? "&" + new URLSearchParams({team_id: incidentTeam,episode_id:group.data.episode_id}) : ""}`} variant="light">
                 {t('nav.impact')}
               </Button>
             )}
@@ -164,6 +186,13 @@ export function AlertGroupDetailPage() {
           <Stack gap="md" className="nxs-wrap-content">
             <DeliveryHealthBanner notifications={notifications.data?.items ?? []} />
             <Summary group={data} />
+            {incidentTeam && canRespond && data.episode_id && <QualityPanel key={'quality:' + data.episode_id} group={data.id} episode={data.episode_id} />}
+            {incidentTeam && data.episode_id && <IncidentPanel key={incidentTeam + data.episode_id} team={incidentTeam}
+              episode={{ group_id: data.id, episode_id: data.episode_id }} />}
+            {data.coordinator && <Text>{t('group.coord')} · {data.coordinator.user_id} ({data.coordinator.source})</Text>}
+            {canRespond && data.status !== 'resolved' && data.episode_id && owningIntegration.data?.find(i => i.id === data.integration_id)?.team_id && (
+              <CoordinatorPicker key={data.episode_id} id={data.id} episode={data.episode_id} />
+            )}
 
             <Tabs defaultValue="timeline">
               <Tabs.List mb="md">
@@ -271,7 +300,7 @@ export function AlertGroupDetailPage() {
           </Stack>
         )}
       </QueryState>
-    </>
+    </AlertTimeZone>
   );
 }
 
