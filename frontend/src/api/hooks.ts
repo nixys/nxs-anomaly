@@ -17,6 +17,8 @@ import type {
   ChatopsChannel,
   ChatopsMessage,
   DebugRouteResult,
+  RouteSimulation,
+  RouteSimulationRequest,
   DeliveryAttempt,
   EscalationChain,
   Health,
@@ -307,6 +309,13 @@ export function useRotateKey() {
   );
 }
 
+export function useRouteSimulation(id: string) {
+  return useMutation({
+    mutationFn: (input: RouteSimulationRequest) =>
+      api.post<RouteSimulation>(`/api/v1/routes/simulate/${encodeURIComponent(id)}`, input),
+  });
+}
+
 export function useDebugRoute() {
   const notifyError = useNotifyError();
   return useMutation({
@@ -319,6 +328,14 @@ export function useDebugRoute() {
 // ── Alert groups ─────────────────────────────────────────────────────────────
 
 type GroupAction = 'acknowledge' | 'unacknowledge' | 'resolve' | 'unresolve';
+
+export function useAssignCoordinator() {
+  return useResourceMutation<{ id: string; episode_id: string; user_id?: string }, AlertGroup>(
+    ({ id, ...body }) => api.post<AlertGroup>(`/api/v1/alert-groups/${id}/coordinator`, body),
+    ['alert-groups'],
+    'toast.groupUpdated',
+  );
+}
 
 export function useGroupAction() {
   return useResourceMutation<{ id: string; action: GroupAction }, AlertGroup>(

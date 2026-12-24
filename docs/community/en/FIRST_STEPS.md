@@ -1,5 +1,7 @@
 # First steps for an on-call engineer
 
+Use the [feature guide](FEATURES.md) to configure a service, review an incident or investigate a delivery.
+
 ## Where nxs-anomaly fits
 
 Your monitoring system detects a condition. For example, Prometheus evaluates a latency rule and Alertmanager sends a webhook. nxs-anomaly records the alert, picks the responsible team and pages whoever is on call. The responder acknowledges the group, investigates in the monitoring system and resolves the group when the incident ends.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -77,6 +78,9 @@ func (e *Engine) SaveBusinessImpact(ctx context.Context, body map[string]any, gr
 		svc.Query = strings.TrimSpace(svc.Query)
 		svc.Customer = strings.TrimSpace(svc.Customer)
 		svc.HasMetric = svc.Query != ""
+		if !slices.Contains([]string{"", "per_second", "counter"}, svc.OrderUnit) || svc.OrderUnit != "" && !svc.HasMetric {
+			return nil, errValidation("invalid order metric unit")
+		}
 		svc.RevenueGroup = strings.TrimSpace(svc.RevenueGroup)
 		if len(svc.RevenueGroup) > 200 || strings.ContainsAny(svc.RevenueGroup, "\r\n") {
 			return nil, errValidation("invalid revenue group name")
@@ -107,6 +111,31 @@ func (e *Engine) SaveBusinessImpact(ctx context.Context, body map[string]any, gr
 			action, svc.ID = AuditCreate, utils.MakeID("svc")
 		} else if !slices.ContainsFunc(c.Services, func(old impact.Service) bool { return old.ID == svc.ID && old.Team == svc.Team }) {
 			return nil, errForbiddenTeam("business service")
+		}
+		if svc.Policy != nil {
+			if svc.Policy.BurnUser != "" || svc.Policy.BurnLimit != 0 {
+				if !e.AnalyticsSupported() || svc.Policy.Target == 0 || svc.Policy.BurnLimit < 1 || svc.Policy.BurnLimit > 1000000 || !slices.ContainsFunc(c.Users, func(u store.ImpactOption) bool { return u.ID == svc.Policy.BurnUser }) {
+					return nil, errValidation("invalid SLO warning settings")
+				}
+				owner, err := e.GetItem(ctx, "teams", svc.Team)
+				if err != nil {
+					return nil, err
+				}
+				if !slices.Contains(anyToStringSlice(owner["member_ids"]), svc.Policy.BurnUser) {
+					return nil, errValidation("SLO recipient must belong to team")
+				}
+			}
+			svc.Policy.Version = utils.MakeID("sla")
+			for _, previous := range c.Services {
+				if previous.ID != svc.ID || previous.Policy == nil || previous.Priority != svc.Priority {
+					continue
+				}
+				copy := *svc.Policy
+				copy.Version = previous.Policy.Version
+				if reflect.DeepEqual(copy, *previous.Policy) {
+					svc.Policy.Version = previous.Policy.Version
+				}
+			}
 		}
 		detail["config"] = svc
 	}
@@ -175,11 +204,16 @@ func (e *Engine) BusinessImpactCurrency(ctx context.Context, start, end, team, g
 	e.allocateImpact(out, to, windows)
 	// Scope the displayed rows only after allocating each shared loss.
 	out = slices.DeleteFunc(out, func(o impact.Outage) bool {
-		return (customer != "" && o.Service.Customer != customer) || (!o.End.IsZero() && !o.End.After(historyStart)) || (group != "" && !slices.ContainsFunc(o.Signals, func(s impact.Span) bool { return s.Group == group }))
+		return (customer != "" && o.Service.Customer != customer) || (!o.End.IsZero() && !o.End.After(historyStart)) || (group != "" && !slices.Contains(o.LinkedGroups, group) && !slices.ContainsFunc(o.Signals, func(s impact.Span) bool { return s.Group == group }))
 	})
 	if authz.FromContext(ctx).Role != authz.RoleAdmin {
 		for i := range c.Services {
 			c.Services[i].Query = ""
+			if c.Services[i].Policy != nil {
+				copy := *c.Services[i].Policy
+				copy.BurnUser = ""
+				c.Services[i].Policy = &copy
+			}
 			c.Services[i].Escalations = nil
 		}
 	}
@@ -188,11 +222,31 @@ func (e *Engine) BusinessImpactCurrency(ctx context.Context, start, end, team, g
 	var total int64
 	result := map[string]any{"currency": currency, "catalog": c, "from": from, "to": to, "admin": authz.FromContext(ctx).Role == authz.RoleAdmin}
 	e.compareImpact(result, out, windows, historyStart, from)
+	var versions []impact.ServiceVersion
+	if topology, ok := db.(store.TopologyStore); ok && e.AnalyticsSupported() && len(out) > 0 {
+		first := from
+		for _, o := range out {
+			if o.Start.Before(first) {
+				first = o.Start
+			}
+		}
+		versions, err = topology.Topology(ctx, ids, first, to)
+		if err != nil {
+			return nil, err
+		}
+	}
 	for _, o := range out {
 		if !o.End.IsZero() && !o.End.After(from) {
 			continue
 		}
 		row, parts := o.Calculate(from, to, windows)
+		if e.AnalyticsSupported() && !o.Start.Before(from) && !o.End.IsZero() && !o.End.After(to) {
+			row.OrderUnit = o.Service.OrderUnit
+		}
+		row.Objectives = o.ObjectiveClocks(to, windows)
+		if len(versions) > 0 {
+			row.PotentialPaths = impact.PotentialPaths(versions, o.Service.ID, o.Service.Team, customer, o.Start)
+		}
 		// Recognise a confirmed amount once, in the interval containing the
 		// final instant of service interruption. Do not copy it to earlier CSVs.
 		if o.End.IsZero() || o.End.After(to) {
@@ -207,6 +261,41 @@ func (e *Engine) BusinessImpactCurrency(ctx context.Context, start, end, team, g
 		days = append(days, parts...)
 	}
 	result["rows"], result["total"] = rows, total
+	result["objective_summary"] = impact.SummarizeClocks(rows, to)
 	e.addImpactAnalytics(ctx, result, rows, days)
 	return result, nil
+}
+
+// RecordCustomerResponse records a manually confirmed first outbound response.
+// It does not notify the customer or alter the responder acknowledgement.
+func (e *Engine) RecordCustomerResponse(ctx context.Context, p map[string]any) (map[string]any, error) {
+	a := authz.FromContext(ctx)
+	if !a.Finance && a.Role != authz.RoleManager && a.Role != authz.RoleAdmin {
+		return nil, errForbidden("manager required")
+	}
+	db, c, err := e.impactAccess(ctx)
+	if err != nil {
+		return nil, err
+	}
+	responses, ok := db.(store.ResponseStore)
+	if !ok {
+		return nil, errForbidden("response storage unavailable")
+	}
+	id := utils.StrVal(p, "outage_id")
+	at, err := time.Parse(time.RFC3339, utils.StrVal(p, "responded_at"))
+	if err != nil || id == "" || at.After(time.Now()) {
+		return nil, errValidation("invalid response time")
+	}
+	var teams []string
+	for _, team := range c.Teams {
+		teams = append(teams, team.ID)
+	}
+	saved, err := responses.RecordCustomerResponse(ctx, id, teams, at, e.buildAuditEvent(ctx, AuditUpdate, "customer_response", id, map[string]any{"responded_at": at}))
+	if err != nil {
+		return nil, err
+	}
+	if !saved {
+		return nil, errNotFound("eligible outage required")
+	}
+	return map[string]any{"responded_at": at}, nil
 }

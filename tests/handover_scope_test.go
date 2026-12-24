@@ -51,6 +51,19 @@ func TestHandoverScopes(t *testing.T) {
 		if r["alerts"] != want || len(rows) != want || r["integrations"] != want {
 			t.Fatalf("unexpected report %+v", r)
 		}
+		load, present := r["load"].([]store.ShiftLoad)
+		if (scope == "") != present {
+			t.Fatalf("load visibility for scope %q: %v", scope, present)
+		}
+		if present {
+			total := 0
+			for _, row := range load {
+				total += row.Events
+			}
+			if total != want {
+				t.Fatalf("load %+v, want %d events", load, want)
+			}
+		}
 		if scope != "" && len(r["history"].([]store.Handover)) != 0 {
 			t.Fatal("aggregate includes history")
 		}

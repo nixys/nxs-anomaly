@@ -82,11 +82,13 @@ export function ScheduleDetailPage() {
   const preview = useSchedulePreview(id);
   const users = useReferences('users', referenceIds([schedule.data, onCall.data, preview.data], ['user_id', 'user_ids', 'participant_ids']));
 
+  const [dutyRole, setDutyRole] = useState('primary');
   const [shifts, setShifts] = useState<Shift[]>([]);
   const [rotation, setRotation] = useState<Rotation>(emptyRotation);
   const [restricted, setRestricted] = useState(false);
   const [notifyOnShiftChange, setNotifyOnShiftChange] = useState(false);
   useEffect(() => {
+    setDutyRole(schedule.data?.duty_role || 'primary');
     setShifts(schedule.data?.shifts ?? []);
     setRotation(schedule.data?.rotation ?? emptyRotation);
     setRestricted(Boolean(schedule.data?.rotation?.restriction));
@@ -276,6 +278,15 @@ export function ScheduleDetailPage() {
                   {enterprise && <Switch label={t('ops.auto')} checked={!!data.auto_handover}
                     disabled={!canEdit || Boolean(data.provisioned_by) || !data.team_id}
                     onChange={(event)=>{if(id) update.mutate({id,body:{auto_handover:event.currentTarget.checked}})}}/>}
+                  <Group align="end">
+                    <TextInput label={t('schedule.dutyRole')} description={t('schedule.roleHint')}
+                      value={dutyRole} disabled={!canEdit || Boolean(data.provisioned_by)}
+                      onChange={(event) => setDutyRole(event.currentTarget.value)} />
+                    <Button disabled={!canEdit || Boolean(data.provisioned_by) || !/^[a-z][a-z0-9_-]{0,47}$/.test(dutyRole) || dutyRole === (data.duty_role || 'primary')}
+                      onClick={() => id && update.mutate({ id, body: { duty_role: dutyRole } })}>
+                      {t('common.save')}
+                    </Button>
+                  </Group>
                   <Switch
                     label={t('schedule.notifyHandoff')}
                     checked={notifyOnShiftChange}

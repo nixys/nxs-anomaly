@@ -339,6 +339,8 @@ func (srv *Server) registerRoutes(mux *http.ServeMux) {
 
 	// Webhook ingestion (no API key required; auth via integration key in URL)
 	mux.HandleFunc("POST /integrations/v1/webhook/{key}", srv.handleWebhook)
+	mux.HandleFunc("POST /integrations/v1/monium/{key}", func(w http.ResponseWriter, r *http.Request) { srv.handleSource(w, r, "monium", srv.eng.IngestMonium) })
+	mux.HandleFunc("POST /integrations/v1/slack/{key}", func(w http.ResponseWriter, r *http.Request) { srv.handleSource(w, r, "slack", srv.eng.IngestSlack) })
 	mux.HandleFunc("POST /integrations/v1/alertmanager/{key}", srv.handleAlertmanager)
 	mux.HandleFunc("POST /integrations/v1/pagerduty/{key}", srv.handlePagerDuty)
 	mux.HandleFunc("POST /integrations/v1/victorops/{key}", srv.handleVictorOps)
@@ -351,6 +353,7 @@ func (srv *Server) registerRoutes(mux *http.ServeMux) {
 	// signature rather than by an nxs-anomaly credential.
 	mux.HandleFunc("POST /integrations/v1/chatops/slack", srv.handleSlackCommand)
 	mux.HandleFunc("POST /integrations/v1/chatops/telegram", srv.handleTelegramCommand)
+	mux.HandleFunc("POST /integrations/v1/chatops/max", srv.handleMax)
 	mux.HandleFunc("POST /integrations/v1/chatops/slack/interactive", srv.handleSlackInteractive)
 	mux.HandleFunc("POST /integrations/v1/chatops/mattermost", srv.handleMattermostAction)
 	mux.HandleFunc("POST /integrations/v1/chatops/mattermost/command", srv.handleMattermostCommand)

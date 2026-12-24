@@ -1,5 +1,11 @@
 # Shift handover
 
+## Alert time zone
+
+Open **Alert time zone** in Alerts, Alert groups or the group detail view. Search by name, for example Asia/Novosibirsk, or choose UTC. Alert, acknowledgement and timeline timestamps use the offset applicable on the event date. Durations stay the same.
+
+This browser remembers the choice per account. **Default** restores the profile zone or browser fallback. Enter handover intervals in the profile zone shown on the form. Changing the display does not affect schedules, delivery rules or other users.
+
 ## Choose an export
 
 | Task | Where to go in the web UI | What the CSV contains |

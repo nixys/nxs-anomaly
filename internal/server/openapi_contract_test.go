@@ -175,6 +175,8 @@ func excludedEditionDocumentation(path string) bool {
 	}
 	return path == "/api/v1/reports" || path == "/api/v1/reports/" ||
 		path == "/api/v1/business-impact/metric" ||
+		path == "/api/v1/business-impact/contracts" ||
+		path == "/api/v1/business-impact/orders" ||
 		strings.HasPrefix(path, "/api/v1/auth/oidc/")
 }
 

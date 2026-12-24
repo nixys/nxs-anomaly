@@ -4,6 +4,64 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/), and the project follows
 [semantic versioning](https://semver.org/) since 1.0.0.
 
+## [1.17.0] — 2026-12-23
+
+### Changed
+
+- Batch collection reads and writes within the existing PostgreSQL transaction and normalize cost source timestamps to UTC before saving a revision.
+
+### Added
+
+- Include current and previous incident rules in EE pilot reports and import a non-financial comparison into corrective action evidence.
+- Compare neighboring periods in the EE work report and export reviewed noise counts and recorded expenses with rule versions.
+- Check EE pilot reports against independently supplied critical event IDs, shift mix, SLA, merge quality and delivery measurements in the browser.
+- Compare related episodes within a team, review counterexamples and record reversible decisions without changing deliveries.
+- Enterprise reconciliation lists the latest five overlapping backfill runs, including cancellation, attempts and outstanding hours.
+- Shift reports show explicitly marked test events and non-test events with a source ID in CE and EE.
+- CE and EE responders can select an alert display time zone per browser account across the alert list, groups and timelines.
+- Enterprise cost-hours reports the stop reason and last confirmed hour, including a final check after cancellation.
+- CE and EE shift reports include team-scoped delivery, interruption, night and review counts by integration, service and rule.
+- Enterprise supports monthly OpenCost ownership rules across clusters, explicit combinations with manual costs, source windows and weekly order evidence.
+- CE and EE support versioned incident reviews, independent sign-off, corrective actions, handover reminders and per-revision Markdown export.
+- Enterprise cost forms, non-writing allocation preview, explicit confirmation of incident estimates, source-level changes and revision exports by customer, service and contract.
+- Enterprise preview and append-only team cost revisions with JSON export. Finalization requires explicit enablement. Existing settlements receive no backfilled cost snapshots.
+- Experimental CE and EE route simulation in the integration editor and API. Includes saved-chain comparisons, simulated failures, test-only role acknowledgements and optional sampled comparisons. Training and shadow sampling are disabled by default. Timings are projections and exclude transport latency.
+- Experimental offline OnCall OSS preflight for manually normalized JSON snapshots in both editions. Checks references and reports blockers before any import.
+
+### Upgrade notes
+
+- Back up PostgreSQL before upgrading. Allow migrations 0061–0064 to finish and upgrade all API and worker replicas before enabling new workflows.
+- Review reminders and cost finalization are opt-in. Set `INCIDENT_REVIEW_REMINDERS=true` on workers for reminders and `PROVIDER_COST_FINALIZATION=true` on Enterprise API replicas for cost finalization.
+
+## [1.16.0] — 2026-12-22
+
+### Added
+
+- Alerts retain the episode they belonged to at ingestion. Reports use linked episodes and their first acknowledgements even when groups reopen or several groups describe one outage.
+- Integrations can identify a technical service, priority, runbook and dashboard. Schedules support duty roles, and routes can override the coordinator role. Responders can review coverage and assign a coordinator for an episode.
+- Teams can attach and split episodes, assign responders, comment, hand over work and track incidents from draft through recovery and closure. Optional worker rules support replay, preview, delayed drafts and team-approved automatic declaration.
+- Responders can classify signal quality. Financial reports separate handling time and communication costs from outage losses and allocate shared work across concurrent episodes.
+- Service dependencies, response and recovery targets, calendars, partial availability and request counts feed SLA and SLO reports. Teams can preview error budget burn alerts before enabling delivery.
+- Incoming Slack webhooks accept text, attachments and text blocks. Yandex Monium alerts recover independently by alert ID and labels. MAX personal chats support acknowledgement, resolution, 30-minute silence and unsilencing.
+
+### Enterprise
+
+- Versioned contracts support monthly close, adjustments and provider margin reports. Shift compensation and incident work are reconciled to avoid counting the same time twice.
+- Prometheus order samples support loss estimates against previous weeks. OpenCost can import the latest closed UTC hour for a dedicated cluster and allocate costs by service and contract.
+- Improvement reports rank candidates by estimated return and compare pilot outcomes with missed detections, SLA performance and signal quality.
+
+### Upgrade notes
+
+- Back up PostgreSQL and roll out migrations 0046–0060 to all API and worker instances before enabling automation. Historical alerts without episode links remain unpriced.
+- OpenCost does not backfill earlier hours. Selecting the imported cluster book replaces all manual infrastructure costs for that month.
+- MAX requires `NXS_ANOMALY_MAX_BOT_TOKEN` on API and worker and `NXS_ANOMALY_MAX_WEBHOOK_SECRET` on the API. Terraform users can configure the new routing and integration fields with provider 1.6.0.
+
+## [1.15.4] — 2026-12-16
+
+### Fixed
+
+- The Helm NetworkPolicy test now preloads Calico images into kind before the rollout timeout starts and waits for the node agent before checking the controllers. Failed runs include Calico pod details and logs.
+
 ## [1.15.3] — 2026-12-15
 
 ### Added

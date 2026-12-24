@@ -107,6 +107,25 @@ A version is the file name without its `.sql` extension:
 | `0043_handover` | Adds loss confirmations, threshold status, handover history and notification deduplication keys. |
 | `0044_retry_count` | Adds a partial index for counting notifications in `retry_scheduled` status, including those without a retry time. |
 | `0045_unresolved_due` | Speeds up the lookup of unresolved groups by `next_run_at`, including silenced groups. Both indexes use `CREATE INDEX CONCURRENTLY`. |
+| `0046_impact_signal_episodes` | Links a signal to group episodes independently of group retention. |
+| `0047_incidents` | Creates incident records and links to episodes. |
+| `0048_episode_work` | Stores revisions of episode work and communication costs. |
+| `0049_episode_quality` | Records signal quality assessments by episode. |
+| `0050_incident_jobs` | Creates the incident automation queue. |
+| `0051_service_dependencies` | Snapshots current service dependencies and starts tracking changes at migration time. |
+| `0052_impact_customer_response` | Adds the customer response timestamp to outages. |
+| `0053_contract_versions` | Stores contract versions by team. |
+| `0054_contract_months` | Links monthly statement revisions to contract versions. |
+| `0055_provider_books` | Stores monthly provider book revisions by team and currency. |
+| `0056_order_samples` | Stores weekly order samples and retry state. |
+| `0057_order_models` | Records order loss model revisions and impact review history. |
+| `0058_infrastructure` | Stores infrastructure costs by team, cluster and interval. |
+| `0059_max_account` | Enforces uniqueness of nonempty MAX account IDs. |
+| `0060_impact_linked_ack` | Includes the earliest acknowledgement from a linked episode within the outage interval. |
+| `0061_provider_cost_revisions` | Adds monthly cost revisions by team and currency without backfilling past periods. |
+| `0062_incident_reviews` | Adds incident review revisions and action deadline reminders. |
+| `0063_cluster_hours` | Indexes OpenCost allocations by cluster and hour to detect repeated imports. |
+| `0064_backfill_runs` | Records backfill outcomes by team, cluster and currency. Keep the table during application rollback. |
 
 ## The connection to the store code
 
@@ -122,7 +141,7 @@ projection of the hot-path fields.
 1. Create the next file in order:
 
 ```text
-internal/store/migrations/0044_short_description.sql
+internal/store/migrations/0065_short_description.sql
 ```
 
 2. Make the operations idempotent where you can:

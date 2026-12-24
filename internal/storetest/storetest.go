@@ -179,6 +179,11 @@ func match(row, filters map[string]any) bool {
 			if !found {
 				return false
 			}
+		case store.AfterTimeFilter:
+			t, err := time.Parse(time.RFC3339Nano, fmt.Sprint(got))
+			if err != nil || !t.After(w.Time) {
+				return false
+			}
 		case store.NotEqualFilter:
 			if got == w.Value {
 				return false

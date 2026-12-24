@@ -46,7 +46,7 @@ var resolvedStatuses = map[string]bool{"resolved": true, "ok": true, "closed": t
 
 var supportedNotificationTargets = map[string]bool{
 	"log": true, "webhook": true, "telegram": true, "email": true,
-	"call": true, "slack": true, "mattermost": true,
+	"call": true, "max": true, "slack": true, "mattermost": true,
 }
 
 var defaultNotificationPolicy = map[string]any{
@@ -122,6 +122,11 @@ var advisoryLock = map[string]int64{
 
 // Engine is the OnCall business logic engine.
 type Engine struct {
+	shadow         *routeShadow
+	incidents      store.IncidentStore
+	quality        store.QualityStore
+	incidentJobs   store.IncidentJobStore
+	work           store.WorkStore
 	lastOperations atomic.Int64 //nolint:unused // read only by the enterprise handover and loss notification worker
 	impactStore    store.ImpactStore
 	store          store.PostgreSQLStore
@@ -226,11 +231,20 @@ type OutboxProducer interface {
 func New(s store.PostgreSQLStore) *Engine {
 	cache := newRefCache()
 	impactDB, _ := s.(store.ImpactStore)
+	incidentDB, _ := s.(store.IncidentStore)
+	qualityDB, _ := s.(store.QualityStore)
+	incidentJobs, _ := s.(store.IncidentJobStore)
+	workDB, _ := s.(store.WorkStore)
 	cfg := DeliveryConfigFromEnv()
 	cfg.warnClaimTimeoutRisk()
 	cfg.proxies.logStartup()
 	return &Engine{
+		shadow:                shadowFromEnv(),
 		impactStore:           impactDB,
+		incidents:             incidentDB,
+		quality:               qualityDB,
+		incidentJobs:          incidentJobs,
+		work:                  workDB,
 		store:                 refInvalidatingStore{PostgreSQLStore: s, cache: cache},
 		refCache:              cache,
 		ingestGate:            newIngestGate(),

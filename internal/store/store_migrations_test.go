@@ -7,6 +7,9 @@ import (
 	"testing"
 	"testing/fstest"
 	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // TestRunMigrationsNoTransaction exercises the `-- nxs:no-transaction` migration
@@ -106,4 +109,119 @@ func TestRunMigrationsNoTransaction(t *testing.T) {
 	if err := s.runMigrationsFS(ctx, conn.Conn(), migs); err != nil {
 		t.Fatalf("second runMigrationsFS (idempotency): %v", err)
 	}
+}
+
+func newMigrationTestStore(t *testing.T) *pgStore {
+	t.Helper()
+	dsn := os.Getenv("NXS_ANOMALY_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("requires PostgreSQL")
+	}
+	ctx := t.Context()
+	admin, err := pgx.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = admin.Close(context.Background()) })
+	schema := fmt.Sprintf("test_parallel_init_%d", time.Now().UnixNano())
+	if _, err := admin.Exec(ctx, "CREATE SCHEMA "+schema); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if _, err := admin.Exec(context.Background(), "DROP SCHEMA "+schema+" CASCADE"); err != nil {
+			t.Error(err)
+		}
+	})
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Session PgBouncer rejects search_path in the startup packet.
+	cfg.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error {
+		_, err := conn.Exec(ctx, "SET search_path TO "+pgx.Identifier{schema}.Sanitize())
+		return err
+	}
+	cfg.MaxConns = 8
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	return &pgStore{pool: pool}
+}
+
+func TestParallelInitializationBuildsValidIndexes(t *testing.T) {
+	s := newMigrationTestStore(t)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	const replicas = 8
+	done := make(chan error, replicas)
+	for range replicas {
+		go func() { done <- s.initialize(ctx) }()
+	}
+	for range replicas {
+		if err := <-done; err != nil {
+			t.Errorf("initialize: %v", err)
+		}
+	}
+	var valid int
+	err := s.pool.QueryRow(ctx, `SELECT count(*) FROM pg_index
+		WHERE indexrelid IN (to_regclass('nxs_anomaly_notifications_retry_count_idx'),
+		                     to_regclass('nxs_anomaly_alert_groups_unresolved_due_idx'))
+		  AND indisready AND indisvalid`).Scan(&valid)
+	if err != nil || valid != 2 {
+		t.Fatalf("valid indexes = %d, want 2, err=%v", valid, err)
+	}
+}
+
+func TestInitializeRepairsInterruptedConcurrentIndex(t *testing.T) {
+	s := newMigrationTestStore(t)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	if err := s.initialize(ctx); err != nil {
+		t.Fatal(err)
+	}
+	const index = "nxs_anomaly_notifications_retry_count_idx"
+	conn, err := s.pool.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Release()
+	if _, err := conn.Exec(ctx, "DROP INDEX "+index); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck
+	if _, err := tx.Exec(ctx, "LOCK TABLE nxs_anomaly_notifications IN ROW EXCLUSIVE MODE"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Exec(ctx, "SET lock_timeout = '300ms'"); err != nil {
+		t.Fatal(err)
+	}
+	ddl, err := migrationsFS.ReadFile("migrations/0044_retry_count.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Exec(ctx, string(ddl)); err == nil {
+		t.Fatal("expected index build to wait for the writer and time out")
+	}
+	if err := tx.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	checkValid := func(want bool) {
+		t.Helper()
+		var valid bool
+		err := conn.QueryRow(ctx, "SELECT indisvalid FROM pg_index WHERE indexrelid = to_regclass($1)", index).Scan(&valid)
+		if err != nil || valid != want {
+			t.Fatalf("valid=%v, want %v, err=%v", valid, want, err)
+		}
+	}
+	checkValid(false)
+	if err := s.initialize(ctx); err != nil {
+		t.Fatal(err)
+	}
+	checkValid(true)
 }

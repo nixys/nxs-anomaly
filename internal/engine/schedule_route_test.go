@@ -147,3 +147,58 @@ func TestTimedScheduleAfterWaitUsesCurrentOverride(t *testing.T) {
 		}
 	}
 }
+
+func TestDutyRoleGuardsRouting(t *testing.T) {
+	for _, tc := range []struct {
+		duty, required string
+		want           bool
+	}{
+		{"", "primary", true}, {"backup", "", true}, {"primary", "coordinator", false}, {"db", "db", true},
+	} {
+		step := timedScheduleStep()
+		step["duty_role"] = tc.required
+		s := newState([]any{step})
+		s.Schedules["x"] = weeklyRotation("u1")
+		s.Schedules["x"]["duty_role"] = tc.duty
+		s.Schedules["s"] = weeklyRotation("u1")
+		g := model.WrapAlertGroup(newGroup(0, 0))
+		const at = "2026-12-14T02:00:00Z"
+		newEngine().advanceGroupLocked(s, g, at)
+		if (len(s.Notifications) == 1) != tc.want || logsContainType(g.Raw(), "schedule_gap") == tc.want || chainConcernsUser(s, s.EscalationChains["chain1"], "u1", mustTime(t, at)) != tc.want {
+			t.Errorf("%+v notifications=%d", tc, len(s.Notifications))
+		}
+	}
+}
+
+func TestDutyRoleCoverage(t *testing.T) {
+	e, ms := scheduleEngineWithUsers("u1")
+	ctx := adminCtx()
+	x := weeklyRotation("u1")
+	x["id"] = "x"
+	x["duty_role"] = "backup"
+	ms.seed("schedules", x)
+	if _, err := e.CreateSchedule(ctx, map[string]any{"name": "broken", "duty_role": "A B"}); err == nil {
+		t.Fatal("invalid duty accepted")
+	}
+	step := map[string]any{"kind": StepNotifySchedule, "schedule_id": "x", "duty_role": "coordinator"}
+	payload := map[string]any{"name": "test", "steps": []any{step}}
+	if _, err := e.CreateEscalationChain(ctx, payload); err == nil {
+		t.Fatal("silent role mismatch")
+	}
+	step["allow_uncovered"] = true
+	if _, err := e.CreateEscalationChain(ctx, payload); err != nil {
+		t.Fatal(err)
+	}
+	report, err := e.ScheduleCoverageReport(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := asMaps(report["items"])
+	if len(rows) != 1 || rows[0]["role_mismatch"] != true || rows[0]["duty_role"] != "backup" {
+		t.Fatal(report)
+	}
+	preview, err := e.PreviewSchedule(ctx, "x", "", "")
+	if err != nil || preview["duty_role"] != "backup" {
+		t.Fatal(preview, err)
+	}
+}

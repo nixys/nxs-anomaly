@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "nxs-anomaly native API",
-    "version": "1.15.3",
+    "version": "1.17.0",
     "description": "The native /api/v1 contract for nxs-anomaly (API, worker, frontend). This is the authoritative contract; the former Grafana OnCall plugin compatibility API has been removed. The core payloads — user, team, schedule, escalation chain, integration, alert group, alert, notification, delivery attempt — are modelled field by field, with `required` reflecting exactly the keys the engine writes unconditionally; every one still allows additional properties because the underlying storage is JSONB. Remaining resources use the open `Entity` schema. Drift between this document and the router is gated by internal/server/openapi_contract_test.go, and the frontend compiles against types generated from this file (frontend/src/api/schema.d.ts).",
     "license": {
       "name": "Apache-2.0"
@@ -1655,6 +1655,50 @@
         }
       }
     },
+    "/api/v1/routes/simulate/{id}": {
+      "post": {
+        "tags": [
+          "debug"
+        ],
+        "summary": "Compare saved chains at fixed times by integration ID (unscoped administrator)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RouteSimulationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Planned actions only. No delivery or persistence.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RouteSimulation"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/api/v1/routes/debug/{key}": {
       "post": {
         "tags": [
@@ -2758,6 +2802,809 @@
           }
         ]
       }
+    },
+    "/api/v1/alert-groups/{id}/quality": {
+      "get": {
+        "tags": [
+          "alert-groups"
+        ],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/EpisodeQuality"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "summary": "Episode classification history",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          },
+          {
+            "in": "query",
+            "required": true,
+            "name": "episode_id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "alert-groups"
+        ],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/EpisodeQuality"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "summary": "Classify an episode",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "episode_id": {
+                    "type": "string"
+                  },
+                  "category": {
+                    "type": "string",
+                    "enum": [
+                      "unknown",
+                      "action",
+                      "warning",
+                      "false_positive",
+                      "duplicate"
+                    ]
+                  },
+                  "revision": {
+                    "type": "integer"
+                  },
+                  "flapping": {
+                    "type": "boolean"
+                  },
+                  "configuration_error": {
+                    "type": "boolean"
+                  },
+                  "first_useful": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "episode_id",
+                  "category"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/alert-groups/{id}/coordinator": {
+      "post": {
+        "tags": [
+          "alert-groups"
+        ],
+        "summary": "Assign a team member or select the on-call coordinator",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "episode_id"
+                ],
+                "properties": {
+                  "episode_id": {
+                    "type": "string"
+                  },
+                  "user_id": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/AlertGroup"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/v1/incidents": {
+      "get": {
+        "summary": "List up to 50 team incidents, most recently updated first",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "team_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "in": "query",
+            "name": "reviews",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "review_revision",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "pairs",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Compare current team episodes for the selected incident without affecting delivery."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Team cases",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Incident"
+                      }
+                    },
+                    "reviews": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/IncidentReview"
+                      }
+                    },
+                    "reminders": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "pairs": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/IncidentPair"
+                      }
+                    },
+                    "pair_version": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create, update, preview or split a team incident",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "action",
+                  "team_id"
+                ],
+                "properties": {
+                  "cross_team": {
+                    "type": "boolean"
+                  },
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "create",
+                      "attach",
+                      "declare",
+                      "mitigate",
+                      "restore",
+                      "close",
+                      "comment",
+                      "join",
+                      "assign",
+                      "preview_split",
+                      "split",
+                      "review_draft",
+                      "review_submit",
+                      "review_sign",
+                      "review_approve",
+                      "review_skip",
+                      "review_task",
+                      "pair_accept",
+                      "pair_reject",
+                      "pair_undo"
+                    ]
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "team_id": {
+                    "type": "string"
+                  },
+                  "revision": {
+                    "type": "integer"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "comment": {
+                    "type": "string"
+                  },
+                  "user_id": {
+                    "type": "string"
+                  },
+                  "group_id": {
+                    "type": "string"
+                  },
+                  "episode_id": {
+                    "type": "string"
+                  },
+                  "episodes": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "cause": {
+                    "type": "string"
+                  },
+                  "impact": {
+                    "type": "string"
+                  },
+                  "response": {
+                    "type": "string"
+                  },
+                  "notes": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
+                  "task_id": {
+                    "type": "string"
+                  },
+                  "task_title": {
+                    "type": "string"
+                  },
+                  "owner": {
+                    "type": "string"
+                  },
+                  "link": {
+                    "type": "string"
+                  },
+                  "evidence": {
+                    "type": "string"
+                  },
+                  "review_revision": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "due": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "assign_by": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "task_action": {
+                    "type": "string",
+                    "enum": [
+                      "assign",
+                      "complete",
+                      "reopen"
+                    ]
+                  },
+                  "pair_version": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated incident or split preview",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/v1/business-impact/work": {
+      "get": {
+        "summary": "Allocate confirmed work and billed events in hundredths by episode",
+        "parameters": [
+          {
+            "in": "query",
+            "required": true,
+            "name": "team_id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "required": true,
+            "name": "currency",
+            "schema": {
+              "$ref": "#/components/schemas/ImpactCurrency"
+            }
+          },
+          {
+            "in": "query",
+            "required": true,
+            "name": "from",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "in": "query",
+            "required": true,
+            "name": "to",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "summary": "Record work or a charge, or request a non-billable Enterprise estimate",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/WorkEntry"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "estimate": {
+                        "type": "boolean",
+                        "enum": [
+                          true
+                        ]
+                      },
+                      "team_id": {
+                        "type": "string"
+                      },
+                      "incident_id": {
+                        "type": "string"
+                      },
+                      "episode_id": {
+                        "type": "string"
+                      },
+                      "user_id": {
+                        "type": "string"
+                      },
+                      "currency": {
+                        "$ref": "#/components/schemas/ImpactCurrency"
+                      },
+                      "duty_role": {
+                        "type": "string"
+                      },
+                      "hourly": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "supplement": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "timezone": {
+                        "type": "string"
+                      },
+                      "days": {
+                        "type": "array",
+                        "items": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "shift_start": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "shift_end": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "context_minutes": {
+                        "type": "integer",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "estimate",
+                      "team_id",
+                      "incident_id",
+                      "episode_id",
+                      "user_id",
+                      "currency",
+                      "duty_role",
+                      "hourly",
+                      "timezone",
+                      "days",
+                      "shift_start",
+                      "shift_end"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "revision": {
+                          "type": "integer",
+                          "format": "int64",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "revision"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "estimate",
+                            "insufficient_actions",
+                            "manual_override"
+                          ]
+                        },
+                        "segments": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/WorkEntry"
+                          }
+                        },
+                        "labor": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "currency": {
+                          "$ref": "#/components/schemas/ImpactCurrency"
+                        },
+                        "context_minutes": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "status"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/v1/business-impact/slo": {
+      "post": {
+        "summary": "Evaluate service availability over a complete historical window",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "service_id": {
+                    "type": "string"
+                  },
+                  "good": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "eligible": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "complete": {
+                    "type": "boolean"
+                  },
+                  "from": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "to": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "service_id",
+                  "complete",
+                  "from",
+                  "to"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AvailabilityResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/v1/business-impact/response": {
+      "post": {
+        "summary": "Record first response to customer without sending a message",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "outage_id": {
+                    "type": "string"
+                  },
+                  "responded_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "outage_id",
+                  "responded_at"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "responded_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "responded_at"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2932,6 +3779,9 @@
               "type": "string"
             },
             "description": "Users the schedule names that no longer exist; their slots page nobody."
+          },
+          "duty_role": {
+            "type": "string"
           }
         },
         "additionalProperties": true
@@ -2992,6 +3842,12 @@
           },
           "first_gap": {
             "$ref": "#/components/schemas/ScheduleSegment"
+          },
+          "duty_role": {
+            "type": "string"
+          },
+          "role_mismatch": {
+            "type": "boolean"
           }
         },
         "additionalProperties": true,
@@ -3081,6 +3937,9 @@
           },
           "next": {
             "$ref": "#/components/schemas/ScheduleSegment"
+          },
+          "duty_role": {
+            "type": "string"
           }
         },
         "additionalProperties": true,
@@ -3125,6 +3984,9 @@
               "shift",
               ""
             ]
+          },
+          "duty_role": {
+            "type": "string"
           }
         },
         "additionalProperties": true
@@ -3569,6 +4431,171 @@
         },
         "additionalProperties": true
       },
+      "RouteSimulationRequest": {
+        "type": "object",
+        "required": [
+          "at",
+          "event"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Exclusive end. Sample every minute for up to 24 hours, at most 4096 trace events."
+          },
+          "event": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "training": {
+            "type": "object",
+            "description": "Explicit dry run with two distinct server-allowlisted users. Single instant only.",
+            "required": [
+              "confirm",
+              "coordinator",
+              "executor"
+            ],
+            "properties": {
+              "confirm": {
+                "type": "boolean",
+                "enum": [
+                  true
+                ]
+              },
+              "coordinator": {
+                "type": "string"
+              },
+              "executor": {
+                "type": "string"
+              },
+              "coordinator_ack_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "executor_ack_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "stop_at": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          },
+          "candidate_chain_id": {
+            "type": "string"
+          },
+          "fail_first": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "silenced",
+              "acknowledged",
+              "resolved"
+            ]
+          }
+        }
+      },
+      "RouteEvent": {
+        "type": "object",
+        "required": [
+          "at",
+          "code"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "due": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "code": {
+            "type": "string"
+          },
+          "step": {
+            "type": "integer"
+          },
+          "user_id": {
+            "type": "string"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "schedule_id": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          }
+        }
+      },
+      "RouteSimulation": {
+        "type": "object",
+        "required": [
+          "route_id",
+          "chain_id",
+          "versions",
+          "samples"
+        ],
+        "properties": {
+          "route_reason": {
+            "type": "string"
+          },
+          "route_id": {
+            "type": "string"
+          },
+          "chain_id": {
+            "type": "string"
+          },
+          "versions": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "samples": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "at",
+                "current",
+                "changed"
+              ],
+              "properties": {
+                "at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "current": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RouteEvent"
+                  }
+                },
+                "candidate": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RouteEvent"
+                  }
+                },
+                "changed": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      },
       "RouteDebug": {
         "type": "object",
         "required": [
@@ -3645,6 +4672,58 @@
           "result": {
             "type": "string",
             "description": "Присутствует только когда пайплайн отбросил алерт: dropped_by_pipeline. В этом случае маршрут и предпросмотр не считаются."
+          },
+          "incident_preview": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "service": {
+                "type": "string"
+              },
+              "decision": {
+                "type": "string"
+              },
+              "mode": {
+                "type": "string"
+              },
+              "version": {
+                "type": "string"
+              },
+              "candidate_id": {
+                "type": "string"
+              },
+              "step": {
+                "type": "integer"
+              },
+              "replay": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer"
+                }
+              },
+              "due_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "suggest_category": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "coordinator": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Coordinator"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": true,
@@ -4073,6 +5152,17 @@
               }
             },
             "description": "Enterprise. Notify each recipient once per rule per outage. Limits use hundredths of the service currency."
+          },
+          "objectives": {
+            "$ref": "#/components/schemas/ObjectivePolicy"
+          },
+          "order_unit": {
+            "type": "string",
+            "enum": [
+              "",
+              "counter",
+              "per_second"
+            ]
           }
         },
         "description": "Hundredths of the selected currency per minute. ISO weekdays and local minutes from midnight. Equal start/end covers the whole day. Omit id to create."
@@ -4314,6 +5404,24 @@
                 },
                 "minutes_to_threshold": {
                   "type": "integer"
+                },
+                "objectives": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "$ref": "#/components/schemas/ObjectiveClock"
+                  }
+                },
+                "potential_paths": {
+                  "type": "array",
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "order_unit": {
+                  "type": "string"
                 }
               }
             }
@@ -4393,6 +5501,44 @@
           },
           "currency": {
             "$ref": "#/components/schemas/ImpactCurrency"
+          },
+          "objective_summary": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "required": [
+                "matured",
+                "on_time",
+                "overdue",
+                "pending",
+                "completed",
+                "p50_seconds",
+                "p95_seconds"
+              ],
+              "properties": {
+                "matured": {
+                  "type": "integer"
+                },
+                "on_time": {
+                  "type": "integer"
+                },
+                "overdue": {
+                  "type": "integer"
+                },
+                "pending": {
+                  "type": "integer"
+                },
+                "completed": {
+                  "type": "integer"
+                },
+                "p50_seconds": {
+                  "type": "integer"
+                },
+                "p95_seconds": {
+                  "type": "integer"
+                }
+              }
+            }
           }
         }
       },
@@ -4564,7 +5710,8 @@
               "email",
               "call",
               "slack",
-              "mattermost"
+              "mattermost",
+              "max"
             ]
           },
           "target": {
@@ -4587,7 +5734,8 @@
               "email",
               "webhook",
               "call",
-              "log"
+              "log",
+              "max"
             ]
           },
           "target": {
@@ -4729,6 +5877,10 @@
           },
           "finance": {
             "type": "boolean"
+          },
+          "max_id": {
+            "type": "string",
+            "description": "Personal MAX account ID. Empty unlinks the account."
           }
         },
         "additionalProperties": true
@@ -5005,6 +6157,9 @@
           "auto_handover": {
             "type": "boolean",
             "description": "Enterprise. Send the previous shift summary to incoming users on a team schedule."
+          },
+          "duty_role": {
+            "type": "string"
           }
         },
         "additionalProperties": true
@@ -5157,6 +6312,9 @@
                 "type": "string"
               }
             }
+          },
+          "duty_role": {
+            "type": "string"
           }
         },
         "additionalProperties": true
@@ -5244,6 +6402,9 @@
               "string",
               "null"
             ]
+          },
+          "coordinator_role": {
+            "type": "string"
           }
         }
       },
@@ -5408,6 +6569,114 @@
             "description": "Пайплайн приёма: список этапов, каждый — одно действие (extract, set, rename, remove, gsub, truncate, drop) и необязательное условие if. Выполняется ПОСЛЕ выбора маршрута и до всего остального, поэтому влияет на дедупликацию, сохранённый алерт и текст уведомления, но не на маршрутизацию. См. docs/CONFIGURATION.md.",
             "items": {
               "type": "object"
+            }
+          },
+          "incident_rule_history": {
+            "type": "array",
+            "readOnly": true,
+            "items": {
+              "type": "object",
+              "properties": {
+                "version": {
+                  "type": "string"
+                },
+                "mode": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "technical_service": {
+            "description": "Optional service card identified and owned by this integration. Send null to remove it.",
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "name",
+              "criticality"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "criticality": {
+                "type": "string",
+                "enum": [
+                  "P1",
+                  "P2",
+                  "P3",
+                  "P4"
+                ]
+              },
+              "coordinator_role": {
+                "type": "string"
+              },
+              "restore_rule_version": {
+                "type": "string",
+                "writeOnly": true
+              },
+              "incident_rule": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "required": [
+                  "mode"
+                ],
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "preview",
+                      "draft"
+                    ]
+                  },
+                  "declare_for_team_id": {
+                    "type": "string"
+                  },
+                  "attach_if_unique": {
+                    "type": "boolean"
+                  },
+                  "suggest_category": {
+                    "type": "string",
+                    "enum": [
+                      "unknown",
+                      "action",
+                      "warning",
+                      "false_positive",
+                      "duplicate"
+                    ]
+                  },
+                  "invite_user_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "maxItems": 20
+                  },
+                  "version": {
+                    "type": "string",
+                    "readOnly": true
+                  },
+                  "after_seconds": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2592000
+                  },
+                  "step": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000
+                  }
+                }
+              },
+              "runbook_url": {
+                "type": "string"
+              },
+              "dashboard_url": {
+                "type": "string"
+              }
             }
           }
         },
@@ -5598,6 +6867,12 @@
           },
           "business": {
             "$ref": "#/components/schemas/BusinessBadge"
+          },
+          "episode_id": {
+            "type": "string"
+          },
+          "coordinator": {
+            "$ref": "#/components/schemas/Coordinator"
           }
         },
         "additionalProperties": true
@@ -5695,6 +6970,10 @@
           },
           "updated_at": {
             "type": "string"
+          },
+          "episode_id": {
+            "type": "string",
+            "description": "Episode at ingest. Absent for historical records and events without a matching group."
           }
         },
         "additionalProperties": true
@@ -6729,6 +8008,64 @@
           "integrations"
         ],
         "properties": {
+          "load": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "integration",
+                "service",
+                "rule",
+                "events",
+                "delivered",
+                "interruptions",
+                "night",
+                "reviewed",
+                "noise",
+                "unknown",
+                "identified",
+                "test_events"
+              ],
+              "properties": {
+                "integration": {
+                  "type": "string"
+                },
+                "service": {
+                  "type": "string"
+                },
+                "rule": {
+                  "type": "string"
+                },
+                "events": {
+                  "type": "integer"
+                },
+                "delivered": {
+                  "type": "integer"
+                },
+                "interruptions": {
+                  "type": "integer"
+                },
+                "night": {
+                  "type": "integer"
+                },
+                "reviewed": {
+                  "type": "integer"
+                },
+                "noise": {
+                  "type": "integer"
+                },
+                "unknown": {
+                  "type": "integer"
+                },
+                "identified": {
+                  "type": "integer"
+                },
+                "test_events": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
           "rows": {
             "type": "array",
             "items": {
@@ -6852,6 +8189,2250 @@
                 }
               }
             }
+          }
+        }
+      },
+      "IncidentEpisode": {
+        "type": "object",
+        "required": [
+          "group_id",
+          "episode_id",
+          "integration_id",
+          "service"
+        ],
+        "properties": {
+          "suggest_category": {
+            "type": "string"
+          },
+          "team_id": {
+            "type": "string"
+          },
+          "group_id": {
+            "type": "string"
+          },
+          "episode_id": {
+            "type": "string"
+          },
+          "integration_id": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "priority": {
+            "type": "string"
+          }
+        }
+      },
+      "Incident": {
+        "type": "object",
+        "required": [
+          "id",
+          "team_id",
+          "title",
+          "status",
+          "revision",
+          "participants",
+          "episodes",
+          "events"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "team_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "invited": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "required_teams": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "coordinator": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "participants": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "episodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IncidentEpisode"
+            }
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "at",
+                "actor",
+                "action"
+              ],
+              "properties": {
+                "at": {
+                  "type": "string"
+                },
+                "actor": {
+                  "type": "string"
+                },
+                "action": {
+                  "type": "string"
+                },
+                "detail": {
+                  "type": "string"
+                },
+                "related_id": {
+                  "type": "string"
+                },
+                "pair": {
+                  "$ref": "#/components/schemas/IncidentPair"
+                },
+                "pair_version": {
+                  "type": "string"
+                },
+                "anchor_episode": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "IncidentResult": {
+        "type": "object",
+        "properties": {
+          "incident": {
+            "$ref": "#/components/schemas/Incident"
+          },
+          "child": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Incident"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "moving": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IncidentEpisode"
+            }
+          },
+          "remaining": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IncidentEpisode"
+            }
+          },
+          "review": {
+            "$ref": "#/components/schemas/IncidentReview"
+          }
+        }
+      },
+      "Coordinator": {
+        "type": "object",
+        "required": [
+          "source"
+        ],
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "duty_role": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string"
+          },
+          "warning": {
+            "type": "string"
+          },
+          "episode_id": {
+            "type": "string"
+          }
+        }
+      },
+      "AvailabilityResult": {
+        "type": "object",
+        "properties": {
+          "availability": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "unknown",
+                  "met",
+                  "breached"
+                ]
+              },
+              "unit": {
+                "type": "string",
+                "enum": [
+                  "seconds",
+                  "requests"
+                ]
+              },
+              "eligible": {
+                "type": "number"
+              },
+              "bad": {
+                "type": "number"
+              },
+              "budget": {
+                "type": "number"
+              },
+              "remaining": {
+                "type": "number"
+              },
+              "sli": {
+                "type": "number"
+              },
+              "burn": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "status",
+              "unit",
+              "eligible",
+              "bad",
+              "budget",
+              "remaining",
+              "sli",
+              "burn"
+            ]
+          },
+          "version": {
+            "type": "string"
+          },
+          "target_ppm": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "availability",
+          "version",
+          "target_ppm",
+          "from",
+          "to"
+        ]
+      },
+      "Contract": {
+        "type": "object",
+        "properties": {
+          "team_id": {
+            "type": "string"
+          },
+          "contract_id": {
+            "type": "string"
+          },
+          "customer_id": {
+            "type": "string"
+          },
+          "customer_name": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "effective_month": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "currency": {
+            "$ref": "#/components/schemas/ImpactCurrency"
+          },
+          "fee": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "cap_bp": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "combine": {
+            "type": "string",
+            "enum": [
+              "highest",
+              "sum"
+            ]
+          },
+          "obligations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "service_id": {
+                  "type": "string"
+                },
+                "levels": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "below_ppm": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "credit_bp": {
+                        "type": "integer",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "below_ppm",
+                      "credit_bp"
+                    ]
+                  }
+                },
+                "policy": {
+                  "$ref": "#/components/schemas/ObjectivePolicy"
+                },
+                "sources": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "service_id",
+                "levels"
+              ]
+            }
+          }
+        },
+        "required": [
+          "team_id",
+          "contract_id",
+          "customer_id",
+          "customer_name",
+          "revision",
+          "effective_month",
+          "timezone",
+          "currency",
+          "fee",
+          "cap_bp",
+          "combine",
+          "obligations"
+        ]
+      },
+      "ContractResult": {
+        "type": "object",
+        "properties": {
+          "cost_status": {
+            "type": "string",
+            "enum": [
+              "preview",
+              "saved",
+              "no_snapshot"
+            ]
+          },
+          "can_finalize": {
+            "type": "boolean"
+          },
+          "cost_work": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkEntry"
+            }
+          },
+          "snapshot": {
+            "type": "object",
+            "required": [
+              "revision",
+              "input_version",
+              "profits",
+              "team_id",
+              "currency",
+              "month",
+              "algorithm"
+            ],
+            "properties": {
+              "team_id": {
+                "type": "string"
+              },
+              "month": {
+                "type": "string"
+              },
+              "currency": {
+                "type": "string"
+              },
+              "summary": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "dimension": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "loss": {
+                      "type": "integer"
+                    },
+                    "expense": {
+                      "type": "integer"
+                    },
+                    "fee": {
+                      "type": "integer"
+                    },
+                    "compensation": {
+                      "type": "integer"
+                    },
+                    "result": {
+                      "type": "integer"
+                    },
+                    "margin": {
+                      "type": "number"
+                    },
+                    "plan": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "dimension",
+                    "id",
+                    "loss",
+                    "expense",
+                    "fee",
+                    "compensation",
+                    "result"
+                  ]
+                }
+              },
+              "previous_revision": {
+                "type": "integer"
+              },
+              "changes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "contract_id": {
+                      "type": "string"
+                    },
+                    "source": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "service_id": {
+                      "type": "string"
+                    },
+                    "before": {
+                      "type": "integer"
+                    },
+                    "after": {
+                      "type": "integer"
+                    },
+                    "delta": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "contract_id",
+                    "kind",
+                    "source",
+                    "before",
+                    "after",
+                    "delta"
+                  ]
+                }
+              },
+              "losses": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "service_id": {
+                      "type": "string"
+                    },
+                    "outage_id": {
+                      "type": "string"
+                    },
+                    "customer_id": {
+                      "type": "string"
+                    },
+                    "contract_id": {
+                      "type": "string"
+                    },
+                    "amount": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "service_id",
+                    "outage_id",
+                    "amount"
+                  ]
+                }
+              },
+              "input_version": {
+                "type": "string"
+              },
+              "algorithm": {
+                "type": "string"
+              },
+              "event_id": {
+                "type": "string"
+              },
+              "by": {
+                "type": "string"
+              },
+              "note": {
+                "type": "string"
+              },
+              "from": {
+                "type": "string"
+              },
+              "to": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "hours": {
+                "type": "integer"
+              },
+              "profits": {
+                "type": "object",
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/ProviderProfit"
+                }
+              },
+              "allocation": {
+                "type": "object",
+                "properties": {
+                  "lines": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "contract_id": {
+                          "type": "string"
+                        },
+                        "source": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string"
+                        },
+                        "service_id": {
+                          "type": "string"
+                        },
+                        "amount": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "contract_id",
+                        "source",
+                        "kind",
+                        "amount"
+                      ]
+                    }
+                  },
+                  "total": {
+                    "type": "integer"
+                  },
+                  "unassigned": {
+                    "type": "integer"
+                  },
+                  "rows": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "object",
+                      "properties": {
+                        "fixed": {
+                          "type": "integer"
+                        },
+                        "variable": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "fixed",
+                        "variable"
+                      ]
+                    }
+                  },
+                  "evidence": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/ProviderItem"
+                    }
+                  }
+                },
+                "required": [
+                  "total",
+                  "unassigned",
+                  "rows",
+                  "evidence"
+                ]
+              },
+              "book": {
+                "$ref": "#/components/schemas/ProviderBook"
+              },
+              "resources": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer"
+                }
+              },
+              "periods": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              },
+              "work": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              },
+              "source_windows": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "cluster": {
+                      "type": "string"
+                    },
+                    "hours": {
+                      "type": "integer"
+                    },
+                    "expected": {
+                      "type": "integer"
+                    },
+                    "first": {
+                      "type": "string"
+                    },
+                    "last": {
+                      "type": "string"
+                    },
+                    "sources": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "rules": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "runs": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "finished",
+                          "from",
+                          "to",
+                          "source",
+                          "reason",
+                          "requests",
+                          "remaining"
+                        ],
+                        "properties": {
+                          "finished": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "from": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "to": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "source": {
+                            "type": "string"
+                          },
+                          "reason": {
+                            "type": "string",
+                            "enum": [
+                              "complete",
+                              "cancelled",
+                              "incomplete",
+                              "unconfirmed",
+                              "request_limit"
+                            ]
+                          },
+                          "requests": {
+                            "type": "integer"
+                          },
+                          "remaining": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "cluster",
+                    "hours",
+                    "expected",
+                    "sources",
+                    "rules"
+                  ]
+                }
+              }
+            }
+          },
+          "contracts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Contract"
+            }
+          },
+          "report": {
+            "type": "object",
+            "properties": {
+              "contract": {
+                "$ref": "#/components/schemas/Contract"
+              },
+              "month": {
+                "type": "string"
+              },
+              "lines": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "service_id": {
+                      "type": "string"
+                    },
+                    "availability": {
+                      "type": "object",
+                      "properties": {
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "unknown",
+                            "met",
+                            "breached"
+                          ]
+                        },
+                        "unit": {
+                          "type": "string",
+                          "enum": [
+                            "seconds",
+                            "requests"
+                          ]
+                        },
+                        "eligible": {
+                          "type": "number"
+                        },
+                        "bad": {
+                          "type": "number"
+                        },
+                        "budget": {
+                          "type": "number"
+                        },
+                        "remaining": {
+                          "type": "number"
+                        },
+                        "sli": {
+                          "type": "number"
+                        },
+                        "burn": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "status",
+                        "unit",
+                        "eligible",
+                        "bad",
+                        "budget",
+                        "remaining",
+                        "sli",
+                        "burn"
+                      ]
+                    },
+                    "credit_bp": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "signals": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "Integration": {
+                            "type": "string"
+                          },
+                          "Start": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "End": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "Percent": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "Integration",
+                          "Start",
+                          "End",
+                          "Percent"
+                        ]
+                      }
+                    },
+                    "exclusions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "Integration": {
+                            "type": "string"
+                          },
+                          "Start": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "End": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "Percent": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "Integration",
+                          "Start",
+                          "End",
+                          "Percent"
+                        ]
+                      }
+                    },
+                    "manual_review_ids": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "service_id",
+                    "availability",
+                    "credit_bp",
+                    "signals",
+                    "exclusions",
+                    "manual_review_ids"
+                  ]
+                }
+              },
+              "status": {
+                "type": "string"
+              },
+              "calculated": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "confirmed": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "event_id": {
+                "type": "string"
+              },
+              "note": {
+                "type": "string"
+              },
+              "by": {
+                "type": "string"
+              },
+              "from": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "to": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "contract",
+              "month",
+              "lines",
+              "status",
+              "calculated",
+              "confirmed",
+              "revision",
+              "event_id",
+              "note",
+              "by",
+              "from",
+              "to"
+            ]
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "revision": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "event_id": {
+                  "type": "string"
+                },
+                "recorded_at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "by": {
+                  "type": "string"
+                },
+                "note": {
+                  "type": "string"
+                },
+                "confirmed": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "revision",
+                "event_id",
+                "recorded_at",
+                "by",
+                "note",
+                "confirmed"
+              ]
+            }
+          },
+          "book": {
+            "$ref": "#/components/schemas/ProviderBook"
+          },
+          "allocation": {
+            "type": "object",
+            "properties": {
+              "lines": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "contract_id": {
+                      "type": "string"
+                    },
+                    "source": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "service_id": {
+                      "type": "string"
+                    },
+                    "amount": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "contract_id",
+                    "source",
+                    "kind",
+                    "amount"
+                  ]
+                }
+              },
+              "total": {
+                "type": "integer"
+              },
+              "unassigned": {
+                "type": "integer"
+              },
+              "rows": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "fixed": {
+                      "type": "integer"
+                    },
+                    "variable": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "fixed",
+                    "variable"
+                  ]
+                }
+              },
+              "evidence": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ProviderItem"
+                }
+              }
+            },
+            "required": [
+              "total",
+              "unassigned",
+              "rows",
+              "evidence"
+            ]
+          },
+          "profits": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ProviderProfit"
+            }
+          },
+          "imported_hours": {
+            "type": "integer"
+          },
+          "comparison": {
+            "type": "object",
+            "properties": {
+              "service_id": {
+                "type": "string"
+              },
+              "hour": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "successful": {
+                "type": "integer"
+              },
+              "previous": {
+                "type": "integer"
+              },
+              "additional": {
+                "type": "integer"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "cost": {
+                "type": "integer"
+              },
+              "baseline": {
+                "type": "integer"
+              },
+              "per_thousand": {
+                "type": "number"
+              },
+              "deviation": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "service_id",
+              "hour",
+              "successful",
+              "previous",
+              "additional",
+              "reason",
+              "cost",
+              "baseline"
+            ]
+          },
+          "improvements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Improvement"
+            }
+          },
+          "source_windows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "cluster": {
+                  "type": "string"
+                },
+                "hours": {
+                  "type": "integer"
+                },
+                "expected": {
+                  "type": "integer"
+                },
+                "first": {
+                  "type": "string"
+                },
+                "last": {
+                  "type": "string"
+                },
+                "sources": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "rules": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "runs": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "finished",
+                      "from",
+                      "to",
+                      "source",
+                      "reason",
+                      "requests",
+                      "remaining"
+                    ],
+                    "properties": {
+                      "finished": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "from": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "to": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "source": {
+                        "type": "string"
+                      },
+                      "reason": {
+                        "type": "string",
+                        "enum": [
+                          "complete",
+                          "cancelled",
+                          "incomplete",
+                          "unconfirmed",
+                          "request_limit"
+                        ]
+                      },
+                      "requests": {
+                        "type": "integer"
+                      },
+                      "remaining": {
+                        "type": "integer"
+                      }
+                    }
+                  }
+                }
+              },
+              "required": [
+                "cluster",
+                "hours",
+                "expected",
+                "sources",
+                "rules"
+              ]
+            }
+          }
+        },
+        "required": [
+          "contracts"
+        ]
+      },
+      "ObjectiveClock": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "deadline": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "stopped_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "elapsed_seconds": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "met",
+              "pending",
+              "overdue",
+              "late"
+            ]
+          }
+        },
+        "required": [
+          "version",
+          "deadline",
+          "elapsed_seconds",
+          "status"
+        ]
+      },
+      "ObjectivePolicy": {
+        "type": "object",
+        "properties": {
+          "burn_user_id": {
+            "type": "string"
+          },
+          "burn_limit": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "target_ppm": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 999999
+          },
+          "weighted": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "start": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "end": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "holidays": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "pause_maintenance": {
+            "type": "boolean"
+          },
+          "ack_minutes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "response_minutes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "recovery_minutes": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "timezone",
+          "days",
+          "start",
+          "end",
+          "pause_maintenance",
+          "ack_minutes",
+          "response_minutes",
+          "recovery_minutes"
+        ]
+      },
+      "EpisodeQuality": {
+        "type": "object",
+        "properties": {
+          "episode_id": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "unknown",
+              "action",
+              "warning",
+              "false_positive",
+              "duplicate"
+            ]
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "flapping": {
+            "type": "boolean"
+          },
+          "configuration_error": {
+            "type": "boolean"
+          },
+          "first_useful": {
+            "type": "boolean"
+          },
+          "team_id": {
+            "type": "string"
+          },
+          "group_id": {
+            "type": "string"
+          },
+          "author": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "episode_id",
+          "category",
+          "revision",
+          "flapping",
+          "configuration_error",
+          "first_useful",
+          "team_id",
+          "group_id",
+          "author",
+          "at"
+        ]
+      },
+      "WorkEntry": {
+        "type": "object",
+        "properties": {
+          "integration_id": {
+            "type": "string",
+            "readOnly": true
+          },
+          "service": {
+            "type": "string",
+            "readOnly": true
+          },
+          "rule": {
+            "type": "string",
+            "readOnly": true
+          },
+          "id": {
+            "type": "string"
+          },
+          "team_id": {
+            "type": "string"
+          },
+          "group_id": {
+            "type": "string"
+          },
+          "episode_id": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "hourly": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "channel": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "currency": {
+            "$ref": "#/components/schemas/ImpactCurrency"
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "team_id",
+          "group_id",
+          "episode_id",
+          "start",
+          "currency",
+          "source"
+        ]
+      },
+      "WorkReport": {
+        "type": "object",
+        "properties": {
+          "quality": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "group_id": {
+                  "type": "string"
+                },
+                "integration_id": {
+                  "type": "string"
+                },
+                "service": {
+                  "type": "string"
+                },
+                "rule": {
+                  "type": "string"
+                },
+                "category": {
+                  "type": "string"
+                },
+                "first_useful": {
+                  "type": "boolean"
+                },
+                "night_pages": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "group_id",
+                "integration_id",
+                "service",
+                "rule",
+                "category",
+                "first_useful",
+                "night_pages"
+              ]
+            }
+          },
+          "episodes": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "rows": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "labor": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "channel": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "seconds": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "labor",
+                "channel",
+                "seconds"
+              ]
+            }
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkEntry"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "currency": {
+            "$ref": "#/components/schemas/ImpactCurrency"
+          }
+        },
+        "required": [
+          "quality",
+          "episodes",
+          "rows",
+          "entries",
+          "total",
+          "currency"
+        ]
+      },
+      "ProviderItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "integer"
+          },
+          "fixed": {
+            "type": "boolean"
+          },
+          "shares": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          },
+          "user_id": {
+            "type": "string"
+          },
+          "start": {
+            "type": "string"
+          },
+          "end": {
+            "type": "string"
+          },
+          "resource": {
+            "type": "string"
+          },
+          "service_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "amount",
+          "fixed",
+          "shares"
+        ]
+      },
+      "ProviderBook": {
+        "type": "object",
+        "properties": {
+          "planned_costs": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "exclusions": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "complete": {
+            "type": "boolean"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProviderItem"
+            }
+          },
+          "episodes": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer"
+              }
+            }
+          },
+          "import_cluster": {
+            "type": "string"
+          },
+          "mappings": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "service_id": {
+                  "type": "string"
+                },
+                "shares": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "required": [
+                "service_id",
+                "shares"
+              ]
+            }
+          },
+          "observation": {
+            "type": "object",
+            "properties": {
+              "service_id": {
+                "type": "string"
+              },
+              "hour": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "successful": {
+                "type": "integer"
+              },
+              "previous": {
+                "type": "integer"
+              },
+              "additional": {
+                "type": "integer"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "service_id",
+              "hour",
+              "successful",
+              "previous",
+              "additional",
+              "reason"
+            ]
+          },
+          "improvements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Candidate"
+            }
+          },
+          "combine_infra": {
+            "type": "boolean"
+          },
+          "additional_clusters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "revision",
+          "complete",
+          "items",
+          "episodes"
+        ]
+      },
+      "ProviderProfit": {
+        "type": "object",
+        "properties": {
+          "fee": {
+            "type": "integer"
+          },
+          "fixed": {
+            "type": "integer"
+          },
+          "variable": {
+            "type": "integer"
+          },
+          "compensation": {
+            "type": "integer"
+          },
+          "result": {
+            "type": "integer"
+          },
+          "complete": {
+            "type": "boolean"
+          },
+          "period_revision": {
+            "type": "integer"
+          },
+          "margin": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "fee",
+          "fixed",
+          "variable",
+          "compensation",
+          "result",
+          "complete",
+          "period_revision"
+        ]
+      },
+      "OrderInput": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "integer"
+          },
+          "margin": {
+            "type": "integer"
+          },
+          "delayed": {
+            "type": "integer"
+          },
+          "refunds": {
+            "type": "integer"
+          },
+          "promotions": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          }
+        },
+        "required": [
+          "revision",
+          "margin",
+          "delayed",
+          "refunds"
+        ]
+      },
+      "OrderResult": {
+        "type": "object",
+        "properties": {
+          "evidence": {
+            "type": "object",
+            "properties": {
+              "ended_at": {
+                "type": "string"
+              },
+              "input": {
+                "$ref": "#/components/schemas/OrderInput"
+              },
+              "samples": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "week": {
+                      "type": "integer"
+                    },
+                    "unit": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "to": {
+                      "type": "string"
+                    },
+                    "from": {
+                      "type": "string"
+                    },
+                    "orders": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "week",
+                    "unit",
+                    "version",
+                    "status",
+                    "to",
+                    "from"
+                  ]
+                }
+              },
+              "previous": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ImpactReview"
+                }
+              },
+              "shared": {
+                "type": "boolean"
+              },
+              "review": {
+                "$ref": "#/components/schemas/ImpactReview"
+              },
+              "promql": {
+                "type": "string"
+              },
+              "timezone": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "ended_at",
+              "input",
+              "samples",
+              "previous",
+              "shared"
+            ]
+          },
+          "selected": {
+            "type": "string",
+            "enum": [
+              "tariff",
+              "orders",
+              "confirmed"
+            ]
+          },
+          "amount": {
+            "type": "integer"
+          },
+          "estimate": {
+            "type": "object",
+            "properties": {
+              "count": {
+                "type": "integer"
+              },
+              "mae": {
+                "type": "number"
+              },
+              "expected": {
+                "type": "number"
+              },
+              "actual": {
+                "type": "number"
+              },
+              "amount": {
+                "type": "integer"
+              },
+              "low": {
+                "type": "integer"
+              },
+              "high": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "count",
+              "mae",
+              "expected",
+              "actual",
+              "amount",
+              "low",
+              "high"
+            ]
+          }
+        },
+        "required": [
+          "evidence",
+          "selected"
+        ]
+      },
+      "PilotSample": {
+        "type": "object",
+        "properties": {
+          "volume": {
+            "type": "integer"
+          },
+          "cost": {
+            "type": "integer"
+          },
+          "incidents": {
+            "type": "integer"
+          },
+          "missed": {
+            "type": "integer"
+          },
+          "p95_seconds": {
+            "type": "integer"
+          },
+          "breaches": {
+            "type": "integer"
+          },
+          "merges": {
+            "type": "integer"
+          },
+          "wrong": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "volume",
+          "cost",
+          "incidents",
+          "missed",
+          "p95_seconds",
+          "breaches",
+          "merges",
+          "wrong"
+        ]
+      },
+      "Pilot": {
+        "type": "object",
+        "properties": {
+          "unit": {
+            "type": "string",
+            "enum": [
+              "shift",
+              "operations"
+            ]
+          },
+          "synthetic": {
+            "type": "boolean"
+          },
+          "rollback": {
+            "type": "string"
+          },
+          "before": {
+            "$ref": "#/components/schemas/PilotSample"
+          },
+          "after": {
+            "$ref": "#/components/schemas/PilotSample"
+          }
+        },
+        "required": [
+          "unit",
+          "synthetic",
+          "rollback",
+          "before",
+          "after"
+        ]
+      },
+      "Candidate": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "rule",
+              "automation",
+              "recovery",
+              "resources"
+            ]
+          },
+          "source": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "due": {
+            "type": "string"
+          },
+          "risk": {
+            "type": "string"
+          },
+          "investment": {
+            "type": "integer"
+          },
+          "monthly_savings": {
+            "type": "integer"
+          },
+          "monthly_cost": {
+            "type": "integer"
+          },
+          "pilot": {
+            "$ref": "#/components/schemas/Pilot"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "source",
+          "owner",
+          "due",
+          "risk",
+          "investment",
+          "monthly_savings",
+          "monthly_cost"
+        ]
+      },
+      "Improvement": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Candidate"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "net": {
+                "type": "integer"
+              },
+              "payback": {
+                "type": "number"
+              },
+              "effect": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string"
+                  },
+                  "saving": {
+                    "type": "number"
+                  },
+                  "wrong_before": {
+                    "type": "number"
+                  },
+                  "wrong_after": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "status",
+                  "saving",
+                  "wrong_before",
+                  "wrong_after"
+                ]
+              }
+            },
+            "required": [
+              "net"
+            ]
+          }
+        ]
+      },
+      "ReviewTask": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "link": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "string"
+          },
+          "assigned": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "assign_by": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "due": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "owner",
+          "link",
+          "status",
+          "evidence",
+          "assigned",
+          "assign_by",
+          "due"
+        ]
+      },
+      "ReviewEntry": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "actor": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "episode_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "action",
+          "actor",
+          "at"
+        ]
+      },
+      "IncidentReview": {
+        "type": "object",
+        "properties": {
+          "incident_id": {
+            "type": "string"
+          },
+          "editor": {
+            "type": "string"
+          },
+          "author": {
+            "type": "string"
+          },
+          "reviewer": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "cause": {
+            "type": "string"
+          },
+          "impact": {
+            "type": "string"
+          },
+          "response": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "submitted",
+              "reviewed",
+              "approved",
+              "skipped"
+            ]
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "timeline": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewEntry"
+            }
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewTask"
+            }
+          }
+        },
+        "required": [
+          "incident_id",
+          "editor",
+          "author",
+          "reviewer",
+          "reason",
+          "cause",
+          "impact",
+          "response",
+          "notes",
+          "action",
+          "status",
+          "at",
+          "revision",
+          "timeline",
+          "tasks"
+        ]
+      },
+      "IncidentPair": {
+        "type": "object",
+        "required": [
+          "group_id",
+          "episode_id",
+          "service",
+          "severity",
+          "basis",
+          "seconds"
+        ],
+        "properties": {
+          "group_id": {
+            "type": "string"
+          },
+          "episode_id": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "basis": {
+            "type": "string",
+            "enum": [
+              "correlation",
+              "conflict",
+              "dependency",
+              "independent",
+              "instance"
+            ]
+          },
+          "seconds": {
+            "type": "integer"
           }
         }
       }

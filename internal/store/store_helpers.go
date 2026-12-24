@@ -101,7 +101,7 @@ func buildUpsertQueryData(collection string, rec Record, dataJSON []byte) (strin
 }
 
 // snapshotCollection marshals every record to its canonical JSON form. Taken
-// before a mutator runs so upsertCollection can tell which rows it changed.
+// before a mutator runs so queueUpserts can tell which rows it changed.
 func snapshotCollection(items map[string]Record) map[string][]byte {
 	if len(items) == 0 {
 		return nil
@@ -115,17 +115,13 @@ func snapshotCollection(items map[string]Record) map[string][]byte {
 	return snap
 }
 
-// upsertCollection sends item upserts in a single pgx.Batch (one round-trip).
+// queueUpserts adds changed rows in collection order to the transaction batch.
 // Rows whose canonical JSON matches the baseline snapshot are skipped: the
 // mutator did not change them, and rewriting them would waste WAL/index work
 // and could clobber concurrent updates made under a different advisory lock key.
 // Rows without a baseline entry (newly created, or from an unloaded collection)
 // are always written.
-func (s *pgStore) upsertCollection(ctx context.Context, tx pgx.Tx, collection string, items map[string]Record, baseline map[string][]byte) error {
-	if len(items) == 0 {
-		return nil
-	}
-	var batch pgx.Batch
+func queueUpserts(batch *pgx.Batch, collection string, items map[string]Record, baseline map[string][]byte) error {
 	for id, item := range items {
 		dataJSON, err := item.MarshalData()
 		if err != nil {
@@ -140,17 +136,7 @@ func (s *pgStore) upsertCollection(ctx context.Context, tx pgx.Tx, collection st
 		}
 		batch.Queue(q, args...)
 	}
-	if batch.Len() == 0 {
-		return nil
-	}
-	br := tx.SendBatch(ctx, &batch)
-	for i := 0; i < batch.Len(); i++ {
-		if _, err := br.Exec(); err != nil {
-			_ = br.Close()
-			return err
-		}
-	}
-	return br.Close()
+	return nil
 }
 
 func (s *pgStore) upsertItem(ctx context.Context, tx pgx.Tx, collection string, item map[string]any) error {
@@ -243,6 +229,9 @@ func buildWhere(collection string, filters map[string]any) (string, []any, error
 			}
 		}
 		switch val := v.(type) {
+		case AfterTimeFilter:
+			args = append(args, val.Time)
+			clauses = append(clauses, fmt.Sprintf("%s > $%d", k, len(args)))
 		case NotEqualFilter:
 			args = append(args, val.Value)
 			clauses = append(clauses, fmt.Sprintf("%s!=$%d", k, len(args)))

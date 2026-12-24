@@ -1,3 +1,4 @@
+import { AlertTimeZone, useAlertTimeZone } from '../components/AlertTimeZone';
 import {Handover} from './Handover';
 import { useReferences, referenceIds } from '../api/hooks';
 import { ReferenceSelect } from '../components/ReferenceSelect';
@@ -47,6 +48,7 @@ const SORT_OPTIONS: Array<{ value: string; labelKey: StringKey }> = [
 ];
 
 export function AlertsPage() {
+  const { formats, picker } = useAlertTimeZone();
   const { t, plural } = useI18n();
   const statusLabel = useStatusLabel();
   const severityLabel = useSeverityLabel();
@@ -90,11 +92,11 @@ export function AlertsPage() {
   }));
 
   return (
-    <>
+    <AlertTimeZone formats={formats}>
       <PageHeader
         title={t('alerts.title')}
         description={t('alerts.description')}
-        actions={<><Handover/><ShiftReport filters={{ status, severity, integration_id: integrationId }} /></>}
+        actions={<>{picker}<Handover/><ShiftReport filters={{ status, severity, integration_id: integrationId }} /></>}
       />
 
       <Paper withBorder p="md" mb="md">
@@ -218,7 +220,7 @@ export function AlertsPage() {
           />
         </Group>
       )}
-    </>
+    </AlertTimeZone>
   );
 }
 

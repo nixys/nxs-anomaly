@@ -104,6 +104,8 @@ func (e *Engine) deliverNotificationViaAdapter(ctx context.Context, ntf map[stri
 		res.ProviderStatus = channel + "_webhook"
 		return res
 
+	case "max":
+		return e.deliverMax(ctx, n.UserID(), target, renderNotificationText(ntf, payload, ""), payload)
 	case "telegram":
 		text := renderNotificationText(ntf, payload, e.getNotificationTemplate(ctx, utils.StrVal(payload, "integration_id"), "telegram"))
 		return e.sendTelegramOutcome(ctx, target, text,
@@ -163,7 +165,7 @@ func (e *Engine) deliverNotificationViaAdapter(ctx context.Context, ntf map[stri
 			"user_id", n.UserID(),
 			"alert_group_id", n.AlertGroupID(),
 			"reason", n.Reason(),
-			"text", renderNotificationText(ntf, payload, ""))
+			"text", renderNotificationBody(ntf, payload, ""))
 		return delivered("log", 0, "")
 
 	default:

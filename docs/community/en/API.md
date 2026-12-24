@@ -2,8 +2,7 @@
 
 nxs-anomaly exposes two HTTP surfaces:
 
-1. **Alert ingest** — `/integrations/v1/*`, `/v2/alert/pool` (authenticated by the
-   integration key in the URL)
+1. **Alert ingest** — supply the integration key in `/integrations/v1/<source>/{key}` or the `X-Auth-Key` header for `/v2/alert/pool`. Inbound ChatOps commands have separate authentication checks.
 2. **The management API** — `/api/v1/*` (user session or scoped API key) — **the native
    contract**
 
@@ -258,6 +257,8 @@ During shutdown the API returns HTTP 503 with `status: "draining"`. The `worker_
 |---|---|---|
 | POST | `/integrations/v1/webhook/{key}` | The universal nxs-anomaly alert |
 | POST | `/integrations/v1/alertmanager/{key}` | Prometheus Alertmanager v4 |
+| POST | `/integrations/v1/monium/{key}` | Yandex Monium event from Cloud Functions |
+| POST | `/integrations/v1/slack/{key}` | Slack JSON, success returns HTTP 200 |
 | POST | `/integrations/v1/pagerduty/{key}` | PagerDuty Events v2 |
 | POST | `/integrations/v1/victorops/{key}` | VictorOps / Splunk On-Call |
 | POST | `/integrations/v1/grafana-alerting/{key}` | The Grafana Alerting webhook |
@@ -305,6 +306,37 @@ Grafana, most webhook clients) loses nothing.
 
 ## The management API (`/api/v1`)
 
+For new alerts matched to a group, `episode_id` captures the episode at ingestion. Use `alert_group_id` and `episode_id` together. Reopening a group preserves earlier records. Historical alerts and recoveries without a group may omit the field.
+
+An integration can include a `technical_service` object with `name`, `criticality` (P1–P4), and optional `runbook_url` and `dashboard_url`. Use HTTP(S) links without credentials or secrets. The service inherits the integration ID and team. Business services still match via financial catalog rules. Route previews and text notifications for new groups include the links, even with custom templates. Supply the entire object on update, omit it to preserve the card, or send null to remove it.
+
+Each schedule has one `duty_role`, defaulting to primary for existing schedules. Overrides inherit it. Use separate schedules for backup, coordinator or custom duties. Use 1–48 lowercase ASCII letters, digits, underscores or hyphens, starting with a letter. On-call, preview and coverage return the role. Optional duty_role on NOTIFY_SCHEDULE restricts both time branches. A mismatch triggers schedule_gap and appears as role_mismatch in coverage. Saving a mismatched step requires allow_uncovered. Omitting the restriction preserves existing recipients. Upgrade all workers before enabling role filters.
+
+POST /api/v1/alert-groups/{id}/coordinator takes the current episode_id. Supply a team member’s user_id for manual assignment. Otherwise the route coordinator_role takes precedence over the technical service value, defaulting to coordinator in the integration team. If the selected duty has zero or multiple active candidates, assign a person explicitly. Assignment is logged, leaves ACK and permissions unchanged and expires on reopen.
+
+### Team incidents
+
+Open a group owned by a team and create a draft. To add another group, select the same incident on its page and attach its episode. The single-team handover also lists current incidents independently of the shift interval.
+
+Use a web session and `GET /api/v1/incidents?team_id=TEAM`. Optional id selects one case. Offset pages through 50 results. Changes require responder access. Send team_id and action to `POST /api/v1/incidents`. For create, supply title, group_id and episode_id. Subsequent requests need id and the latest revision. Refresh on conflict.
+
+- attach takes group_id and episode_id. Attaching across teams requires cross_team=true and access to all involved teams. Both histories retain this access boundary after a split. Each episode has one current owner.
+- declare, mitigate, restore and close record lifecycle events. A declared incident can proceed directly to recovery. Close a draft or restored case.
+- join and assign take a team member’s user_id. Send comments with action comment and a comment field.
+- preview_split takes an episodes array of episode IDs. For split, submit the same selection and revision with the new draft title. Both timelines reference each other. Existing history, comments and participants stay on the original case.
+
+Incident actions leave ACKs, source state, financial signals and charges unchanged.
+
+### Incident reviews and actions
+
+Every closed P1 needs an approved review or an explicit skip reason. Team handover shows pending reviews and overdue actions on the current page. New episodes capture technical service priority. Check older cases without a priority manually. Closing the case, restoring the signal and approving the review are independent.
+
+Add `reviews=true` to GET. Supply id and review_revision to read history. All team restrictions survive a split. POST requires team_id, id, case revision and review_revision (initially 0). On HTTP 409 keep local text and reload both versions. The coordinator or lead saves review_draft with cause, impact, response and notes. Rebuilding replaces the timeline and preserves omitted text fields. A missing_* timestamp marks the check time. Earlier overrides without episode IDs may be missing.
+
+After review_submit a different team member uses review_sign. A team lead or administrator with response permission uses review_approve or, before submission, review_skip with reason. Editing starts a new draft. For review_task supply task_action. Use assign with task_title, team member owner, service, rule or release link and RFC3339 assign_by and due including the offset. Include task_id when editing. Use complete with evidence or reopen. Deadlines use UTC calendar time including weekends.
+
+Set `INCIDENT_REVIEW_REMINDERS=true` on workers for in-app reminders. The job alerts the owner at 24 hours and when overdue. Disabling it stops new reminders. Documents and manual deadline checks remain available in handover. Exact text matches on this page suggest similar causes for manual review. A shared service alone does not establish recurrence.
+
 Standard list endpoints accept `?limit=` (default 100, maximum 1000) and
 `?offset=`. A list response is `{"items": [...], "total": N, "limit": L,
 "offset": O}`.
@@ -331,7 +363,7 @@ one carrying the header `X-Nxs-Anomaly-Provisioner: <name>`. More in
 |---|---|
 | GET/POST | `/api/v1/users` |
 | GET/PUT/PATCH/DELETE | `/api/v1/users/{id}` |
-| POST | `/api/v1/users/{id}/duty-on`, `/duty-off` |
+| POST | `/api/v1/users/{id}/duty-on`, `/api/v1/users/{id}/duty-off` |
 | POST | `/api/v1/users/{id}/test-notification` — deliver one test notification through the real provider and return the verdict (`{status, provider_status, provider_code?, response?, error?, configured}`); the body is `{channel?}`, defaulting to the first step of the user's `default` policy, otherwise `log`. Admin only. |
 | POST | `/api/v1/users/migrate-notification-policies` — build a `default` policy from the legacy `notification_targets` for every user that lacks one (idempotent). Admin only. |
 
@@ -422,6 +454,7 @@ integration drops out of lists and ingest but stays reachable by ID).
 |---|---|---|
 | POST | `/integrations/v1/chatops/slack` | The Slack signing secret (`X-Slack-Signature`, v0 HMAC-SHA256 over the raw body; requests older than 5 minutes are rejected) |
 | POST | `/integrations/v1/chatops/telegram` | `X-Telegram-Bot-Api-Secret-Token`, compared in constant time |
+| POST | `/integrations/v1/chatops/max` | `X-Max-Bot-Api-Secret` · `message_callback` |
 | POST | `/integrations/v1/chatops/slack/interactive` | The same Slack signature; the body is form-encoded with JSON in the `payload` field |
 | POST | `/integrations/v1/chatops/mattermost` | A secret in the button's `context.token`, compared in constant time (Mattermost does not sign its own callbacks) |
 
@@ -577,7 +610,7 @@ reads the same rows through the store and is unaffected.
 | DELETE | `/api/v1/mobile/sessions/{id}` — sign one of the caller's phones out (a lost one, say) |
 | GET | `/api/v1/mobile/events` — the alert groups that concern the caller, as a live stream |
 | GET | `/api/v1/mobile/dashboard` (a mobile session) — the groups that concern the caller as list rows, without `logs` and `alert_ids` (read the group for those) |
-| POST | `/api/v1/mobile/alert-groups/{id}/acknowledge`, `/resolve` (a mobile session) |
+| POST | `/api/v1/mobile/alert-groups/{id}/acknowledge`, `/api/v1/mobile/alert-groups/{id}/resolve` (a mobile session) |
 
 **The event stream** (`GET /api/v1/mobile/events`) is how a phone hears about an
 alert in seconds without a push service. It is Server-Sent Events: the app keeps
@@ -626,9 +659,9 @@ needs no channel, because the person is the boundary.
 | GET | `/api/v1/alert-groups` |
 | GET | `/api/v1/alert-groups/{id}` |
 | GET | `/api/v1/alert-groups/{id}/timeline` |
-| POST | `/api/v1/alert-groups/{id}/acknowledge`, `/unacknowledge`, `/resolve`, `/unresolve` |
+| POST | `/api/v1/alert-groups/{id}/acknowledge`, `/api/v1/alert-groups/{id}/unacknowledge`, `/api/v1/alert-groups/{id}/resolve`, `/api/v1/alert-groups/{id}/unresolve` |
 | POST | `/api/v1/alert-groups/{id}/silence` — body or `?duration_minutes=` (default 60; `0` or less means no end) |
-| POST | `/api/v1/alert-groups/bulk-resolve`, `/bulk-acknowledge`, `/bulk-silence` |
+| POST | `/api/v1/alert-groups/bulk-resolve`, `/api/v1/alert-groups/bulk-acknowledge`, `/api/v1/alert-groups/bulk-silence` |
 
 The bulk endpoints take `{"group_ids": ["...", "..."]}`. `bulk-silence` also
 accepts `duration_minutes` (in the body or as `?duration_minutes=`, default 60).
@@ -653,6 +686,7 @@ Open **Alerts → Shift report**, enter both bounds in your profile time zone an
 | GET | `/api/v1/delivery-attempts?notification_id=<id>&limit=&offset=` (paginated like the other lists) |
 | GET | `/api/v1/history?from=&to=&integration=&severity=&status=&channel=&user=&team=` |
 | GET | `/api/v1/insights/summary?from=&to=&integration_id=` — what the Insights page draws: groups by status and level, notifications by state and a daily trend (`opened`, `resolved`, `delivered`, `failed`). The last 7 days by default, 92 at most |
+| POST | `/api/v1/routes/simulate/{id}` — simulate a saved route by integration ID |
 | POST | `/api/v1/routes/debug/{key}` — preview routing and notifications for a payload |
 | POST | `/api/v1/escalations/run` — run a pass over due escalations by hand |
 
@@ -688,6 +722,14 @@ Tracking starts with the first matching event received after setup. Send recover
 | GET | For aggregates replace `team_id` with `scope=all` (includes visible unassigned integrations) or `scope=unassigned` (only unassigned). History is empty. Only admins receive `overview` with `scope=all` |
 | POST | `/api/v1/handovers` records `team_id`, `from`, `to`, `note` and `tasks` with `text` and `done`. Include `id` and current `revision` on edit. Respond permission required |
 | POST | `/api/v1/business-impact/review` confirms loss for a recovered `outage_id`. Send `actual`, `recovery`, `penalty` in hundredths of the original currency, plus `cause` and `note` |
+
+For a single authorized team, `load` groups shift counts by active integration, service and first alert rule of each episode. The shift is the selected [from, to) interval. Schedules are not recalculated. An incoming event is a stored non-recovery alert. This operational count includes tests. Exclude tests and source retries separately for pilot measurements.
+
+In each row, `events` includes all signals, `test_events` counts the explicit JSON flag `nxs_test: true`, and `identified` counts non-test events with a nonempty `nxs_event_id`. Ingestion deduplicates retries of the same ID on the same generic webhook. The difference events − test_events − identified counts non-test signals without a confirmed ID. When nonzero, identified cannot represent the whole shift. The sender supplies the test flag. It never suppresses notifications.
+
+Count each delivered notification ID once by update time, excluding recovery. Channels are telegram, slack, mattermost, max, email, call and mobile. Technical retries reuse the ID. Provider acceptance does not prove a human read the message. An interruption is the first delivery per recipient and episode across these channels within the shift. Deliveries missing an episode are reported separately. Night runs from 22:00 to 06:00 in the current profile zone with UTC fallback. Days start at local midnight.
+
+For example, one episode with email and Telegram to one person and a call to another, an email retry and an unconfirmed send yields three deliveries and two interruptions. At 01:00 and 18:00 local time respectively, one is at night. A latest duplicate or false_positive label makes both confirmed noise. Without a label quality is unknown. A miss is an expected critical signal without the required page. A bad merge is a verified combination of unrelated failures. Both require separate review.
 
 When editing a handover send `team_id`, `id`, the current `revision` and the complete `note` and `tasks` values. Limits are 5,000 bytes for the note and 500 bytes per task, up to 100 tasks. On conflict repeat GET.
 
@@ -778,3 +820,76 @@ This is one HTTP response, not a transactionally consistent database snapshot.
 The web overview polls it every 15 seconds; after refresh failure it keeps the
 last successful data and displays a retry action. The OpenAPI `Overview` schema
 is the field-level contract.
+
+### Episode handling costs
+
+`GET /api/v1/business-impact/work` requires financial report access for `team_id`, a `currency` and an RFC3339 window [from, to) in whole seconds up to 366 days. The `episodes` map includes episodes whose first retained firing falls in the window and episodes with expenses in the selected currency during that window. Repeats and recoveries alone do not add an episode to a later window. A missing cost row means unknown. Allocation precedes group filtering. Service names are captured at first entry. Rules use the first retained signal's alertname or route ID.
+
+`POST /api/v1/business-impact/work` requires admin, manager or finance access within scope. Provide `team_id`, `group_id`, `episode_id`, `currency`, `source`, `id`, `start`. Supply `user_id`, `end`, `hourly` in hundredths per hour for labor, or `channel` in hundredths and a stable provider attempt ID for charges. Use revision zero for creation and the current `revision` for corrections. Replays with stale revisions fail. Each edit appends a version. Within a team, overlapping time for one person is shared equally across distinct episodes. Concurrent conflicting rates fail. Remainders rotate across sorted IDs from the Unix epoch. Labor, channel fees and downtime remain separate.
+
+### Signal quality
+
+In a web session use `GET /api/v1/alert-groups/{id}/quality?episode_id=EPISODE` for newest-first history. Responders can POST episode_id, revision (initially 0) and category from action, warning, duplicate, false_positive or unknown. Flags include flapping and configuration_error. Only action and warning allow manual first_useful attribution.
+
+Work reports use duplicate and false_positive as confirmed noise. Noise and first-useful shares use reviewed episodes as their denominator. Coverage uses the whole sample. Night pages count distinct recipients per episode for delivered notifications from 22:00 to 06:00 UTC excluding resolutions. Recurrence counts episodes beyond the first in each group in the window. Costs cover recorded entries only.
+
+### Incident rules
+
+Upgrade all workers before enabling rules. Set technical_service.incident_rule.mode to preview (audit only) or draft. Choose either after_seconds since first receipt or step (one-based, on actual execution). ACK, silence, recovery and changes of episode, ownership or rule revision invalidate pending actions. Set incident_rule=null to disable.
+
+With attach_if_unique, only one active case of this integration and team qualifies. Ambiguity requires manual selection. The suggest_category hint is separate from human reviews. Up to 20 team members in invite_user_ids are invited on the card without outbound messages. Enable drafts before setting declare_for_team_id to the owning team for new cases. Restore one of the last 20 replaced rules via technical_service.restore_rule_version. Restoring creates a fresh version. Transfers between teams clear old rule history.
+
+POST /api/v1/routes/debug/{key} accepts incident_replay with up to 1000 deidentified examples containing open_seconds and optional reached_step, candidates, cancelled (before triggering), manual_category. The incident_preview.replay counts show skipped cases, decisions and agreement with reviews. Replay creates no incidents, notifications or charges. Preview does not suppress normal alert routing.
+
+### SLA deadlines
+
+Business services optionally snapshot objectives and priority at outage start. Changing targets or priority creates a new version. Supply timezone, days (1–7), start and end as minutes since midnight, holidays (YYYY-MM-DD), pause_maintenance and ack_minutes, response_minutes, recovery_minutes. Equal boundaries on all seven days give 24×7. Zero disables a target. Overlapping maintenance of service sources pauses time once if enabled. Deadlines do not project scheduled windows beyond the report cutoff.
+
+Three independent clocks start at outage onset and stop on first ACK, confirmed customer response and recovery of the last signal respectively. POST /api/v1/business-impact/response accepts outage_id and responded_at in RFC3339. Loss reviewers can record the first response once without sending any message. Manually closing a card does not confirm recovery.
+
+### Availability
+
+POST /api/v1/business-impact/slo evaluates a service_id under its current objectives.target_ppm (999000 means 99.9%). Supply a past RFC3339 window from and to of at most 366 days. Without complete=true the status is unknown. Pass good and eligible for counts over the entire interval, or omit both to use retained signals. With weighted=true the highest concurrent degradation applies. Otherwise only full outages count. Pauses exclude both downtime and eligible time. Units are seconds or requests. Counter previews are not saved.
+
+In objective_summary compliance is on_time / matured, based on deadlines reached. The completed sample determines p50 and p95.
+
+### Incoming Slack
+
+Choose integration type slack. POST JSON with text, attachments or textual blocks to `/integrations/v1/slack/{key}`. The response is HTTP 200 with ok. Reuse nxs_event_id or client_msg_id for retries. Without an ID each message is stored and normal grouping applies. Webhook limits and configured signature verification apply. Treat the key as a secret. Outbound Slack and ChatOps commands use separate routes.
+
+### Yandex Monium
+
+Choose monium. Forward the [Cloud Functions event](https://yandex.cloud/en/docs/monium/operations/alert/create-channel-function) as JSON to POST `/integrations/v1/monium/{key}`. Reuse nxs_event_id or eventId for retries of one delivery. Without it, normal grouping applies. The sub-alert key uses alertId and all stable labels. Put changing values in annotations. OK closes only that sub-alert. ALARM, WARN, WARNING, ERROR and NO_DATA keep it active.
+
+### MAX ChatOps
+
+Provide NXS_ANOMALY_MAX_BOT_TOKEN to worker and API and a separate NXS_ANOMALY_MAX_WEBHOOK_SECRET to API via secretKeyRef in worker.extraEnv and api.extraEnv. Create a [MAX subscription](https://dev.max.ru/docs-api/methods/POST/subscriptions) for message_callback at the HTTPS endpoint `/integrations/v1/chatops/max` using the same secret. Allow HTTPS to platform-api2.max.ru. The API verifies X-Max-Bot-Api-Secret. An empty secret disables inbound actions.
+
+Have the user open a personal chat with the bot. An administrator verifies the numeric MAX user_id with the employee and sets MAX ID (max_id as a string). A single ID cannot be assigned twice. Choose max with an empty target, send a test and configure a backup channel. Personal episode buttons support ACK, Resolve, Silence 30 min and Resume. The current binding, role, team scope and episode are checked. Repeated callback IDs do not repeat actions. Bot events and ordinary messages are ignored. Chat comments are not imported. Clear max_id to unlink. To disable, remove the subscription, channel and secrets.
+
+### Route checks before publication
+
+An administrator with unrestricted team access can open **Integrations → Debug** or call `POST /api/v1/routes/simulate/{id}` with the integration ID. The following example compares the route selected by the event against a saved chain in the same team. Remove the candidate and failure flag for a single preview.
+
+```json
+{"at":"2026-10-25T00:44:00Z","until":"2026-10-25T01:46:00Z","event":{"labels":{"severity":"critical"}},"candidate_chain_id":"backup","fail_first":true}
+```
+
+Routing precedes enrichment. Samples start at `at` and advance by one minute before `until`. Use RFC3339 timestamps with offsets, UTC in the editor. Shorten the range if it exceeds 24 hours or 4096 trace events. Optional `status` accepts open, silenced, acknowledged or resolved. Input hashes identify configuration changes. They cannot restore old configuration. The preview models a new group, chain timers and personal policy fallbacks. It excludes transport retries, batching delays and additional mobile or chat fan-out. A simulated failure marks the first usable personal channel on the alternative. Existing fallback timers still apply. No adapter runs.
+
+For training, set `ROUTE_DRILL_USER_IDS` to a comma-separated list of dedicated test user IDs. Use a training integration with a single saved plan. Omit interval, alternative and failure. Add `"training":{"confirm":true,"coordinator":"u1","executor":"u2","coordinator_ack_at":"2026-10-25T00:45:00Z"}` to the request. The server checks every recipient including reserves, rejects webhook and issue actions and requires different roles. Optional `executor_ack_at` and `stop_at` simulate readiness and cancellation. The first ACK leaves the reserve active until both roles are ready. No training events are persisted.
+
+Shadow comparison is experimental. Set Helm `config.ROUTE_SHADOW_INTEGRATION_ID`, `config.ROUTE_SHADOW_CHAIN_ID` and `config.ROUTE_SHADOW_EVERY` (integer N ≥ 10) and restart API replicas. Every Nth accepted firing event compares the selected and proposed chains using the ingest reference cache. At most one probe runs at a time and at most one starts per second per process. Each side is limited to 256 events. No backlog or trace storage. Inspect `nxs_anomaly_route_shadow_total` by `result` (same, changed, dropped, error). On errors check the chain, team and limits. To disable, remove the shadow variables or training list and restart the API. No migration or worker change is required.
+
+| Case | Expected outcome |
+|---|---|
+| P1, 10:59 UTC, 1 minute WAIT | Override at 11:00, reserve suppressed on ACK |
+| P1, missing role | role_mismatch, next step remains eligible |
+| P2, missing email | channel_no_target, log if no other target |
+| P2, training | First ACK, then reserve at +5 minutes unless stopped or both ready |
+
+### Compare episodes
+
+Select Compare episodes on an active incident. `GET /api/v1/incidents?team_id=TEAM&id=ID&pairs=true` returns up to 30 matching current episodes from the team within five minutes of the first group's creation. Rule `pair-v1` uses labels `correlation_id`, `service`, `depends_on` (one service name), `alertname` and `instance`. A shared key, dependency or matching service, rule and instance suggests 2 → 1. Conflicting keys or a shared service and rule alone keep 2 → 2. Delivery and ACK are unchanged.
+
+POST team_id, id, revision, pair_version, group_id and episode_id with action `pair_accept` or `pair_reject`. Undo with `pair_undo` splits the episode into a separate draft. Rejection and undo require comment. Events retain decisions. Refresh after a revision or membership change.

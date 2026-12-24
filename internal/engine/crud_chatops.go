@@ -258,7 +258,7 @@ func (e *Engine) postChatopsCommand(ctx context.Context, payload map[string]any,
 			// database (chatopsOpenGroups). Loading every unresolved group
 			// under the command lock took 12 s on a stand with 89,000 of them,
 			// and every other chat command waited behind it.
-		case "ack", "resolve", "show", "silence", "unack", "unacknowledge", "unresolve", "reopen":
+		case "ack", "resolve", "show", "silence", "unsilence", "unack", "unacknowledge", "unresolve", "reopen":
 			if len(cmdParts) > 1 {
 				loads = append(loads, loadItems("alert_groups", cmdParts[1])...)
 			}
@@ -286,7 +286,7 @@ func (e *Engine) postChatopsCommand(ctx context.Context, payload map[string]any,
 		// snapshot the mutation no longer runs on.
 		// status and alerts read team ids through chatopsOpenGroups instead.
 		switch strings.ToLower(strings.TrimPrefix(cmdParts[0], "/")) {
-		case "ack", "resolve", "show", "silence",
+		case "ack", "resolve", "show", "silence", "unsilence",
 			"unack", "unacknowledge", "unresolve", "reopen", "bulk":
 			loads = append(loads, store.LoadSpec{Collection: "integrations"})
 		}
@@ -314,6 +314,15 @@ func (e *Engine) postChatopsCommand(ctx context.Context, payload map[string]any,
 				}
 				if !utils.BoolVal(channel, "commands_enabled", true) {
 					return nil, errValidation("commands are disabled for this chatops channel")
+				}
+			}
+			if expected := utils.StrVal(payload, "expected_episode"); expected != "" {
+				if len(cmdParts) < 2 {
+					return nil, errValidation("missing group")
+				}
+				group, err := getGroupOrError(state, cmdParts[1])
+				if err != nil || group.EpisodeID() != expected {
+					return nil, errForbidden("stale callback")
 				}
 			}
 			response, err := e.executeChatopsCommand(ctx, state, channel, commandLine, principal, chatHandle)
@@ -996,6 +1005,21 @@ func (e *Engine) executeChatopsCommand(ctx context.Context, state *store.State, 
 		}
 		return map[string]any{"text": groupCardText(g), "alert_group_card": g.Raw()}, nil
 
+	case "unsilence", "/unsilence":
+		if len(args) != 1 {
+			return nil, errValidation("group required")
+		}
+		g, err := getGroupOrError(state, args[0])
+		if err != nil {
+			return nil, err
+		}
+		if err = guardChatopsGroupCommand(state, channel, principal, g); err != nil {
+			return nil, err
+		}
+		if !g.ResumeSilence(utils.ToISO(utils.UTCNow()), principal) {
+			return nil, errValidation("group is not silenced")
+		}
+		return map[string]any{"text": "Escalation resumed", "alert_group": g.Raw()}, nil
 	case "silence", "/silence":
 		if len(args) == 0 {
 			return nil, errValidation("silence command requires alert group id")

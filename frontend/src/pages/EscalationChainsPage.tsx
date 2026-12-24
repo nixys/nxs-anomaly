@@ -206,6 +206,7 @@ function WhoNowButton({ chain }: { chain: EscalationChain }) {
   const users = useReferences('users', [...referenceIds(chain, ['user_ids']), ...referenceIds(teams.data, ['member_ids']), ...referenceIds(onCall.data, ['user_id'])]);
   const userName = new Map((users.data ?? []).map((user) => [user.id, user.name]));
   const teamById = new Map((teams.data ?? []).map((team) => [team.id, team]));
+  const dutyRoles = new Map((onCall.data?.items ?? []).map((item) => [item.schedule_id, item.duty_role || 'primary']));
   const onCallBySchedule = new Map<string, string[]>();
   for (const entry of onCall.data?.items ?? []) {
     const list = onCallBySchedule.get(entry.schedule_id) ?? [];
@@ -224,7 +225,7 @@ function WhoNowButton({ chain }: { chain: EscalationChain }) {
       }
     } else if (step.kind === 'NOTIFY_SCHEDULE' && step.schedule_id) {
       const id = currentSchedule(step, onCall.data?.at);
-      if (id) reached.push(...(onCallBySchedule.get(id) ?? []));
+      if (id && (!step.duty_role || dutyRoles.get(id) === step.duty_role)) reached.push(...(onCallBySchedule.get(id) ?? []));
     } else if (step.kind === 'NOTIFY_DUTY_USERS') {
       for (const user of users.data ?? []) {
         if (user.on_duty) reached.push(user.name);
@@ -509,6 +510,8 @@ function StepFields({
               <Text size="xs" c="dimmed">{t('chains.windowHint')}</Text>
             </>
           )}
+          <TextInput label={t('schedule.requiredRole')} description={t('schedule.roleHint')}
+            value={step.duty_role ?? ''} onChange={(event) => onChange({ duty_role: event.currentTarget.value || undefined })} />
           <ReferenceSelect
             label={t(w ? 'chains.inside' : 'chains.schedule')}
             resource="schedules"

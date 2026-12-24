@@ -1,3 +1,4 @@
+import { AlertTimeZone, useAlertTimeZone } from '../components/AlertTimeZone';
 import { useReferences, referenceIds } from '../api/hooks';
 import { ReferenceSelect } from '../components/ReferenceSelect';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -42,6 +43,7 @@ import { RoleNotice, useTeamPermission } from '../auth/permissions';
 import type { AlertGroup } from '../api/types';
 import {
   IncidentAge,
+  AbsoluteTime,
   Labels,
   MonoId,
   PageHeader,
@@ -121,6 +123,7 @@ const LANDING_PARAMS = (() => {
 })();
 
 export function AlertGroupsPage() {
+  const { formats, picker } = useAlertTimeZone();
   const { t, plural, fmt } = useI18n();
   const statusLabel = useStatusLabel();
   const severityLabel = useSeverityLabel();
@@ -284,12 +287,12 @@ export function AlertGroupsPage() {
   const updatedAt = groups.dataUpdatedAt ? fmt.relative(groups.dataUpdatedAt) : null;
 
   return (
-    <>
+    <AlertTimeZone formats={formats}>
       <PageHeader
         title={t('groups.title')}
         description={t('groups.description')}
         actions={
-          <>
+          <>{picker}
             <Tooltip label={t('groups.shortcutsHint')} withArrow>
               <ActionIcon variant="subtle" onClick={help.open} aria-label={t('groups.shortcuts')}>
                 <IconKeyboard size={18} />
@@ -564,7 +567,7 @@ export function AlertGroupsPage() {
           ))}
         </Stack>
       </Modal>
-    </>
+    </AlertTimeZone>
   );
 }
 
@@ -649,6 +652,7 @@ function Row({
       </Table.Td>
       <Table.Td>
         <RelativeTime value={group.last_received_at ?? group.created_at} />
+        <AbsoluteTime value={group.last_received_at ?? group.created_at} />
       </Table.Td>
       <Table.Td>
         {canRespond && (

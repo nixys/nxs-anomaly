@@ -276,6 +276,7 @@ func (e *Engine) PreviewSchedule(ctx context.Context, schedID, fromStr, toStr st
 	}
 	return map[string]any{
 		"schedule_id":    schedID,
+		"duty_role":      dutyRole(sched),
 		"timezone":       utils.StrVal(sched, "timezone"),
 		"from":           utils.ToISO(from),
 		"to":             utils.ToISO(to),
@@ -474,9 +475,10 @@ func (e *Engine) ScheduleCoverageReport(ctx context.Context) (map[string]any, er
 	// Which chains reference which schedule, and whether the step accepted the
 	// gaps deliberately.
 	type ref struct {
-		chains    []any
-		routes    []scheduleRoute
-		acceptAll bool
+		chains       []any
+		routes       []scheduleRoute
+		roleMismatch bool
+		acceptAll    bool
 	}
 	chainRefs := map[string]*ref{}
 	for _, chain := range chains {
@@ -499,6 +501,9 @@ func (e *Engine) ScheduleCoverageReport(ctx context.Context) (map[string]any, er
 					chainRefs[schedID] = r
 				}
 				r.routes = append(r.routes, route)
+				if !matchesDuty(step, schedules[schedID]) {
+					r.roleMismatch = true
+				}
 				r.chains = append(r.chains, map[string]any{
 					"id": utils.StrVal(chain, "id"), "name": utils.StrVal(chain, "name"),
 				})
@@ -526,14 +531,17 @@ func (e *Engine) ScheduleCoverageReport(ctx context.Context) (map[string]any, er
 		}
 		ghosts := ghostParticipants(sched, known)
 		disabled := !utils.BoolVal(sched, "enabled", true)
-		if len(gaps) == 0 && len(ghosts) == 0 && !disabled {
+		mismatch := r != nil && r.roleMismatch
+		if len(gaps) == 0 && len(ghosts) == 0 && !disabled && !mismatch {
 			continue
 		}
 		entry := map[string]any{
 			"schedule_id":   id,
+			"duty_role":     dutyRole(sched),
 			"name":          utils.StrVal(sched, "name"),
 			"disabled":      disabled,
 			"gap_count":     len(gaps),
+			"role_mismatch": mismatch,
 			"unknown_users": toAnySlice(ghosts),
 			"attached_to":   []any{},
 			"acknowledged":  false,

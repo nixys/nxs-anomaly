@@ -181,7 +181,8 @@ func TestMalformedWindowSuppressesNothing(t *testing.T) {
 func TestHeartbeatIgnoresASourceUnderMaintenance(t *testing.T) {
 	ms := heartbeatStore(t, 60, 10*time.Minute)
 	seedWindow(ms, "mnt-1", -time.Hour, time.Hour, "int-1")
-	e := crudEngine(ms)
+	e := New(ms)
+	e.SetReferenceCacheTTL(time.Hour)
 
 	silent, err := e.ProcessSourceHeartbeats(context.Background())
 	if err != nil {
@@ -195,6 +196,13 @@ func TestHeartbeatIgnoresASourceUnderMaintenance(t *testing.T) {
 	}
 	if raised := silenceAlerts(ms); len(raised) != 0 {
 		t.Errorf("raised %d SourceSilent alert(s) under maintenance, want 0", len(raised))
+	}
+	if _, err := New(ms).DeleteEntity(t.Context(), "maintenance_windows", "mnt-1"); err != nil {
+		t.Fatal(err)
+	}
+	silent, err = e.ProcessSourceHeartbeats(t.Context())
+	if err != nil || silent != 1 || len(silenceAlerts(ms)) != 1 {
+		t.Fatalf("after deleting window on another replica: silent=%d, alerts=%d, err=%v", silent, len(silenceAlerts(ms)), err)
 	}
 }
 
@@ -375,4 +383,51 @@ func TestDeleteMaintenanceWindow(t *testing.T) {
 	if _, err := e.GetItem(context.Background(), "maintenance_windows", "mnt-1"); err == nil {
 		t.Error("window still readable after delete")
 	}
+}
+
+func TestMaintenanceChangesVisibleToOtherReplica(t *testing.T) {
+	shared := ingestStore()
+	writer := New(shared)
+	ctx := t.Context()
+	now := time.Now().UTC()
+	window := map[string]any{
+		"name": "upgrade", "integration_ids": []any{"int-1"},
+		"starts_at": utils.ToISO(now.Add(-time.Hour)), "ends_at": utils.ToISO(now.Add(time.Hour)),
+	}
+	var id string
+	check := func(action, before, after string, change func() error) {
+		t.Helper()
+		reader := New(shared)
+		reader.SetReferenceCacheTTL(time.Hour)
+		assertGroup := func(title, want string) {
+			t.Helper()
+			group := ingestOne(t, reader, title)
+			count := notificationsFor(t, reader, utils.StrVal(group, "id"))
+			if group["status"] != want || (count > 0) != (want == model.StatusOpen) {
+				t.Errorf("%s: status=%v notifications=%d, want %s", title, group["status"], count, want)
+			}
+		}
+		assertGroup("before-"+action, before)
+		if err := change(); err != nil {
+			t.Fatalf("%s: %v", action, err)
+		}
+		assertGroup("after-"+action, after)
+	}
+	check("create", model.StatusOpen, model.StatusSilenced, func() error {
+		w, err := writer.CreateMaintenanceWindow(ctx, window)
+		id = utils.StrVal(w, "id")
+		return err
+	})
+	check("postpone", model.StatusSilenced, model.StatusOpen, func() error {
+		_, err := writer.UpdateMaintenanceWindow(ctx, id, map[string]any{"starts_at": utils.ToISO(now.Add(time.Hour)), "ends_at": utils.ToISO(now.Add(2 * time.Hour))})
+		return err
+	})
+	check("activate", model.StatusOpen, model.StatusSilenced, func() error {
+		_, err := writer.UpdateMaintenanceWindow(ctx, id, window)
+		return err
+	})
+	check("delete", model.StatusSilenced, model.StatusOpen, func() error {
+		_, err := writer.DeleteEntity(ctx, "maintenance_windows", id)
+		return err
+	})
 }

@@ -50,3 +50,11 @@ describe('cleanPolicies', () => {
     expect(cleanPolicies({ default: [], important: [] })).toEqual({});
   });
 });
+
+it('requires a linked MAX account and forbids a destination override', () => {
+  const max = step({ channel: 'max' });
+  expect(policyStepIssue(max, profile)).toBe('MAX ID');
+  const bound = { ...profile, max_id: '10001' };
+  expect(policyStepIssue(max, bound)).toBeNull();
+  expect(policyStepIssue({ ...max, target: '10002' }, bound)).toBe('MAX ID');
+});

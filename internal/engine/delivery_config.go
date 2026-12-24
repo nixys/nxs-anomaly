@@ -45,6 +45,7 @@ type SMTPConfig struct {
 
 // DeliveryConfig holds all adapter credentials loaded once at startup.
 type DeliveryConfig struct {
+	MaxToken      string
 	TelegramToken string
 	// TelegramRatePerSecond is a cluster-wide bot bucket (burst = rate).
 	// Zero disables proactive pacing; provider cooldowns still apply.
@@ -298,6 +299,7 @@ func DeliveryConfigFromEnv() DeliveryConfig {
 		}
 	}
 	return DeliveryConfig{
+		MaxToken:              os.Getenv("NXS_ANOMALY_MAX_BOT_TOKEN"),
 		TelegramRatePerSecond: telegramRate,
 		TelegramToken:         os.Getenv("NXS_ANOMALY_TELEGRAM_BOT_TOKEN"),
 		MobilePushURL:         strings.TrimSpace(os.Getenv("NXS_ANOMALY_MOBILE_PUSH_URL")),

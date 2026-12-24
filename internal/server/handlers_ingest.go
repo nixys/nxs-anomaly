@@ -27,8 +27,12 @@ func (srv *Server) ingestContext(r *http.Request, start time.Time) context.Conte
 }
 
 func (srv *Server) handleWebhook(w http.ResponseWriter, r *http.Request) {
+	srv.handleSource(w, r, "webhook", srv.eng.IngestAlert)
+}
+
+func (srv *Server) handleSource(w http.ResponseWriter, r *http.Request, source string, ingest func(context.Context, string, map[string]any) (map[string]any, error)) {
 	t0 := time.Now()
-	defer func() { srv.metrics.ingestDuration.WithLabelValues("webhook").Observe(time.Since(t0).Seconds()) }()
+	defer func() { srv.metrics.ingestDuration.WithLabelValues(source).Observe(time.Since(t0).Seconds()) }()
 	key := r.PathValue("key")
 	if srv.webhookLimiter != nil && !srv.webhookLimiter.allow(key) {
 		writeRateLimited(w, 1, "rate limit exceeded")
@@ -45,26 +49,31 @@ func (srv *Server) handleWebhook(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, errWebhookSecretUnresolved):
 			// Our configuration, not the sender's request: 503 so the alert is
 			// retried once the secret is back rather than dropped as malformed.
-			srv.metrics.incIngestError("webhook")
+			srv.metrics.incIngestError(source)
 			w.Header().Set("Retry-After", "30")
 			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": err.Error()})
 		default:
 			// The integration lookup failed. Through writeIngestError so it is
 			// logged and a database restart answers 503 + Retry-After, which the
 			// sender retries, rather than a silent 500, which it drops.
-			srv.metrics.incIngestError("webhook")
-			writeIngestError(w, err, "webhook", key)
+			srv.metrics.incIngestError(source)
+			writeIngestError(w, err, source, key)
 		}
 		return
 	}
-	result, err := srv.eng.IngestAlert(srv.ingestContext(r, t0), key, body)
+	result, err := ingest(srv.ingestContext(r, t0), key, body)
 	if err != nil {
-		srv.metrics.incIngestError("webhook")
-		writeIngestError(w, err, "webhook", key)
+		srv.metrics.incIngestError(source)
+		writeIngestError(w, err, source, key)
 		return
 	}
 	if result["result"] != "duplicate" {
 		srv.metrics.incAlerts(1)
+	}
+	if source == "slack" {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		_, _ = w.Write([]byte("ok"))
+		return
 	}
 	writeJSON(w, http.StatusAccepted, result)
 }

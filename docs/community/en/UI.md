@@ -80,3 +80,11 @@ large system fonts, notifications and background/foreground transitions still
 need acceptance on an Android device or accelerated emulator before release.
 
 See [API](API.md), [configuration](CONFIGURATION.md) and [testing](TESTING.md).
+
+## Alert time and shift load
+
+Use the time zone selector in Alerts, Alert groups or the group detail view. Select UTC to match logs. For example, 20:30 UTC on June 7 appears as 03:30 on June 8 in `Asia/Novosibirsk`. Select the default option to follow your profile again. This browser remembers the choice per account when local storage is available.
+
+Enter [handover](HANDOVER.md) bounds in the profile zone shown on the form. The interval includes the start and excludes the end. Use two dates for an overnight shift. Schedules and overrides retain their own settings.
+
+In the single-team report, compare integrations, services and rules. Two successful deliveries for the same episode to one person on different personal channels count as two deliveries and one interruption. The first delivery in the interval determines whether the interruption occurred at night, from 22:00 to 06:00 in the recipient’s zone with UTC as fallback. Recovery notifications are excluded. Check test events (`nxs_test: true`) and ordinary events with a nonempty `nxs_event_id` separately. A missing quality review does not establish noise.

@@ -161,3 +161,11 @@ The database pool is set by `NXS_ANOMALY_DB_POOL_MIN`/`_MAX`; if
 see the note in [SETUP.md](SETUP.md): a larger pool helps only when the database
 has CPU to spare. The worker-stall threshold used by readiness is
 `NXS_ANOMALY_WORKER_STALL_TIMEOUT_SECONDS`, defaulting to `max(30s, 4×poll)`.
+
+## Sustained HTTP API test through PgBouncer
+
+1. Use an isolated integration and test receiver. Verify the [connection](GUIDE_POSTGRES.md) on every replica. Record version, resources, replicas, pool sizes, replication health and background activity.
+2. Send unique `nxs_event_id` values and distinct grouping keys to `POST /integrations/v1/webhook/{key}`. Log IDs and responses without keyed URLs. Reuse an ID when retrying the same event. Test retries and recovery separately.
+3. Warm up and measure a baseline. For example, sustain 20 requests/s for 30 minutes. Then run equal-duration steps at 8, 16 and 32 concurrent clients. Record actual RPS. Stop sending on sustained errors or a growing backlog and let the queue drain.
+4. For each step measure p95 and p99 separately for HTTP response time and receipt to first delivery attempt. For a 5% allowance check `new p95 ≤ 1.05 × baseline p95` at equal load. Use raw samples for the whole step. Averaging minute percentiles or comparing different load levels distorts the result.
+5. Reconcile accepted IDs, alerts, episodes, deliveries and receiver duplicates against expected grouping. HTTP 202 confirms acceptance. Check remaining backlog, [dead letters](GUIDE_DEAD_LETTER.md), restarts, waiting PgBouncer clients, `SyncRep` waits and PostgreSQL replica lag. If HA health changes, repeat after recovery.

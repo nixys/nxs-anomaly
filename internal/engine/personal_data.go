@@ -36,7 +36,7 @@ const (
 // verification: if the two disagreed, the verification would be checking a
 // different question from the one the erasure answered.
 var personalFields = []string{"name", "username", "email", "phone",
-	"telegram_id", "slack_id", "mattermost_id", "oidc_subject"}
+	"max_id", "telegram_id", "slack_id", "mattermost_id", "oidc_subject"}
 
 // ExportUserData returns everything this installation holds about one person.
 //
@@ -234,6 +234,7 @@ func (e *Engine) EraseUser(ctx context.Context, userID string) (map[string]any, 
 			current["username"] = pseudonym
 			current["email"] = ""
 			current["phone"] = ""
+			current["max_id"] = ""
 			current["telegram_id"] = ""
 			// A chat account id is an identifier of a person like any other: left
 			// behind, an erased user is still reachable from a chat and still

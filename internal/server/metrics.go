@@ -33,6 +33,7 @@ type Metrics struct {
 	firstAttemptDelay        *prometheus.HistogramVec // queued → first provider call, labeled by channel
 	deadLetterEvents         *prometheus.CounterVec   // permanently-failed notifications, labeled by channel
 	deliveryShortCircuited   *prometheus.CounterVec   // deliveries skipped by an open circuit breaker, by channel
+	routeShadow              *prometheus.CounterVec
 	workerPanics             *prometheus.CounterVec   // panics recovered inside worker goroutines, by stage
 	ingestErrors             *prometheus.CounterVec   // labeled by source
 	cycleStageDuration       *prometheus.HistogramVec // worker-cycle stage latency, labeled by stage
@@ -230,6 +231,10 @@ func newMetrics() *Metrics {
 		Name: "nxs_anomaly_delivery_short_circuited_total",
 		Help: "Total deliveries skipped because the channel's circuit breaker was open.",
 	}, []string{"channel"})
+	routeShadow := prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "nxs_anomaly_route_shadow_total",
+		Help: "Sampled route comparisons by outcome, including discarded probes.",
+	}, []string{"result"})
 	workerPanics := prometheus.NewCounterVec(prometheus.CounterOpts{
 		Name: "nxs_anomaly_worker_panics_total",
 		Help: "Total panics recovered inside worker goroutines, by stage (deliveries, retries, dead_letter).",
@@ -283,6 +288,7 @@ func newMetrics() *Metrics {
 		firstAttemptDelay,
 		deadLetterEvents,
 		deliveryShortCircuited,
+		routeShadow,
 		workerPanics,
 		ingestErrors,
 		cycleStageDuration,
@@ -314,6 +320,7 @@ func newMetrics() *Metrics {
 		firstAttemptDelay:        firstAttemptDelay,
 		deadLetterEvents:         deadLetterEvents,
 		deliveryShortCircuited:   deliveryShortCircuited,
+		routeShadow:              routeShadow,
 		workerPanics:             workerPanics,
 		ingestErrors:             ingestErrors,
 		cycleStageDuration:       cycleStageDuration,
@@ -492,6 +499,8 @@ func (m *Metrics) SetDutyAttendance(missing, onCall int) {
 func (m *Metrics) SetSourcesSilent(n int) {
 	m.sourcesSilent.Set(float64(n))
 }
+
+func (m *Metrics) IncRouteShadow(result string) { m.routeShadow.WithLabelValues(result).Inc() }
 
 // IncWorkerPanic counts a panic recovered inside a worker goroutine, by stage.
 func (m *Metrics) IncWorkerPanic(stage string) {

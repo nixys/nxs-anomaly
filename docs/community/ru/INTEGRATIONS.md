@@ -7,6 +7,8 @@
 | Отправитель или формат | Куда отправлять |
 |---|---|
 | [Универсальный JSON webhook](GUIDE_WEBHOOK.md) | `/integrations/v1/webhook/{key}`. Для повторной отправки одного события передавайте тот же `nxs_event_id`. |
+| Yandex Monium | `/integrations/v1/monium/{key}`. Передайте событие Cloud Functions. Сохраняйте `eventId` при повторе. Состояние OK закрывает подалерт с тем же `alertId` и набором меток. |
+| Входящий Slack | `/integrations/v1/slack/{key}`. Передайте JSON с `text`, `attachments` или текстовыми блоками. При повторе сохраните `client_msg_id`. Успешный ответ — HTTP 200. |
 | [Prometheus Alertmanager](GUIDE_ALERTMANAGER.md) | `/integrations/v1/alertmanager/{key}` для webhook-получателя Alertmanager |
 | [Grafana Alerting](GUIDE_GRAFANA_ALERTING.md) | `/integrations/v1/grafana-alerting/{key}` для точки контакта типа Webhook |
 | [PagerDuty Events v2](GUIDE_PAGERDUTY.md) | `/integrations/v1/pagerduty/{key}` для сообщений в формате Events v2 |
@@ -21,6 +23,7 @@
 | Что подключить | Как использовать |
 |---|---|
 | [Telegram](GUIDE_TELEGRAM.md) | Настройте токен бота для доставки в личный или общий чат. Для команд и кнопок выберите вебхук или MTProto через MTProxy. [Добавление Telegram-бота](CONFIGURATION.md#добавление-telegram-бота). |
+| [MAX](API.md#max-chatops) | Привяжите числовой ID к пользователю, задайте токен бота и отдельный секрет для кнопок. Подпишите бота на `message_callback` по адресу `/integrations/v1/chatops/max`. |
 | [Slack](GUIDE_SLACK.md) · [Mattermost](GUIDE_MATTERMOST.md) | Укажите входящий webhook чата для доставки. Для команд и кнопок настройте обратные запросы и секреты соответствующей платформы. [ChatOps](CONFIGURATION.md#8-chatops). |
 | [Доставка почты через SMTP](GUIDE_SMTP.md) | Подключите SMTP-сервер и добавьте канал `email` в личную политику уведомлений. [Настройка SMTP](CONFIGURATION.md#почта-smtp). |
 | [Звонки через Asterisk AMI](GUIDE_ASTERISK.md) | Настройте Asterisk AMI и dialplan. Канал `call` инициирует звонок на номер получателя. |
