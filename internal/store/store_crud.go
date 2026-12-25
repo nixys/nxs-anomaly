@@ -75,13 +75,15 @@ func (s *pgStore) updateCollections(ctx context.Context, loads []LoadSpec, saveC
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
 
-	if lockKey > 0 {
-		if _, err := tx.Exec(ctx, fmt.Sprintf("SELECT pg_advisory_xact_lock(%d)", lockKey)); err != nil {
+	event := TelegramEventFrom(ctx)
+	if event != nil && lockKey > 0 {
+		// The idempotency write below must still come after the lock.
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", lockKey); err != nil {
 			return nil, fmt.Errorf("acquire lock %d: %w", lockKey, err)
 		}
+		lockKey = 0
 	}
 
-	event := TelegramEventFrom(ctx)
 	if event != nil {
 		tag, err := tx.Exec(ctx, "INSERT INTO nxs_anomaly_telegram_events (event_key, result) VALUES ($1, '{}') ON CONFLICT DO NOTHING", event.Key)
 		if err != nil {
@@ -103,7 +105,7 @@ func (s *pgStore) updateCollections(ctx context.Context, loads []LoadSpec, saveC
 	// resolve, answered 200 and audited, was silently overwritten by the
 	// escalation step the worker had already read (5 of 20 attempts on a stand).
 	// Locking the row is what makes the two orderings the only two outcomes.
-	if err := s.loadPartialStateTx(ctx, tx, loads, state, lockedRows(saveCollections)); err != nil {
+	if err := s.loadPartialStateTx(ctx, tx, loads, state, lockedRows(saveCollections), lockKey); err != nil {
 		return nil, err
 	}
 
@@ -168,7 +170,7 @@ func (s *pgStore) updateCollections(ctx context.Context, loads []LoadSpec, saveC
 // the worker both change; the others are either claimed exclusively already
 // (notifications, via FOR UPDATE SKIP LOCKED) or appended to rather than
 // rewritten, and locking them would serialize unrelated shards.
-var rowLockedCollections = map[string]bool{"alert_groups": true}
+var rowLockedCollections = map[string]bool{"alert_groups": true, "schedules": true}
 
 func lockedRows(saveCollections []string) map[string]bool {
 	var locked map[string]bool
@@ -184,8 +186,28 @@ func lockedRows(saveCollections []string) map[string]bool {
 	return locked
 }
 
-func (s *pgStore) loadPartialStateTx(ctx context.Context, tx pgx.Tx, loads []LoadSpec, state *State, lockRows map[string]bool) error {
+type ingestGroupKey struct{}
+
+// WithIngestGroupLock scopes a single firing to one dedupe key within the
+// integration. Pass the resulting context to that update only.
+func WithIngestGroupLock(ctx context.Context, dedupeKey string) context.Context {
+	return context.WithValue(ctx, ingestGroupKey{}, dedupeKey)
+}
+
+func (s *pgStore) loadPartialStateTx(ctx context.Context, tx pgx.Tx, loads []LoadSpec, state *State, lockRows map[string]bool, lockKey int64) error {
 	var reads pgx.Batch
+	// Pipeline the lock with reads, keeping it a separate statement so each
+	// READ COMMITTED query takes its snapshot after the previous writer commits.
+	if lockKey > 0 {
+		if key, ok := ctx.Value(ingestGroupKey{}).(string); ok {
+			// Old replicas and multi-group writers take the same bigint lock
+			// exclusively. The two-int namespace cannot collide with it.
+			reads.Queue("SELECT pg_advisory_xact_lock_shared($1)", lockKey)
+			reads.Queue("SELECT pg_advisory_xact_lock($1::int, hashtext($2))", lockKey, key)
+		} else {
+			reads.Queue("SELECT pg_advisory_xact_lock($1)", lockKey)
+		}
+	}
 	for _, spec := range loads {
 		col := spec.Collection
 		table, ok := EntityTables[col]

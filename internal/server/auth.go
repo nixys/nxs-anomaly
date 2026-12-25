@@ -280,7 +280,7 @@ func requiredAction(method, path string) authz.Action {
 	// The audit trail names who did what; reading it is an administrative act.
 	case hasPrefixPath(path, "/api/v1/audit"):
 		return authz.ActionAdmin
-	case (path == "/api/v1/handovers" || path == "/api/v1/incidents") && method == http.MethodPost:
+	case (path == "/api/v1/operations" || path == "/api/v1/handovers" || path == "/api/v1/incidents") && method == http.MethodPost:
 		return authz.ActionRespond
 	case path == "/api/v1/business-impact/orders", path == "/api/v1/business-impact/contracts", path == "/api/v1/business-impact/slo", path == "/api/v1/business-impact/response", path == "/api/v1/business-impact/review", path == "/api/v1/business-impact/work":
 		return authz.ActionRead

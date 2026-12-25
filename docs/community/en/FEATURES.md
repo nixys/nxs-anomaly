@@ -1,5 +1,7 @@
 # Feature guide
 
+[Shift cover, alerts, incidents and status pages](GUIDE_OPERATIONS.md)
+
 Check the edition and available capabilities with `GET /api/v1/capabilities`. The user’s role and team membership also determine access. Use the documentation from the tag matching your image. Unreleased entries in the changelog describe the development branch.
 
 ## From installation to the first notification
@@ -8,7 +10,7 @@ Check the edition and available capabilities with `GET /api/v1/capabilities`. Th
 |---|---|
 | Deploy | Choose an [installation method](INSTALLATION.md), configure [PostgreSQL](GUIDE_POSTGRES.md) and [start the API and worker](DEPLOY.md). Check `/ready` and process a test event. |
 | Grant access | Create users and teams during [setup](SETUP.md). Check [permissions, sessions and keys](API.md) with a regular account. Restrict access to [secrets and network destinations](SECURITY_PROFILE.md). |
-| Assign responders | Set up [rotations and escalation chains](CONFIGURATION.md). Check shift boundaries, overrides, primary and backup roles. When moving from Grafana OnCall OSS, [validate a local snapshot](GUIDE_ONCALL_IMPORT.md) before manual transfer. |
+| Assign responders | Set up [rotations and escalation chains](CONFIGURATION.md). Check shift boundaries, overrides, primary and backup roles. When moving from Grafana OnCall OSS, [validate a local snapshot](GUIDE_ONCALL_IMPORT.md) before applying a migration plan. |
 | Connect monitoring | Choose the sender’s format from the [catalogue](INTEGRATIONS.md). Assign a technical service, priority P1–P4, runbook and dashboard. Retry with the same event ID and then verify recovery. |
 | Configure escalation | Check [grouping, routes and timers](ALERT_PROCESSING.md), personal channels, fallback and maintenance windows. Compare group history with delivery attempts. |
 | Respond | Follow the [first steps](FIRST_STEPS.md). Acknowledge in the [web panel](UI.md), [mobile client](GUIDE_MOBILE.md) or a supported chat. Silence temporarily or resolve after recovery. |

@@ -27,6 +27,18 @@ func (srv *Server) routeAPI(w http.ResponseWriter, r *http.Request) {
 	eng := srv.eng
 
 	switch {
+	case path == "/api/v1/operations" && method == "POST":
+		w.Header().Set("Cache-Control", "private, no-store")
+		p, ok := readJSON(w, r)
+		if !ok {
+			return
+		}
+		v, err := eng.Operations(ctx, p)
+		if err != nil {
+			writeEngineError(w, err)
+			return
+		}
+		writeJSON(w, 200, v)
 	case path == "/api/v1/incidents" && (method == "GET" || method == "POST"):
 		w.Header().Set("Cache-Control", "private, no-store")
 		q := r.URL.Query()

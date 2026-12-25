@@ -65,6 +65,11 @@ export function useNotifyError() {
 type ToastKey = Extract<keyof Messages, `toast.${string}`>;
 
 export type ListParams = {
+  label?: string;
+  value?: string;
+  group_by?: string;
+  from?: string;
+  to?: string;
   limit?: number;
   offset?: number;
   q?: string;

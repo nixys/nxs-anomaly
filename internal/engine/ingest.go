@@ -258,9 +258,14 @@ func (e *Engine) ingestPrepared(ctx context.Context, integration map[string]any,
 	// Build single-entry integrations map from the already-loaded integration object.
 	integsMap := map[string]map[string]any{integrationID: integration}
 
-	// Per-integration advisory lock: concurrent ingests on the same integration
-	// serialize while ingests on different integrations run in parallel.
+	// A single firing touches one group and its matching notification batch.
+	// Keep integration-wide exclusion for multi-key envelopes, recoveries
+	// (impact signals can cross groups) and event IDs reused across keys.
 	lockKey := ingestLockKey(integrationID)
+	updateCtx := ctx
+	if len(preps) == 1 && preps[0].alertID == "" && preps[0].status == "firing" {
+		updateCtx = store.WithIngestGroupLock(ctx, preps[0].dedupeKey)
+	}
 
 	// Only the rows this envelope can actually match are loaded, keyed by the
 	// dedupe keys it carries.
@@ -279,7 +284,7 @@ func (e *Engine) ingestPrepared(ctx context.Context, integration map[string]any,
 	// attachNotificationBatch looks for an open batch whose batch_key is
 	// integration + dedupe key — nothing else reads these two collections here.
 	// Groups created earlier in this same envelope live in state.AlertGroups
-	// regardless of what was loaded, and a concurrent ingest cannot be inside
+	// regardless of what was loaded, and another ingest for this key cannot be inside
 	// the advisory lock we already hold, so the re-scan still sees everything
 	// it has to see.
 	//
@@ -327,7 +332,7 @@ func (e *Engine) ingestPrepared(ctx context.Context, integration map[string]any,
 	}
 
 	var windows map[string]map[string]any
-	result, err := e.store.UpdateCollectionsFiltered(ctx, loads, saveCols,
+	result, err := e.store.UpdateCollectionsFiltered(updateCtx, loads, saveCols,
 		func(state *store.State) (any, error) {
 			// Inject pre-fetched read-only collections into state.
 			state.ChatopsChannels = chatopsMap
@@ -398,9 +403,8 @@ func (e *Engine) ingestPrepared(ctx context.Context, integration map[string]any,
 		closed = append(closed, id)
 	}
 	e.syncAlertStatusForGroups(ctx, closed, model.AlertStatusResolved)
-	// Wake worker loops immediately: the ingest may have scheduled
-	// notifications or escalation steps.
-	e.wakeWorker(ctx)
+	// The alert and its work are committed. NOTIFY is just a polling hint.
+	e.wakeAfterIngest()
 	if e.shadow != nil && e.shadow.integration == integrationID {
 		// Never pass the transaction state or incoming alert to a background probe.
 		snapshot := func() *store.State {
@@ -456,7 +460,7 @@ func (e *Engine) ingestOneLocked(state *store.State, integration map[string]any,
 	// a group that exists is here, and one that is absent either does not exist
 	// or was resolved, in which case a firing event must open a new group
 	// rather than revive a stale copy. Groups created earlier in this same
-	// envelope are in state.AlertGroups too, and a concurrent ingest cannot be
+	// envelope are in state.AlertGroups too, and another ingest for this key cannot be
 	// inside the lock we hold.
 	//
 	// The scan runs for resolving statuses as well, so a resolve event finds a

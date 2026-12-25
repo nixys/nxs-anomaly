@@ -131,6 +131,9 @@ func applyIncidentRule(ctx context.Context, tx pgx.Tx, team, service, coordinato
 		c.Events = append(c.Events, IncidentEvent{Actor: "system", At: now, Action: "declare", Detail: version})
 	}
 	if action == "create" {
+		if err := applyAutomaticSteps(ctx, tx, &c, now); err != nil {
+			return "", "", err
+		}
 		if _, err := tx.Exec(ctx, `INSERT INTO nxs_incidents(id,team_id,revision,updated_at,data) VALUES ($1,$2,1,$3,$4)`, c.ID, team, now, c); err != nil {
 			return "", "", err
 		}

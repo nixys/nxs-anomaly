@@ -183,6 +183,7 @@ export const ru: Messages = {
   'nav.home': 'Обзор',
   'nav.alertGroups': 'Группы алертов',
   'nav.alerts': 'Алерты',
+  'nav.operations': 'Операции',
   'nav.users': 'Пользователи',
   'nav.teams': 'Команды',
   'nav.integrations': 'Интеграции',

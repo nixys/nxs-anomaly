@@ -684,3 +684,12 @@ func segmentJSON(seg scheduleSegment) map[string]any {
 		"duration_seconds": int(seg.End.Sub(seg.Start).Seconds()),
 	}
 }
+
+// ImportCoverage previews exact override and rotation boundaries before cutover.
+func ImportCoverage(schedule map[string]any, from time.Time) []map[string]any {
+	var out []map[string]any
+	for _, segment := range scheduleTimeline(schedule, from, from.AddDate(0, 0, 30)) {
+		out = append(out, segmentJSON(segment))
+	}
+	return out
+}

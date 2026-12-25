@@ -190,6 +190,7 @@ export const en = {
   'nav.home': 'Home',
   'nav.alertGroups': 'Alert groups',
   'nav.alerts': 'Alerts',
+  'nav.operations': 'Operations',
   'nav.users': 'Users',
   'nav.teams': 'Teams',
   'nav.integrations': 'Integrations',
