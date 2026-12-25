@@ -26,8 +26,9 @@ type team struct {
 		Contact  bool
 	}
 	Schedules []struct {
-		ID, Zone, Start, End string
-		Users                []string
+		ID, Zone, Start, End, Anchor, Unit string
+		Interval                           int
+		Users                              []string
 	}
 	Overrides []struct{ ID, Schedule, User, Start, End string }
 	Chains    []struct {
@@ -120,7 +121,7 @@ func inspect(t team) []decision {
 		switch {
 		case zoneErr != nil || s.Zone == "" || s.Zone == "Local":
 			reason = "unsupported_zone"
-		case a != nil || b != nil || start.Equal(end) || len(s.Users) == 0:
+		case a != nil || b != nil || start.Equal(end) && s.Anchor == "" || len(s.Users) == 0:
 			reason = "invalid_rotation"
 		default:
 			for _, id := range s.Users {
@@ -180,4 +181,12 @@ func inspect(t team) []decision {
 	return rows
 }
 
-func main() { os.Exit(run(os.Stdin, os.Stdout)) }
+func main() {
+	if len(os.Args) == 1 {
+		os.Exit(run(os.Stdin, os.Stdout))
+	}
+	if err := migrate(os.Args[1:], os.Stdin, os.Stdout); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}

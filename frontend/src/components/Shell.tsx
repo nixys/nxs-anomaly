@@ -61,6 +61,7 @@ const NAV = [
   { to: '/', labelKey: 'nav.home', icon: IconHome, end: true, section: 'nav.sectionRespond' },
   { to: '/alert-groups', labelKey: 'nav.alertGroups', icon: IconAlertTriangle , section: 'nav.sectionRespond' },
   { to: '/alerts', labelKey: 'nav.alerts', icon: IconListDetails , section: 'nav.sectionRespond' },
+  { to: '/operations', labelKey: 'nav.operations', icon: IconReportAnalytics, section: 'nav.sectionRespond' },
   { to: '/users', labelKey: 'nav.users', icon: IconUsers , section: 'nav.sectionOnCall' },
   { to: '/teams', labelKey: 'nav.teams', icon: IconUsersGroup , section: 'nav.sectionOnCall' },
   { to: '/integrations', labelKey: 'nav.integrations', icon: IconPlugConnected , section: 'nav.sectionRouting' },

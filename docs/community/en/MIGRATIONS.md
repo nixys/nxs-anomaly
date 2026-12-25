@@ -126,6 +126,7 @@ A version is the file name without its `.sql` extension:
 | `0062_incident_reviews` | Adds incident review revisions and action deadline reminders. |
 | `0063_cluster_hours` | Indexes OpenCost allocations by cluster and hour to detect repeated imports. |
 | `0064_backfill_runs` | Records backfill outcomes by team, cluster and currency. Keep the table during application rollback. |
+| `0065_operations` | Stores deployments, status pages, updates and import digests in `nxs_operations`. Preserve the table on application rollback. |
 
 ## The connection to the store code
 
@@ -141,7 +142,7 @@ projection of the hot-path fields.
 1. Create the next file in order:
 
 ```text
-internal/store/migrations/0065_short_description.sql
+internal/store/migrations/0066_short_description.sql
 ```
 
 2. Make the operations idempotent where you can:

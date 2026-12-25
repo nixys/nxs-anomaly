@@ -122,8 +122,15 @@ var advisoryLock = map[string]int64{
 
 // Engine is the OnCall business logic engine.
 type Engine struct {
+	ingestWake struct {
+		sync.Mutex
+		running, pending bool
+	}
+
 	shadow         *routeShadow
 	incidents      store.IncidentStore
+	ops            store.ResponseOperationsStore
+	labels         store.AlertLabels
 	quality        store.QualityStore
 	incidentJobs   store.IncidentJobStore
 	work           store.WorkStore
@@ -232,6 +239,8 @@ func New(s store.PostgreSQLStore) *Engine {
 	cache := newRefCache()
 	impactDB, _ := s.(store.ImpactStore)
 	incidentDB, _ := s.(store.IncidentStore)
+	ops, _ := s.(store.ResponseOperationsStore)
+	labels, _ := s.(store.AlertLabels)
 	qualityDB, _ := s.(store.QualityStore)
 	incidentJobs, _ := s.(store.IncidentJobStore)
 	workDB, _ := s.(store.WorkStore)
@@ -239,9 +248,10 @@ func New(s store.PostgreSQLStore) *Engine {
 	cfg.warnClaimTimeoutRisk()
 	cfg.proxies.logStartup()
 	return &Engine{
-		shadow:                shadowFromEnv(),
-		impactStore:           impactDB,
-		incidents:             incidentDB,
+		shadow:      shadowFromEnv(),
+		impactStore: impactDB,
+		incidents:   incidentDB,
+		ops:         ops, labels: labels,
 		quality:               qualityDB,
 		incidentJobs:          incidentJobs,
 		work:                  workDB,
@@ -393,6 +403,13 @@ func (e *Engine) ListCollectionPage(ctx context.Context, collection string, para
 		}
 	}
 	if collection == "alerts" {
+		key, val := utils.StrVal(params, "label"), utils.StrVal(params, "value")
+		if (key == "") != (val == "") || len(key) > 128 || len(val) > 1024 {
+			return nil, errValidation("label and value required")
+		}
+		if key != "" {
+			filters["label_match"] = map[string]string{key: val}
+		}
 		start, end := utils.StrVal(params, "from"), utils.StrVal(params, "to")
 		if start != "" || end != "" {
 			from, err1 := time.Parse(time.RFC3339, start)
@@ -459,7 +476,24 @@ func (e *Engine) ListCollectionPage(ctx context.Context, collection string, para
 			return nil, err
 		}
 	}
-	return pageEnvelope(items, total, limit, offset), nil
+	page := pageEnvelope(items, total, limit, offset)
+	if k := utils.StrVal(params, "group_by"); collection == "alerts" && k != "" {
+		from, _ := filters["from"].(time.Time)
+		to, _ := filters["to"].(time.Time)
+		if len(k) > 128 || from.IsZero() || to.Sub(from) > 31*24*time.Hour {
+			return nil, errValidation("group_by requires a window up to 31 days")
+		}
+		db, ok := e.labels, e.labels != nil
+		if !ok {
+			return nil, errValidation("grouping unavailable")
+		}
+		counts, err := db.AlertCounts(ctx, filters, k)
+		if err != nil {
+			return nil, err
+		}
+		page["groups"] = counts
+	}
+	return page, nil
 }
 
 // listSort reads the sort/order parameters a listing was asked for.

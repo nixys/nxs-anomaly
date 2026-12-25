@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "nxs-anomaly native API",
-    "version": "1.17.0",
+    "version": "1.18.0",
     "description": "The native /api/v1 contract for nxs-anomaly (API, worker, frontend). This is the authoritative contract; the former Grafana OnCall plugin compatibility API has been removed. The core payloads — user, team, schedule, escalation chain, integration, alert group, alert, notification, delivery attempt — are modelled field by field, with `required` reflecting exactly the keys the engine writes unconditionally; every one still allows additional properties because the underlying storage is JSONB. Remaining resources use the open `Entity` schema. Drift between this document and the router is gated by internal/server/openapi_contract_test.go, and the frontend compiles against types generated from this file (frontend/src/api/schema.d.ts).",
     "license": {
       "name": "Apache-2.0"
@@ -318,6 +318,30 @@
         ],
         "summary": "List raw alerts",
         "parameters": [
+          {
+            "name": "label",
+            "in": "query",
+            "description": "Exact alert label name, use with value.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "value",
+            "in": "query",
+            "description": "Exact label value.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "group_by",
+            "in": "query",
+            "description": "Top 100 label values before pagination. Requires from and to up to 31 days apart.",
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "$ref": "#/components/parameters/Limit"
           },
@@ -3003,6 +3027,188 @@
         }
       }
     },
+    "/api/v1/operations": {
+      "post": {
+        "summary": "Team operations, deployments, shift swaps, status pages, runbooks and timesheets",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "kind",
+                  "team_id"
+                ],
+                "properties": {
+                  "team_id": {
+                    "type": "string"
+                  },
+                  "action": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "schedule_id": {
+                    "type": "string"
+                  },
+                  "recipient": {
+                    "type": "string"
+                  },
+                  "start_at": {
+                    "type": "string"
+                  },
+                  "until": {
+                    "type": "string"
+                  },
+                  "environment": {
+                    "type": "string"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "service": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "string"
+                  },
+                  "event_id": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "type": "string"
+                  },
+                  "at": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "client": {
+                    "type": "string"
+                  },
+                  "page": {
+                    "type": "string"
+                  },
+                  "component": {
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string"
+                  },
+                  "trigger": {
+                    "type": "string"
+                  },
+                  "month": {
+                    "type": "string"
+                  },
+                  "timezone": {
+                    "type": "string"
+                  },
+                  "limit_hours": {
+                    "type": "integer"
+                  },
+                  "currency": {
+                    "type": "string"
+                  },
+                  "active_minor": {
+                    "type": "integer"
+                  },
+                  "hourly_minor": {
+                    "type": "integer"
+                  },
+                  "steps": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string"
+                        },
+                        "text": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  },
+                  "schedules": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "deploy",
+                      "correlate",
+                      "swap",
+                      "page",
+                      "post",
+                      "runbook",
+                      "payroll"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Action result or list of scoped entries"
+          },
+          "403": {
+            "description": "Insufficient privileges or unavailable edition"
+          }
+        }
+      }
+    },
+    "/api/status/{page}": {
+      "get": {
+        "summary": "Published status or RSS feed by revocable URL",
+        "security": [],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "component",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "rss",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "HTML page or RSS when rss=1"
+          },
+          "404": {
+            "description": "Unpublished or revoked"
+          }
+        }
+      }
+    },
     "/api/v1/incidents": {
       "get": {
         "summary": "List up to 50 team incidents, most recently updated first",
@@ -3125,6 +3331,15 @@
                   "team_id"
                 ],
                 "properties": {
+                  "dashboard": {
+                    "type": "string"
+                  },
+                  "service": {
+                    "type": "string"
+                  },
+                  "step_id": {
+                    "type": "string"
+                  },
                   "cross_team": {
                     "type": "boolean"
                   },
@@ -3150,7 +3365,8 @@
                       "review_task",
                       "pair_accept",
                       "pair_reject",
-                      "pair_undo"
+                      "pair_undo",
+                      "step_done"
                     ]
                   },
                   "id": {
@@ -8237,6 +8453,32 @@
           "events"
         ],
         "properties": {
+          "service": {
+            "type": "string"
+          },
+          "runbook_steps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "owner": {
+                  "type": "string"
+                },
+                "completed_by": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           "id": {
             "type": "string"
           },

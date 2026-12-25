@@ -4,6 +4,21 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/), and the project follows
 [semantic versioning](https://semver.org/) since 1.0.0.
 
+## [1.18.0] — 2026-12-25
+
+### Added
+
+- Plan, check, apply and roll back Grafana OnCall OSS imports with explicit identity mapping, a Terraform state converter and 30-day rotation previews.
+- Request shift cover with recipient approval, cancellation, conflict checks and audited schedule overrides.
+- Create incident drafts from Grafana panel data links and correlate service changes from GitLab CI and Argo CD.
+- Publish component status updates with RSS feeds, revocable links and separate client pages in Enterprise.
+- Build event-driven incident runbooks and calculate monthly duty, active work, pay and overload with CSV exports in Enterprise.
+- Group alerts by label and drill down into a project over a shareable time window, defaulting to 12 hours.
+
+### Changed
+
+- Pipeline PostgreSQL ingestion and narrow concurrent alert group locking. Coalesce worker wakeups.
+
 ## [1.17.0] — 2026-12-23
 
 ### Changed

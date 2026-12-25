@@ -51,6 +51,7 @@ var httpMethods = map[string]bool{"get": true, "post": true, "put": true, "patch
 // routeAPI switch, so srv.do (which calls routeAPI directly) cannot reach them.
 // They have their own tests (session_test.go, oidc_test.go).
 var routesHandledBeforeRouteAPI = map[string]bool{
+	"GET /api/status/{page}":             true,
 	"POST /api/v1/auth/login":            true,
 	"POST /api/v1/auth/logout":           true,
 	"GET /api/v1/auth/methods":           true,

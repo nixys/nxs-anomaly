@@ -165,6 +165,41 @@ func (e *Engine) wakeWorker(ctx context.Context) {
 	}
 }
 
+// wakeAfterIngest bounds the extra NOTIFY transactions to one in flight per
+// engine. A commit during a send needs a trailing wake: the worker might have
+// already read the previous notification. Keep the first wake immediate.
+func (e *Engine) wakeAfterIngest() {
+	w := &e.ingestWake
+	w.Lock()
+	defer w.Unlock()
+	if w.running {
+		w.pending = true
+		return
+	}
+	w.running = true
+	notify := e.store.NotifyWake
+	go func() {
+		for {
+			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+			err := notify(ctx)
+			cancel()
+			if err != nil {
+				slog.Debug("notify_wake_failed", "error", err)
+			}
+			// Workers already coalesce wake-ups for 200 ms during a burst.
+			time.Sleep(50 * time.Millisecond)
+			w.Lock()
+			if !w.pending {
+				w.running = false
+				w.Unlock()
+				return
+			}
+			w.pending = false
+			w.Unlock()
+		}
+	}()
+}
+
 // loadItems builds a LoadSpec list selecting only the named rows of a
 // collection, so single-entity mutators don't load whole tables under lock.
 func loadItems(collection string, ids ...string) []store.LoadSpec {

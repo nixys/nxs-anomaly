@@ -188,6 +188,11 @@ func buildWhere(collection string, filters map[string]any) (string, []any, error
 	}
 	sort.Strings(keys)
 	for _, k := range keys {
+		if collection == "alerts" && k == "label_match" {
+			args = append(args, filters[k])
+			clauses = append(clauses, fmt.Sprintf("(data->'labels') @> $%d::jsonb", len(args)))
+			continue
+		}
 		if collection == "alerts" && (k == "from" || k == "to") {
 			op := ">="
 			if k == "to" {

@@ -123,3 +123,25 @@ func TestRepairResolvedGroupAlerts(t *testing.T) {
 		t.Fatalf("open group: %d of 5 alerts still firing", c)
 	}
 }
+
+func TestIngestGroupLocks(t *testing.T) {
+	s := newAlertsTestStore(t)
+	ctx := t.Context()
+	const integration int64 = 72545031
+	_, err := s.UpdateCollectionsFiltered(WithIngestGroupLock(ctx, "alpha"), nil, nil, func(*State) (any, error) {
+		// A second connection probes the held locks without waiting.
+		var legacy, shared, same, other bool
+		err := s.pool.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock($1::bigint),
+			pg_try_advisory_xact_lock_shared($1::bigint),
+			pg_try_advisory_xact_lock(($1::bigint)::int, hashtext('alpha')),
+			pg_try_advisory_xact_lock(($1::bigint)::int, hashtext('beta'))`, integration).
+			Scan(&legacy, &shared, &same, &other)
+		if err == nil && (legacy || !shared || same || !other) {
+			t.Errorf("legacy=%v shared=%v same=%v other=%v", legacy, shared, same, other)
+		}
+		return nil, err
+	}, integration)
+	if err != nil {
+		t.Fatal(err)
+	}
+}

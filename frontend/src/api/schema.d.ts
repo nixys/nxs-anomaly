@@ -357,6 +357,12 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
+                    /** @description Exact alert label name, use with value. */
+                    label?: string;
+                    /** @description Exact label value. */
+                    value?: string;
+                    /** @description Top 100 label values before pagination. Requires from and to up to 31 days apart. */
+                    group_by?: string;
                     limit?: components["parameters"]["Limit"];
                     offset?: components["parameters"]["Offset"];
                     /** @description Column to order by, validated against the collection's own columns; an unknown name is a 400 rather than a silently ignored parameter. Defaults to the newest-first column where the collection has one (alert groups: last_received_at, alerts: received_at, notifications: created_at) and to id elsewhere. */
@@ -3321,6 +3327,132 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/operations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Team operations, deployments, shift swaps, status pages, runbooks and timesheets */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        team_id: string;
+                        action?: string;
+                        id?: string;
+                        schedule_id?: string;
+                        recipient?: string;
+                        start_at?: string;
+                        until?: string;
+                        environment?: string;
+                        source?: string;
+                        service?: string;
+                        version?: string;
+                        event_id?: string;
+                        url?: string;
+                        at?: string;
+                        title?: string;
+                        client?: string;
+                        page?: string;
+                        component?: string;
+                        message?: string;
+                        state?: string;
+                        trigger?: string;
+                        month?: string;
+                        timezone?: string;
+                        limit_hours?: number;
+                        currency?: string;
+                        active_minor?: number;
+                        hourly_minor?: number;
+                        steps?: {
+                            kind?: string;
+                            text?: string;
+                        }[];
+                        schedules?: string[];
+                        /** @enum {string} */
+                        kind: "deploy" | "correlate" | "swap" | "page" | "post" | "runbook" | "payroll";
+                    };
+                };
+            };
+            responses: {
+                /** @description Action result or list of scoped entries */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Insufficient privileges or unavailable edition */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/status/{page}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Published status or RSS feed by revocable URL */
+        get: {
+            parameters: {
+                query?: {
+                    component?: string;
+                    rss?: string;
+                };
+                header?: never;
+                path: {
+                    page: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description HTML page or RSS when rss=1 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Unpublished or revoked */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/incidents": {
         parameters: {
             query?: never;
@@ -3376,9 +3508,12 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": {
+                        dashboard?: string;
+                        service?: string;
+                        step_id?: string;
                         cross_team?: boolean;
                         /** @enum {string} */
-                        action: "create" | "attach" | "declare" | "mitigate" | "restore" | "close" | "comment" | "join" | "assign" | "preview_split" | "split" | "review_draft" | "review_submit" | "review_sign" | "review_approve" | "review_skip" | "review_task" | "pair_accept" | "pair_reject" | "pair_undo";
+                        action: "create" | "attach" | "declare" | "mitigate" | "restore" | "close" | "comment" | "join" | "assign" | "preview_split" | "split" | "review_draft" | "review_submit" | "review_sign" | "review_approve" | "review_skip" | "review_task" | "pair_accept" | "pair_reject" | "pair_undo" | "step_done";
                         id?: string;
                         team_id: string;
                         revision?: number;
@@ -4938,6 +5073,14 @@ export interface components {
             priority?: string;
         };
         Incident: {
+            service?: string;
+            runbook_steps?: {
+                id?: string;
+                kind?: string;
+                text?: string;
+                owner?: string;
+                completed_by?: string;
+            }[];
             id: string;
             team_id: string;
             title: string;

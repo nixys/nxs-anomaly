@@ -29,7 +29,9 @@ type IncidentEvent struct {
 	Related string        `json:"related_id,omitempty"`
 }
 type Incident struct {
-	Invited []string `json:"invited,omitempty"`
+	Service string         `json:"service,omitempty"`
+	Steps   []ResponseStep `json:"runbook_steps,omitempty"`
+	Invited []string       `json:"invited,omitempty"`
 	// Keep the full access boundary after a split because past comments and
 	// related incident IDs may refer to teams no longer present in Episodes.
 	RequiredTeams []string          `json:"required_teams,omitempty"`
@@ -42,6 +44,13 @@ type Incident struct {
 	Participants  []string          `json:"participants"`
 	Episodes      []IncidentEpisode `json:"episodes"`
 	Events        []IncidentEvent   `json:"events"`
+}
+type ResponseStep struct {
+	ID          string `json:"id"`
+	Kind        string `json:"kind"`
+	Text        string `json:"text"`
+	Owner       string `json:"owner,omitempty"`
+	CompletedBy string `json:"completed_by,omitempty"`
 }
 type IncidentStore interface {
 	IncidentPairs(context.Context, string, IncidentEpisode) ([]IncidentPair, error)

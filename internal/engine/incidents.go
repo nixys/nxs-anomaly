@@ -93,7 +93,7 @@ func (e *Engine) Incidents(ctx context.Context, p map[string]any, write bool) (m
 				return map[string]any{"incident": c}, nil
 			}
 		}
-		if c.Revision != utils.IntVal(p, "revision") || c.Status == "closed" {
+		if c.Revision != utils.IntVal(p, "revision") || (c.Status == "closed" && action != "step_done") {
 			return nil, errValidation("refresh active incident")
 		}
 	}
@@ -141,7 +141,29 @@ func (e *Engine) Incidents(ctx context.Context, p map[string]any, write bool) (m
 	}
 	switch action {
 	case "pair_reject":
+	case "step_done":
+		if !enterpriseOps {
+			return nil, errForbidden("enterprise required")
+		}
+		idx := slices.IndexFunc(c.Steps, func(s store.ResponseStep) bool { return s.ID == utils.StrVal(p, "step_id") })
+		if idx < 0 || c.Steps[idx].CompletedBy != "" {
+			return nil, errValidation("open step required")
+		}
+		c.Steps[idx].CompletedBy = a.ID
+		event.Detail = c.Steps[idx].ID
 	case "create", "attach":
+		if action == "create" && utils.StrVal(p, "dashboard") != "" {
+			dashboard, err := safeDashboard(utils.StrVal(p, "dashboard"))
+			if err != nil {
+				return nil, err
+			}
+			c.Service = strings.TrimSpace(utils.StrVal(p, "service"))
+			if c.Service == "" || len(c.Service) > 128 {
+				return nil, errValidation("service required")
+			}
+			event.Detail = dashboard
+			break
+		}
 		group, ep := utils.StrVal(p, "group_id"), utils.StrVal(p, "episode_id")
 		if group == "" || ep == "" {
 			return nil, errValidation("group and episode required")
@@ -235,6 +257,9 @@ func (e *Engine) Incidents(ctx context.Context, p map[string]any, write bool) (m
 	}
 	if event.Pair != nil {
 		event.Detail = content
+	}
+	if err := e.applyRunbooks(ctx, &c, event, anyToStringSlice(owner["member_ids"])); err != nil {
+		return nil, err
 	}
 	c.Events = append(c.Events, event)
 	c.Revision++

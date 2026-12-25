@@ -124,6 +124,7 @@ CREATE TABLE IF NOT EXISTS nxs_anomaly_schema_migrations (
 | `0062_incident_reviews` | Добавляет версии разборов инцидентов и напоминания о сроках задач. |
 | `0063_cluster_hours` | Ускоряет проверку повторной загрузки OpenCost по кластеру и часу. |
 | `0064_backfill_runs` | Журнал завершённых попыток дозагрузки по команде, кластеру и валюте. При откате приложения сохраните таблицу. |
+| `0065_operations` | Хранит события деплоев, страницы статуса, публикации и контрольные суммы импорта в `nxs_operations`. При откате приложения сохраните таблицу. |
 
 ## Связь с кодом store
 
@@ -136,7 +137,7 @@ CREATE TABLE IF NOT EXISTS nxs_anomaly_schema_migrations (
 1. Создать следующий по порядку файл:
 
 ```text
-internal/store/migrations/0065_short_description.sql
+internal/store/migrations/0066_short_description.sql
 ```
 
 2. Сделать операции идемпотентными где возможно:

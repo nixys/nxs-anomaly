@@ -359,5 +359,6 @@ func (srv *Server) registerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /integrations/v1/chatops/mattermost/command", srv.handleMattermostCommand)
 
 	// Management API (all require API key when configured)
+	mux.HandleFunc("GET /api/status/{page}", srv.handleStatus)
 	mux.HandleFunc("/api/v1/", srv.handleAPI)
 }

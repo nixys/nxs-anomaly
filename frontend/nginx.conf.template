@@ -52,6 +52,15 @@ server {
         add_header Content-Security-Policy "${NXS_ANOMALY_CSP}" always;
     }
 
+    # A status subscription URL can be a private bearer link.
+    location ^~ /api/status/ {
+        access_log off;
+        proxy_pass http://nxs_anomaly_api;
+        proxy_set_header Host $http_host;
+        proxy_set_header Cookie "";
+        proxy_set_header Authorization "";
+    }
+
     # Same-origin proxy to the Go API — this is why the backend needs no CORS.
     location /api/ {
         proxy_pass http://nxs_anomaly_api;

@@ -60,7 +60,15 @@ export function AlertsPage() {
   const integrationId = get('integration');
   const sort = { field: get('sort') ?? 'received_at', desc: (get('order') ?? 'desc') !== 'asc' };
 
+  const { locale } = useI18n();
+  const ru = locale === 'ru-RU';
+  const [key, setKey] = useState(get('label') ?? get('group_by') ?? 'project');
+  const [value, setValue] = useState(get('value') ?? '');
+  const [hours, setHours] = useState(get('hours') ?? '12');
+  const labelFilters = {label:get('label') ?? undefined, value:get('value') ?? undefined};
   const alerts = useList('alerts', {
+    ...labelFilters,
+    from:get('from') ?? undefined, to:get('to') ?? undefined, group_by:get('group_by') ?? undefined,
     limit: PAGE_SIZE,
     offset: (page - 1) * PAGE_SIZE,
     status: status ?? undefined,
@@ -96,10 +104,24 @@ export function AlertsPage() {
       <PageHeader
         title={t('alerts.title')}
         description={t('alerts.description')}
-        actions={<>{picker}<Handover/><ShiftReport filters={{ status, severity, integration_id: integrationId }} /></>}
+        actions={<>{picker}<Handover/><ShiftReport filters={{ status, severity, integration_id: integrationId, label:get("label"),value:get("value") }} /></>}
       />
 
       <Paper withBorder p="md" mb="md">
+        <Group align="end" mb="sm">
+          <TextInput label={ru?'Метка':'Label'} value={key} onChange={e=>setKey(e.currentTarget.value)} />
+          <TextInput label={ru?'Значение (все, если пусто)':'Value (empty for all)'} value={value} onChange={e=>setValue(e.currentTarget.value)} />
+          <Select label={ru?'Последние часы':'Last hours'} data={['1','6','12','24','48','168']} value={hours} onChange={v=>setHours(v??'12')} allowDeselect={false}/>
+          <Button disabled={!key.trim() || !['1','6','12','24','48','168'].includes(hours)} onClick={()=>{
+            const now=Date.now();
+            patch({group_by:key.trim(),label:value?key.trim():null,value,hours,from:new Date(now-Number(hours)*3600000).toISOString(),to:new Date(now).toISOString()});
+          }}>{ru?'Сгруппировать':'Group by label'}</Button>
+          {get('group_by') && <Button variant="subtle" onClick={()=>{setValue('');patch({group_by:null,label:null,value:null,hours:null,from:null,to:null})}}>{ru?'Снять группировку':'Clear grouping'}</Button>}
+        </Group>
+        {get('group_by') && <Text size="sm">{get('group_by')} · {get('from')} — {get('to')} · Top 100</Text>}
+        <Group gap="xs" mb="sm">
+          {(alerts.data as {groups?:{value:string|null,count:number}[]}|undefined)?.groups?.map(g=><Button variant="light" size="xs" key={JSON.stringify(g.value)} disabled={!g.value} onClick={()=>{setKey(get('group_by')!);setValue(g.value??'');patch({label:get('group_by'),value:g.value})}}>{g.value??'∅'} · {g.count}</Button>)}
+        </Group>
         <Group align="flex-end" gap="sm" wrap="wrap">
           <Select
             label={t('common.status')}
