@@ -1,0 +1,18 @@
+{
+  "grafana": {
+    "base_url": "https://grafana.example.org/grafana",
+    "org_id": 1,
+    "dashboards": [
+      {
+        "name": "Kubernetes Pod",
+        "match": {"alertname": "KubePodCrashLooping"},
+        "dashboard_uid": "k8s-pods",
+        "slug": "kubernetes",
+        "panel_id": 12,
+        "variables": {"namespace": "namespace", "pod": "pod", "node": "instance"},
+        "time_before": "30m",
+        "time_after": "10m"
+      }
+    ]
+  }
+}

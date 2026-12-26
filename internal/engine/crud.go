@@ -245,6 +245,11 @@ func (e *Engine) CreateTeam(ctx context.Context, payload map[string]any) (map[st
 				"created_at": ts,
 				"updated_at": ts,
 			}
+			if v, ok := payload["grafana_catalog"]; ok {
+				if err := setCatalog(ctx, state, team, v); err != nil {
+					return nil, err
+				}
+			}
 			stampProvisioner(ctx, team)
 			if err := setTeamlead(ctx, team, payload); err != nil {
 				return nil, err
@@ -273,7 +278,14 @@ func (e *Engine) UpdateTeam(ctx context.Context, teamID string, payload map[stri
 		}
 	}
 
-	result, err := e.store.UpdateCollectionsFiltered(ctx, loadItems("teams", teamID), []string{"teams"},
+	loads, saves := loadItems("teams", teamID), []string{"teams"}
+	// Team edits and catalog bindings rewrite the same JSON rows.
+	lock := advisoryLock["update_integration"]
+	if _, ok := payload["grafana_catalog"]; ok {
+		loads = append(loads, store.LoadSpec{Collection: "integrations", Filters: map[string]any{"team_id": teamID}})
+		saves = append(saves, "integrations")
+	}
+	result, err := e.store.UpdateCollectionsFiltered(ctx, loads, saves,
 		func(state *store.State) (any, error) {
 			team := state.Teams[teamID]
 			if team == nil {
@@ -294,10 +306,15 @@ func (e *Engine) UpdateTeam(ctx context.Context, teamID string, payload map[stri
 			if err := setTeamlead(ctx, team, payload); err != nil {
 				return nil, err
 			}
+			if v, ok := payload["grafana_catalog"]; ok {
+				if err := setCatalog(ctx, state, team, v); err != nil {
+					return nil, err
+				}
+			}
 			team["updated_at"] = ts
 			e.auditIn(state, ctx, AuditUpdate, "team", teamID, auditFields(payload, nil))
 			return team, nil
-		}, advisoryLock["update_team"])
+		}, lock)
 	if err != nil {
 		return nil, err
 	}

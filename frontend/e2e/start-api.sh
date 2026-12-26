@@ -19,6 +19,8 @@ export NXS_ANOMALY_API_KEYS="${E2E_API_KEY:-e2e-key}:admin"
 # The e2e talks plain HTTP on localhost, so the session cookie must not be Secure.
 export NXS_ANOMALY_SESSION_COOKIE_SECURE=false
 export NXS_ANOMALY_POLL_INTERVAL=1
+# Local SMTP sink in operations.spec.ts.
+export NXS_ANOMALY_SMTP_HOST=127.0.0.1 NXS_ANOMALY_SMTP_PORT=18251 NXS_ANOMALY_SMTP_USE_TLS=false
 # Make a failing delivery reach the terminal "failed" state on the first attempt,
 # so the delivery-failure e2e is deterministic and fast (no real retry backoff).
 export NXS_ANOMALY_NOTIFICATION_MAX_RETRIES=1

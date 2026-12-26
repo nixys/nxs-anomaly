@@ -68,6 +68,7 @@ export type ListParams = {
   label?: string;
   value?: string;
   group_by?: string;
+  hours?: string;
   from?: string;
   to?: string;
   limit?: number;

@@ -222,6 +222,8 @@ func New(ctx context.Context, s store.PostgreSQLStore, eng *engine.Engine, cfg C
 		workerCancel = cancel
 		var workerWG sync.WaitGroup
 		workerWG.Add(1)
+		go func() { defer workerWG.Done(); srv.eng.RunStatusMail(workerCtx) }()
+		workerWG.Add(1)
 		go func() {
 			defer workerWG.Done()
 			srv.runWorkerLoop(workerCtx)
@@ -360,5 +362,6 @@ func (srv *Server) registerRoutes(mux *http.ServeMux) {
 
 	// Management API (all require API key when configured)
 	mux.HandleFunc("GET /api/status/{page}", srv.handleStatus)
+	mux.Handle("POST /api/status/{page}", http.NewCrossOriginProtection().Handler(http.HandlerFunc(srv.handleStatus)))
 	mux.HandleFunc("/api/v1/", srv.handleAPI)
 }

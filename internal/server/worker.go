@@ -155,6 +155,8 @@ func RunWorker(ctx context.Context, s store.PostgreSQLStore, eng *engine.Engine,
 
 	workerCtx, workerCancel := context.WithCancel(ctx)
 	var workerWG sync.WaitGroup
+	workerWG.Add(1)
+	go func() { defer workerWG.Done(); eng.RunStatusMail(workerCtx) }()
 	workerWG.Add(2)
 	go func() { defer workerWG.Done(); eng.RunInfrastructure(workerCtx) }()
 	workerWG.Add(1)

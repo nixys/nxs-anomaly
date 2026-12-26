@@ -127,6 +127,7 @@ A version is the file name without its `.sql` extension:
 | `0063_cluster_hours` | Indexes OpenCost allocations by cluster and hour to detect repeated imports. |
 | `0064_backfill_runs` | Records backfill outcomes by team, cluster and currency. Keep the table during application rollback. |
 | `0065_operations` | Stores deployments, status pages, updates and import digests in `nxs_operations`. Preserve the table on application rollback. |
+| `0066_status_readers` | `nxs_status_readers`, `nxs_status_mail`. Code and session hashes, subscriptions and mail queue. Keep both tables on rollback. Protected pages remain hidden from older API versions. |
 
 ## The connection to the store code
 

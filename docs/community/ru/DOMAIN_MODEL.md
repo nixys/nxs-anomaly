@@ -215,6 +215,7 @@ unique-индекс по `idempotency_key`. Уведомление не прив
 | `labels`, `label_<key>` | Строка меток и значение отдельной метки, например `label_pod` |
 | `user_name` | Имя получателя |
 | `user_username` | Username получателя |
+| `panel_url`, `dashboard_url`, `runbook_url` | Ссылки эпизода или пустые строки |
 
 Поддерживаются формы `{{ .title }}`, `{{ title }}`, `{{.title}}`, а также
 CamelCase-алиасы (`{{ .Title }}`, `{{ .Severity }}`, `{{ .GroupID }}`,
@@ -225,6 +226,17 @@ CamelCase-алиасы (`{{ .Title }}`, `{{ .Severity }}`, `{{ .GroupID }}`,
 такой плейсхолдер остаётся в тексте как есть, а в лог пишется
 `notification_template_render_failed` (или `notification_template_parse_failed`
 при синтаксической ошибке).
+
+### Ссылки в шаблонах уведомлений
+
+Доступны `{{ .panel_url }}`, `{{ .dashboard_url }}` и `{{ .runbook_url }}`. При отсутствии ссылки значение пустое. В текстовых уведомлениях недостающие ссылки добавляются автоматически.
+
+| Канал | Формат |
+| --- | --- |
+| Telegram | Кнопки панели и дашборда рядом с действиями, Runbook в тексте |
+| Email, Slack, Mattermost, MAX | Ссылки в тексте |
+| Webhook Alertmanager | Поля в annotations |
+| Телефон | Без озвучивания ссылок |
 
 ### Soft-delete интеграций
 

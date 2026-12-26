@@ -93,7 +93,7 @@ func (e *Engine) Incidents(ctx context.Context, p map[string]any, write bool) (m
 				return map[string]any{"incident": c}, nil
 			}
 		}
-		if c.Revision != utils.IntVal(p, "revision") || (c.Status == "closed" && action != "step_done") {
+		if c.Revision != utils.IntVal(p, "revision") || (c.Status == "closed" && action != "step_done" && action != "step_retry") {
 			return nil, errValidation("refresh active incident")
 		}
 	}
@@ -141,7 +141,7 @@ func (e *Engine) Incidents(ctx context.Context, p map[string]any, write bool) (m
 	}
 	switch action {
 	case "pair_reject":
-	case "step_done":
+	case "step_done", "step_retry":
 		if !enterpriseOps {
 			return nil, errForbidden("enterprise required")
 		}
@@ -149,7 +149,20 @@ func (e *Engine) Incidents(ctx context.Context, p map[string]any, write bool) (m
 		if idx < 0 || c.Steps[idx].CompletedBy != "" {
 			return nil, errValidation("open step required")
 		}
-		c.Steps[idx].CompletedBy = a.ID
+		step := &c.Steps[idx]
+		if action == "step_retry" {
+			target := utils.StrVal(p, "coordinator")
+			if target == "" {
+				target = step.Text
+			}
+			if step.Kind != "assign" || step.Outcome != "failed" || !slices.Contains(anyToStringSlice(owner["member_ids"]), target) {
+				return nil, errValidation("failed assignment and team member required")
+			}
+			c.Coordinator, step.Owner, step.Outcome = target, target, "retried"
+		} else if step.Outcome != "" {
+			return nil, errValidation("pending step required")
+		}
+		step.CompletedBy = a.ID
 		event.Detail = c.Steps[idx].ID
 	case "create", "attach":
 		if action == "create" && utils.StrVal(p, "dashboard") != "" {

@@ -57,6 +57,8 @@ func TestUnresolvingGroupReopensItsAlerts(t *testing.T) {
 	ms := ingestStore()
 	e := crudEngine(ms)
 	id := ingestOne(t, e, "disk full")["id"].(string)
+	const panel = "https://grafana.example.org/d/server/cpu?viewPanel=2"
+	ms.data["alert_groups"][id]["panel_url"] = panel
 
 	if _, err := e.ResolveGroup(adminCtx(), id); err != nil {
 		t.Fatalf("ResolveGroup: %v", err)
@@ -66,6 +68,9 @@ func TestUnresolvingGroupReopensItsAlerts(t *testing.T) {
 	requireAllStatuses(t, ms, id, model.AlertStatusResolved)
 	if _, err := e.UnresolveGroup(adminCtx(), id); err != nil {
 		t.Fatalf("UnresolveGroup: %v", err)
+	}
+	if ms.data["alert_groups"][id]["panel_url"] != panel {
+		t.Fatal("manual reopen lost the episode panel")
 	}
 	// Symmetric on purpose: a reopened group is being worked again, and an
 	// alerts list that still calls its alerts closed says the opposite.

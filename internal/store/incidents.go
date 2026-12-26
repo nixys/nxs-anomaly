@@ -46,6 +46,11 @@ type Incident struct {
 	Events        []IncidentEvent   `json:"events"`
 }
 type ResponseStep struct {
+	RuleID      string `json:"rule_id,omitempty"`
+	Rule        string `json:"rule,omitempty"`
+	Position    int    `json:"position,omitempty"`
+	When        string `json:"when,omitempty"`
+	Outcome     string `json:"outcome,omitempty"`
 	ID          string `json:"id"`
 	Kind        string `json:"kind"`
 	Text        string `json:"text"`

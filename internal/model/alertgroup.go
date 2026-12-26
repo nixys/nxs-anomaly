@@ -767,3 +767,23 @@ func (g AlertGroup) ResumeSilence(ts string, actor authz.Actor) bool {
 	g.AppendLogBy(actor, "unsilenced", "Silence ended by "+actor.Describe(), nil)
 	return true
 }
+
+// Replace all link fields together so a new episode cannot inherit a stale panel.
+var episodeLinkKeys = []string{"dashboard_url", "panel_url", "runbook_url", "dashboard_source", "dashboard_rule", "service_links"}
+
+func (g AlertGroup) SetEpisodeLinks(fields map[string]any) {
+	for _, key := range episodeLinkKeys {
+		if value := utils.StrVal(fields, key); value != "" {
+			g.d.Extra[key] = value
+		} else {
+			delete(g.d.Extra, key)
+		}
+	}
+}
+func (g AlertGroup) CopyEpisodeLinks(target map[string]any) {
+	for _, key := range episodeLinkKeys {
+		if v, ok := g.d.Extra[key]; ok {
+			target[key] = v
+		}
+	}
+}

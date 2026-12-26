@@ -577,3 +577,20 @@ in [DATA_INVENTORY.md](DATA_INVENTORY.md).
 
 The group's log records the ingest stage too: `group_created`, `alert_attached`,
 `source_resolve`.
+
+## Grafana episode links
+
+Grafana Alerting links take precedence over Alertmanager annotations. These are sample `alerts[]` entries in priority order.
+
+```json
+{"panelURL":"https://grafana.example.org/grafana/d/k8s-pods/kubernetes?orgId=1&viewPanel=12","dashboardURL":"https://grafana.example.org/grafana/d/k8s-pods/kubernetes?orgId=1"}
+```
+```json
+{"annotations":{"dashboard_url":"https://grafana.example.org/grafana/d/k8s-pods/kubernetes?orgId=1"}}
+```
+
+The panel takes priority. Both links come from one source with its original time window. HTTP(S) scheme, host, port and `base_url` prefix must match, followed by `/d/UID[/slug]`. Conflicting `orgId`, credentials and redirect parameters disqualify a link. The server makes no requests to Grafana. Recipients need Grafana access and can see the label values in URLs.
+
+If no trusted link exists, the first usable rule wins. All `match` entries must match post-processing labels exactly. Each `variables` key names a Grafana variable and its value names a label. Missing labels skip the rule. Limits are 32 rules, 32 entries each for match and variables, 512 bytes for base_url and match values, 128 bytes for names, UID and slug, 2048 bytes per output URL. Use ASCII letters, numbers, underscores and hyphens in UID, slug and variable names. Organization and panel IDs range from 1 to 2147483647. Use Go durations with millisecond precision and a positive total window. By default the window spans 30 minutes before and 10 minutes after `starts_at`, with receipt time as fallback. A `KubePodCrashLooping` at 10:15 UTC on 26 December 2026 produces 09:45–10:25 UTC.
+
+Static service links remain available when no rule applies or settings are cleared. Repeat, resolve and manual reopen retain the episode snapshot. Changes apply to the next episode.

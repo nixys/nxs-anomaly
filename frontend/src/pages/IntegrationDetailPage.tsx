@@ -1,3 +1,4 @@
+import {GrafanaEditor} from '../components/Grafana';
 import { ReferenceMultiSelect, ReferenceSelect } from '../components/ReferenceSelect';
 import { useEffect, useState } from 'react';
 import {
@@ -70,6 +71,7 @@ export function IntegrationDetailPage() {
               <Tabs.Tab value="routes">{t('integration.routesTab', { count: (data.routes ?? []).length })}</Tabs.Tab>
               <Tabs.Tab value="policy">{t('integration.policy')}</Tabs.Tab>
               <Tabs.Tab value="templates">{t('integration.templates')}</Tabs.Tab>
+              <Tabs.Tab value="grafana">Grafana</Tabs.Tab>
               <Tabs.Tab value="debug">{t('integration.debugger')}</Tabs.Tab>
             </Tabs.List>
             <Tabs.Panel value="overview">
@@ -84,6 +86,7 @@ export function IntegrationDetailPage() {
             <Tabs.Panel value="templates">
               <TemplatesTab integration={data} />
             </Tabs.Panel>
+            <Tabs.Panel value="grafana"><GrafanaEditor key={data.id} integration={data} editable={canEdit && !data.provisioned_by} /></Tabs.Panel>
             <Tabs.Panel value="debug">
               <DebugTab integration={data} />
             </Tabs.Panel>

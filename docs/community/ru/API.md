@@ -904,3 +904,34 @@ POST /api/v1/business-impact/slo проверяет доступность од�
 В карточке активного инцидента выберите «Сравнить эпизоды». `GET /api/v1/incidents?team_id=TEAM&id=ID&pairs=true` возвращает до 30 соседних групп команды в пределах пяти минут от создания первой группы. Сравниваются текущие эпизоды. Правило `pair-v1` учитывает метки `correlation_id`, `service`, `depends_on` (имя одного сервиса), `alertname` и `instance`. Общий ключ, зависимость или совпадение сервиса, правила и узла дают предложение 2 → 1. Различные ключи или только совпавшее правило на одном сервисе оставляют 2 → 2. Сравнение не меняет доставку или ACK.
 
 Передайте в POST тот же team_id, id, revision, pair_version, group_id и episode_id с action `pair_accept` или `pair_reject`. Отмена `pair_undo` выделяет эпизод в отдельный черновик. Для отклонения и отмены нужен comment. Решения остаются в events. При смене версии или состава групп обновите карточку.
+
+## Grafana в интеграции
+
+Вкладка Grafana в карточке интеграции позволяет добавить и переставить правила. Укажите адрес установки, проверьте пример через предпросмотр и сохраните. Для API передайте поле ниже при создании интеграции или через `PUT /api/v1/integrations/{id}`. Если поле пропущено при обновлении, прежняя настройка сохраняется. Чтобы отключить динамические ссылки, передайте `{"grafana":null}`.
+
+```json
+{
+  "grafana": {
+    "base_url": "https://grafana.example.org/grafana",
+    "org_id": 1,
+    "dashboards": [
+      {
+        "name": "Kubernetes Pod",
+        "match": {"alertname": "KubePodCrashLooping"},
+        "dashboard_uid": "k8s-pods",
+        "slug": "kubernetes",
+        "panel_id": 12,
+        "variables": {"namespace": "namespace", "pod": "pod", "node": "instance"},
+        "time_before": "30m",
+        "time_after": "10m"
+      }
+    ]
+  }
+}
+```
+
+В Terraform используйте сборку провайдера с поддержкой Grafana после 1.6.0. Сохраните пример как `integration.json` и добавьте в ресурс `anomaly_integration` или элемент `integrations` модуля следующую строку. Для отключения укажите `grafana = jsonencode(null)`.
+
+```hcl
+grafana = jsonencode(jsondecode(file("${path.module}/integration.json")).grafana)
+```

@@ -107,9 +107,10 @@ func (e *Engine) deliverNotificationViaAdapter(ctx context.Context, ntf map[stri
 	case "max":
 		return e.deliverMax(ctx, n.UserID(), target, renderNotificationText(ntf, payload, ""), payload)
 	case "telegram":
-		text := renderNotificationText(ntf, payload, e.getNotificationTemplate(ctx, utils.StrVal(payload, "integration_id"), "telegram"))
+		text := appendServiceText(renderNotificationBody(ntf, payload, e.getNotificationTemplate(ctx, utils.StrVal(payload, "integration_id"), "telegram")), payload, true)
 		return e.sendTelegramOutcome(ctx, target, text,
 			utils.StrVal(payload, "alert_group_id"), telegramShiftOptions{
+				dashboard: utils.StrVal(payload, "dashboard_url"), panel: utils.StrVal(payload, "panel_url"),
 				offerCheckin: utils.BoolVal(payload, "offer_checkin", false),
 				scheduleID:   utils.StrVal(payload, "schedule_id"),
 			})

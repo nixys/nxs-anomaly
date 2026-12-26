@@ -4,6 +4,19 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/), and the project follows
 [semantic versioning](https://semver.org/) since 1.0.0.
 
+## [1.19.0] — 2026-12-26
+
+### Added
+
+- Link alert episodes to trusted Grafana dashboards and panels, preview ordered label rules and reuse Enterprise team catalog entries.
+- Verify Status Page readers by email, subscribe to all updates or one component and manage delivery through a persistent SMTP queue.
+- Restrict Enterprise pages and RSS to an explicit address list. Removing a reader revokes the session and pending deliveries.
+- Preview Enterprise runbooks, filter by title and episode count, branch on coordinator and episode state, reorder and copy steps, and retry failed assignments.
+
+### Fixed
+
+- Enforce operations team scope and use server-relative alert windows to tolerate workstation clock skew.
+
 ## [1.18.0] — 2026-12-25
 
 ### Added

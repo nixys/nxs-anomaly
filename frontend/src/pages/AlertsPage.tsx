@@ -68,6 +68,7 @@ export function AlertsPage() {
   const labelFilters = {label:get('label') ?? undefined, value:get('value') ?? undefined};
   const alerts = useList('alerts', {
     ...labelFilters,
+    hours: get('from') || get('to') ? undefined : get('hours') ?? undefined,
     from:get('from') ?? undefined, to:get('to') ?? undefined, group_by:get('group_by') ?? undefined,
     limit: PAGE_SIZE,
     offset: (page - 1) * PAGE_SIZE,
@@ -113,12 +114,11 @@ export function AlertsPage() {
           <TextInput label={ru?'Значение (все, если пусто)':'Value (empty for all)'} value={value} onChange={e=>setValue(e.currentTarget.value)} />
           <Select label={ru?'Последние часы':'Last hours'} data={['1','6','12','24','48','168']} value={hours} onChange={v=>setHours(v??'12')} allowDeselect={false}/>
           <Button disabled={!key.trim() || !['1','6','12','24','48','168'].includes(hours)} onClick={()=>{
-            const now=Date.now();
-            patch({group_by:key.trim(),label:value?key.trim():null,value,hours,from:new Date(now-Number(hours)*3600000).toISOString(),to:new Date(now).toISOString()});
+            patch({group_by:key.trim(),label:value?key.trim():null,value,hours,from:null,to:null});
           }}>{ru?'Сгруппировать':'Group by label'}</Button>
           {get('group_by') && <Button variant="subtle" onClick={()=>{setValue('');patch({group_by:null,label:null,value:null,hours:null,from:null,to:null})}}>{ru?'Снять группировку':'Clear grouping'}</Button>}
         </Group>
-        {get('group_by') && <Text size="sm">{get('group_by')} · {get('from')} — {get('to')} · Top 100</Text>}
+        {get('group_by') && <Text size="sm">{get('group_by')} · {get('from') ? <>{get('from')} — {get('to')}</> : <>{ru ? 'Последние часы' : 'Last hours'}: {get('hours')}</>} · Top 100</Text>}
         <Group gap="xs" mb="sm">
           {(alerts.data as {groups?:{value:string|null,count:number}[]}|undefined)?.groups?.map(g=><Button variant="light" size="xs" key={JSON.stringify(g.value)} disabled={!g.value} onClick={()=>{setKey(get('group_by')!);setValue(g.value??'');patch({label:get('group_by'),value:g.value})}}>{g.value??'∅'} · {g.count}</Button>)}
         </Group>

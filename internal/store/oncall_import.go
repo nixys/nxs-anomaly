@@ -56,6 +56,9 @@ func ImportOnCall(ctx context.Context, pool *pgxpool.Pool, source, digest, mode 
 			slices.Reverse(rows)
 		}
 		for _, r := range rows {
+			if r.Data["grafana_targets"] != nil || r.Data["grafana"] != nil || r.Data["grafana_catalog"] != nil {
+				return errors.New("configure dashboard links through the integration API after OnCall import")
+			}
 			if !slices.Contains([]string{"schedules", "integrations", "escalation_chains"}, r.Collection) {
 				return errors.New("unexpected collection")
 			}
