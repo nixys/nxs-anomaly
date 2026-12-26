@@ -37,11 +37,8 @@ func safeDashboard(raw string) (string, error) {
 }
 
 func (e *Engine) PublicStatus(ctx context.Context, id, component string) ([]store.Operation, error) {
-	db, ok := e.ops, e.ops != nil
-	if !ok || len(id) != 48 || len(component) > 128 {
-		return nil, errNotFound("page unavailable")
-	}
-	return db.StatusFeed(ctx, id, component)
+	rows, _, err := e.ReadStatus(ctx, id, component, "")
+	return rows, err
 }
 
 func (e *Engine) Operations(ctx context.Context, p map[string]any) (any, error) {
@@ -102,6 +99,20 @@ func (e *Engine) Operations(ctx context.Context, p map[string]any) (any, error) 
 	if action == "disable" && kind == "page" {
 		return db.DisableOperation(ctx, team, kind, get("id"), a.ID)
 	}
+	var readers []string
+	if raw, exists := p["readers"]; kind == "page" && (exists || action == "access") {
+		if !enterpriseOps || a.Kind != authz.KindUser {
+			return nil, errForbidden("enterprise user required")
+		}
+		var err error
+		readers, err = readerList(raw)
+		if err != nil {
+			return nil, err
+		}
+		if action == "access" {
+			return db.SetReaders(ctx, team, get("id"), a.ID, readers)
+		}
+	}
 	if action != "create" {
 		return nil, errValidation("unknown action")
 	}
@@ -113,7 +124,13 @@ func (e *Engine) Operations(ctx context.Context, p map[string]any) (any, error) 
 			return nil, errForbidden("enterprise required")
 		}
 		v.ID = hex.EncodeToString(randomPageKey())
+		if get("client") != "" && readers == nil {
+			readers = []string{}
+		}
 		fields = []string{"title"}
+		if readers != nil {
+			v.Data["readers"] = readers
+		}
 		if get("client") != "" {
 			fields = append(fields, "client")
 		}

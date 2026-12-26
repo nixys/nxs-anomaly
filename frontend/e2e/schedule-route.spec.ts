@@ -28,6 +28,7 @@ test('admin links existing schedules in a single timed step', async ({ page }) =
   expect(login.ok()).toBeTruthy();
   await page.addInitScript(() => localStorage.setItem('nxs-anomaly.locale', 'en-US'));
   await page.goto('/escalation-chains');
+  await page.getByRole('textbox', { name: 'Search by name' }).fill(chain.name);
   const card = page.locator('.mantine-Paper-root').filter({ hasText: chain.name }).last();
   await card.getByRole('button', { name: 'Edit steps' }).click();
   const dialog = page.getByRole('dialog');

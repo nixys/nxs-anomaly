@@ -201,6 +201,7 @@ func redactListForReader(ctx context.Context, collection string, items []map[str
 // editor can make, so the routing key stays.
 func hideIntegrationSecret(item map[string]any) map[string]any {
 	out := copyMap(item)
+	delete(out, "grafana_targets")
 	secret := utils.StrVal(item, "webhook_secret")
 	out["webhook_secret_set"] = secret != ""
 	if !utils.IsSecretRef(secret) {

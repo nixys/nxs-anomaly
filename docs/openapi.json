@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "nxs-anomaly native API",
-    "version": "1.18.0",
+    "version": "1.19.0",
     "description": "The native /api/v1 contract for nxs-anomaly (API, worker, frontend). This is the authoritative contract; the former Grafana OnCall plugin compatibility API has been removed. The core payloads — user, team, schedule, escalation chain, integration, alert group, alert, notification, delivery attempt — are modelled field by field, with `required` reflecting exactly the keys the engine writes unconditionally; every one still allows additional properties because the underlying storage is JSONB. Remaining resources use the open `Entity` schema. Drift between this document and the router is gated by internal/server/openapi_contract_test.go, and the frontend compiles against types generated from this file (frontend/src/api/schema.d.ts).",
     "license": {
       "name": "Apache-2.0"
@@ -335,9 +335,19 @@
             }
           },
           {
+            "name": "hours",
+            "in": "query",
+            "description": "Rolling window ending at server time. Cannot be combined with from or to.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 744
+            }
+          },
+          {
             "name": "group_by",
             "in": "query",
-            "description": "Top 100 label values before pagination. Requires from and to up to 31 days apart.",
+            "description": "Top 100 label values before pagination. Requires hours or a from/to window of up to 31 days.",
             "schema": {
               "type": "string"
             }
@@ -1218,7 +1228,20 @@
         ],
         "summary": "Create an integration",
         "requestBody": {
-          "$ref": "#/components/requestBodies/Object"
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "grafana": {
+                    "$ref": "#/components/schemas/GrafanaSettings"
+                  }
+                },
+                "additionalProperties": true
+              }
+            }
+          }
         },
         "responses": {
           "201": {
@@ -1256,7 +1279,20 @@
         ],
         "summary": "Update an integration",
         "requestBody": {
-          "$ref": "#/components/requestBodies/Object"
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "grafana": {
+                    "$ref": "#/components/schemas/GrafanaSettings"
+                  }
+                },
+                "additionalProperties": true
+              }
+            }
+          }
         },
         "responses": {
           "200": {
@@ -1735,7 +1771,20 @@
           }
         ],
         "requestBody": {
-          "$ref": "#/components/requestBodies/Object"
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "grafana_preview": {
+                    "$ref": "#/components/schemas/GrafanaSettings"
+                  }
+                },
+                "additionalProperties": true
+              }
+            }
+          }
         },
         "responses": {
           "200": {
@@ -2026,7 +2075,20 @@
         ],
         "summary": "Create a team",
         "requestBody": {
-          "$ref": "#/components/requestBodies/Object"
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": true
+              }
+            }
+          }
         },
         "responses": {
           "201": {
@@ -2064,7 +2126,20 @@
         ],
         "summary": "Update a team",
         "requestBody": {
-          "$ref": "#/components/requestBodies/Object"
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": true
+              }
+            }
+          }
         },
         "responses": {
           "200": {
@@ -3132,6 +3207,16 @@
                         },
                         "text": {
                           "type": "string"
+                        },
+                        "when": {
+                          "type": "string",
+                          "enum": [
+                            "always",
+                            "assigned",
+                            "unassigned",
+                            "linked",
+                            "unlinked"
+                          ]
                         }
                       }
                     }
@@ -3153,6 +3238,40 @@
                       "runbook",
                       "payroll"
                     ]
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "contains": {
+                    "type": "string"
+                  },
+                  "sample_service": {
+                    "type": "string"
+                  },
+                  "sample_title": {
+                    "type": "string"
+                  },
+                  "sample_coordinator": {
+                    "type": "string"
+                  },
+                  "readers": {
+                    "type": "array",
+                    "maxItems": 200,
+                    "items": {
+                      "type": "string",
+                      "format": "email"
+                    },
+                    "description": "EE page create/access. Empty list locks the page. New client pages default to a closed list."
+                  },
+                  "min_episodes": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000
+                  },
+                  "sample_episodes": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000
                   }
                 }
               }
@@ -3205,6 +3324,71 @@
           },
           "404": {
             "description": "Unpublished or revoked"
+          },
+          "401": {
+            "description": "Protected RSS requires a valid page session"
+          }
+        }
+      },
+      "post": {
+        "summary": "Email sign-in and subscription management for one page",
+        "security": [],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "action"
+                ],
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "request",
+                      "verify",
+                      "subscribe",
+                      "unsubscribe",
+                      "logout"
+                    ]
+                  },
+                  "email": {
+                    "type": "string"
+                  },
+                  "code": {
+                    "type": "string"
+                  },
+                  "component": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Code requested"
+          },
+          "303": {
+            "description": "Return to page"
+          },
+          "400": {
+            "description": "Invalid form, code or session"
+          },
+          "403": {
+            "description": "Cross-origin request rejected"
           }
         }
       }
@@ -3366,7 +3550,8 @@
                       "pair_accept",
                       "pair_reject",
                       "pair_undo",
-                      "step_done"
+                      "step_done",
+                      "step_retry"
                     ]
                   },
                   "id": {
@@ -3450,6 +3635,9 @@
                     ]
                   },
                   "pair_version": {
+                    "type": "string"
+                  },
+                  "coordinator": {
                     "type": "string"
                   }
                 }
@@ -4940,6 +5128,30 @@
                 "type": "null"
               }
             ]
+          },
+          "dashboard_url": {
+            "type": "string"
+          },
+          "panel_url": {
+            "type": "string"
+          },
+          "dashboard_source": {
+            "type": "string"
+          },
+          "dashboard_rule": {
+            "type": "string"
+          },
+          "runbook_url": {
+            "type": "string"
+          },
+          "service_links": {
+            "type": "string"
+          },
+          "dashboard_skips": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "additionalProperties": true,
@@ -6894,6 +7106,9 @@
                 "type": "string"
               }
             }
+          },
+          "grafana": {
+            "$ref": "#/components/schemas/GrafanaSettings"
           }
         },
         "additionalProperties": true
@@ -7089,6 +7304,24 @@
           },
           "coordinator": {
             "$ref": "#/components/schemas/Coordinator"
+          },
+          "dashboard_url": {
+            "type": "string"
+          },
+          "panel_url": {
+            "type": "string"
+          },
+          "dashboard_source": {
+            "type": "string"
+          },
+          "dashboard_rule": {
+            "type": "string"
+          },
+          "runbook_url": {
+            "type": "string"
+          },
+          "service_links": {
+            "type": "string"
           }
         },
         "additionalProperties": true
@@ -7284,6 +7517,29 @@
               "string",
               "null"
             ]
+          },
+          "payload": {
+            "type": "object",
+            "properties": {
+              "dashboard_url": {
+                "type": "string"
+              },
+              "panel_url": {
+                "type": "string"
+              },
+              "dashboard_source": {
+                "type": "string"
+              },
+              "dashboard_rule": {
+                "type": "string"
+              },
+              "runbook_url": {
+                "type": "string"
+              },
+              "service_links": {
+                "type": "string"
+              }
+            }
           }
         },
         "additionalProperties": true
@@ -8475,6 +8731,21 @@
                 },
                 "completed_by": {
                   "type": "string"
+                },
+                "rule_id": {
+                  "type": "string"
+                },
+                "rule": {
+                  "type": "string"
+                },
+                "when": {
+                  "type": "string"
+                },
+                "outcome": {
+                  "type": "string"
+                },
+                "position": {
+                  "type": "integer"
                 }
               }
             }
@@ -10675,6 +10946,76 @@
           },
           "seconds": {
             "type": "integer"
+          }
+        }
+      },
+      "GrafanaDashboardRule": {
+        "type": "object",
+        "required": [
+          "name",
+          "match",
+          "dashboard_uid",
+          "slug"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "match": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "maxProperties": 32,
+            "minProperties": 1
+          },
+          "variables": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "maxProperties": 32
+          },
+          "dashboard_uid": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "panel_id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "time_before": {
+            "type": "string"
+          },
+          "time_after": {
+            "type": "string"
+          }
+        }
+      },
+      "GrafanaSettings": {
+        "type": "object",
+        "nullable": true,
+        "required": [
+          "base_url"
+        ],
+        "properties": {
+          "base_url": {
+            "type": "string"
+          },
+          "org_id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "dashboards": {
+            "type": "array",
+            "maxItems": 32,
+            "items": {
+              "$ref": "#/components/schemas/GrafanaDashboardRule"
+            }
           }
         }
       }

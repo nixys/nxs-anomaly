@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -51,6 +52,7 @@ var httpMethods = map[string]bool{"get": true, "post": true, "put": true, "patch
 // routeAPI switch, so srv.do (which calls routeAPI directly) cannot reach them.
 // They have their own tests (session_test.go, oidc_test.go).
 var routesHandledBeforeRouteAPI = map[string]bool{
+	"POST /api/status/{page}":            true,
 	"GET /api/status/{page}":             true,
 	"POST /api/v1/auth/login":            true,
 	"POST /api/v1/auth/logout":           true,
@@ -355,6 +357,35 @@ func TestOpenAPIContractGateRejectsUndocumentedNesting(t *testing.T) {
 	for _, c := range cases {
 		if got := coveredBySpec(c.literal, spec); got != c.want {
 			t.Errorf("coveredBySpec(%q) = %v, want %v (%s)", c.literal, got, c.want, c.why)
+		}
+	}
+}
+
+func TestStatusFormRoute(t *testing.T) {
+	srv, _ := newTestServer()
+	mux := http.NewServeMux()
+	srv.registerRoutes(mux)
+	for _, tc := range []struct {
+		origin string
+		want   int
+	}{{"", 400}, {"https://other.invalid", 403}} {
+		req := httptest.NewRequest("POST", "/api/status/invalid", nil)
+		req.Header.Set("Origin", tc.origin)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, req)
+		if w.Code != tc.want {
+			t.Fatalf("status form: %d", w.Code)
+		}
+	}
+}
+
+func TestStatusCookieScope(t *testing.T) {
+	srv, _ := newTestServer()
+	srv.cfg.SessionCookieSecure = true
+	for _, token := range []string{"new", ""} {
+		c := srv.statusCookie("abc", token)
+		if c.Name != "status_session" || c.Path != "/api/status/abc" || c.Value != token || !c.HttpOnly || !c.Secure || c.SameSite != http.SameSiteStrictMode || (c.MaxAge < 0) != (token == "") {
+			t.Fatal("incorrect page cookie policy")
 		}
 	}
 }

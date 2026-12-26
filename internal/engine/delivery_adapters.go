@@ -408,6 +408,11 @@ func toAlertmanagerPayload(p map[string]any) map[string]any {
 	}
 
 	annotations := map[string]any{}
+	for _, k := range []string{"dashboard_url", "panel_url", "runbook_url"} {
+		if value := utils.StrVal(p, k); value != "" {
+			annotations[k] = value
+		}
+	}
 	if title := utils.StrVal(p, "title"); title != "" {
 		annotations["summary"] = title
 	}

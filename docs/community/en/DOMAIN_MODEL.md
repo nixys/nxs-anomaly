@@ -236,6 +236,7 @@ The available variables:
 | `labels`, `label_<key>` | Formatted labels and the value of an individual label, such as `label_pod` |
 | `user_name` | The recipient's name |
 | `user_username` | The recipient's username |
+| `panel_url`, `dashboard_url`, `runbook_url` | Episode links or empty strings |
 
 The forms `{{ .title }}`, `{{ title }}`, `{{.title}}` are supported, as are the
 CamelCase aliases (`{{ .Title }}`, `{{ .Severity }}`, `{{ .GroupID }}`,
@@ -246,6 +247,17 @@ An unknown placeholder does not break delivery: the template is rendered through
 the fallback path, that placeholder stays in the text as written, and
 `notification_template_render_failed` is logged (or
 `notification_template_parse_failed` on a syntax error).
+
+### Notification template links
+
+Use `{{ .panel_url }}`, `{{ .dashboard_url }}` and `{{ .runbook_url }}`. Missing values are empty. Text notifications append links omitted by the template.
+
+| Channel | Format |
+| --- | --- |
+| Telegram | Panel and dashboard buttons alongside actions, Runbook in text |
+| Email, Slack, Mattermost, MAX | Text links |
+| Alertmanager webhook | Annotation fields |
+| Phone | No spoken links |
 
 ### Soft-deleting integrations
 

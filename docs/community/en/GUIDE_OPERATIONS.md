@@ -2,7 +2,7 @@
 
 Select a team in Operations. For shift cover choose a schedule, colleague and a future interval of up to 31 days entirely on your shift. The recipient accepts or declines. The requester can cancel. Acceptance rechecks coverage and creates an override.
 
-In Alerts set the label key to project, the value to a project and the range to 12 hours. Leave the value blank to see up to 100 groups ranked by count. Click a group to drill down. The URL keeps fixed time boundaries.
+In Alerts set the label key to project, the value to a project and the range to 12 hours. Leave the value blank to see up to 100 groups ranked by count. Click a group to drill down. The URL keeps the duration. Each request ends the window at the current server time. Existing links with from and to retain fixed boundaries.
 
 Publish approved component updates only. Anyone with /api/status/{page} can read it. Use ?rss=1 for subscriptions and &component=cart for a component. Disabling a page also revokes its feed. Readers retain previously downloaded messages.
 
@@ -40,3 +40,9 @@ template.deployment: |
       body: |
         {"team_id":"team_1","kind":"deploy","action":"create","source":"argocd","service":"cart","environment":"production","event_id":"{{.app.metadata.name}}-{{.app.status.operationState.finishedAt}}","at":"{{.app.status.operationState.finishedAt}}","version":"{{.app.status.sync.revision}}"}
 ```
+
+## Status subscriptions
+
+Configure SMTP on both API and worker, including `NXS_ANOMALY_SMTP_HOST` and sender. Use HTTPS. On the page request a code, then enter the address and emailed code. Codes expire in ten minutes, with a one-minute cooldown. Sessions last one day and replace the previous login for this page.
+
+Enter one case-sensitive component or leave it blank for all updates. Click Subscribe / update. Each address has one filter per page. Only new posts are sent. Unsubscribe stops mail. Signing out keeps the subscription. The worker makes up to five SMTP attempts. Mail already handed to SMTP cannot be recalled.

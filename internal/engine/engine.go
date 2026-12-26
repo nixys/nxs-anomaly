@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -411,7 +412,15 @@ func (e *Engine) ListCollectionPage(ctx context.Context, collection string, para
 			filters["label_match"] = map[string]string{key: val}
 		}
 		start, end := utils.StrVal(params, "from"), utils.StrVal(params, "to")
-		if start != "" || end != "" {
+		if raw := utils.StrVal(params, "hours"); raw != "" {
+			hours, err := strconv.Atoi(raw)
+			if err != nil || hours < 1 || hours > 31*24 || start != "" || end != "" {
+				return nil, errValidation("hours must be 1..744 and cannot be combined with from or to")
+			}
+			// Keep the list and its grouping on the same server clock as ingestion.
+			now := utils.UTCNow()
+			filters["from"], filters["to"] = now.Add(-time.Duration(hours)*time.Hour), now
+		} else if start != "" || end != "" {
 			from, err1 := time.Parse(time.RFC3339, start)
 			to, err2 := time.Parse(time.RFC3339, end)
 			if err1 != nil || err2 != nil || !from.Before(to) {

@@ -1,3 +1,4 @@
+import {DashboardLinks} from '../components/Grafana';
 import { AlertTimeZone, useAlertTimeZone } from '../components/AlertTimeZone';
 import { QualityPanel } from './QualityPanel';
 import { IncidentPanel } from './IncidentPanel';
@@ -342,6 +343,7 @@ function Summary({ group }: { group: AlertGroup }) {
             </Text>
           </Group>
           <Group mt="xs">
+            <DashboardLinks links={group} active={group.status!=="resolved"} />
             <Labels labels={group.labels} />
           </Group>
         </div>

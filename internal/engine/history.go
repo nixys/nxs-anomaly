@@ -212,6 +212,25 @@ func (e *Engine) DebugRoute(ctx context.Context, integrationKey string, payload 
 	if err := e.authorizeItem(ctx, "integrations", integration); err != nil {
 		return nil, err
 	}
+	if settings, ok := payload["grafana_preview"]; ok {
+		if err := validateGrafana(settings); err != nil {
+			return nil, err
+		}
+		integration = copyMap(integration)
+		integration["grafana"] = settings
+		var owner map[string]any
+		if catalogRules(integration) {
+			owner, err = e.GetItem(ctx, "teams", utils.StrVal(integration, "team_id"))
+			if err != nil {
+				return nil, err
+			}
+		}
+		if err = bindCatalog(integration, owner); err != nil {
+			return nil, err
+		}
+		payload = copyMap(payload)
+		delete(payload, "grafana_preview")
+	}
 	// Same order as ingest: the route is decided from what the source sent, then
 	// the pipeline runs. Previewing them the other way round would show a route
 	// the real alert never takes, which is worse than no preview.
@@ -271,12 +290,18 @@ func (e *Engine) DebugRoute(ctx context.Context, integrationKey string, payload 
 		"notification_channels": toAnySlice(anyToStringSlice(payload["notification_channels"])),
 	}
 	ntfPayload := map[string]any{
-		"service_links":  serviceLinks(integration["technical_service"]),
+
 		"alert_group_id": "debug",
 		"title":          title,
 		"severity":       previewGroup["severity"],
 		"reason":         "debug preview",
 	}
+	links := dashboardLinks(integration, payload, labels, now)
+	for k, v := range links {
+		ntfPayload[k] = v
+		previewGroup[k] = v
+	}
+	ntfPayload["labels"] = labelsAny(labels)
 	fakeNotif := map[string]any{"alert_group_id": "debug", "reason": "debug preview"}
 	var decision map[string]any
 	service, _ := integration["technical_service"].(map[string]any)
@@ -317,7 +342,7 @@ func (e *Engine) DebugRoute(ctx context.Context, integrationKey string, payload 
 	safe["key"] = ""
 	safe["routing_key"] = ""
 	safe["webhook_secret"] = nil
-	return map[string]any{
+	result := map[string]any{
 		"integration":          safe,
 		"route":                route,
 		"dedupe_key":           dedupeKey,
@@ -326,7 +351,11 @@ func (e *Engine) DebugRoute(ctx context.Context, integrationKey string, payload 
 		"coordinator":          coordinatorSuggestion(state, integration, route, now),
 		"notification_preview": e.notificationDebugPreview(state, previewGroup, now),
 		"message_preview":      renderNotificationText(fakeNotif, ntfPayload, ""),
-	}, nil
+	}
+	for k, v := range links {
+		result[k] = v
+	}
+	return result, nil
 }
 
 func (e *Engine) notificationDebugPreview(state *store.State, group map[string]any, now time.Time) []map[string]any {

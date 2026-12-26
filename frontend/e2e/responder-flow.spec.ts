@@ -14,7 +14,7 @@ const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? 'e2e-password-1234';
 // A unique suffix so repeated local runs against a persistent DB don't collide.
 const suffix = Date.now().toString(36);
 
-async function setupConfig(api: APIRequestContext): Promise<{ integrationKey: string; alertTitle: string }> {
+async function setupConfig(api: APIRequestContext): Promise<{ integrationId: string; integrationKey: string; alertTitle: string }> {
   const chain = await (
     await api.post('/api/v1/escalation-chains', {
       data: { name: `e2e-chain-${suffix}`, steps: [{ kind: 'NOTIFY_USER', user_ids: [] }] },
@@ -48,7 +48,7 @@ async function setupConfig(api: APIRequestContext): Promise<{ integrationKey: st
     data: { title: alertTitle },
   });
   expect(ingest.ok(), `ingest failed: ${ingest.status()}`).toBeTruthy();
-  return { integrationKey: integration.key, alertTitle };
+  return { integrationId: integration.id, integrationKey: integration.key, alertTitle };
 }
 
 async function signIn(page: import('@playwright/test').Page) {
@@ -69,12 +69,12 @@ test('responder can sign in, triage an alert, acknowledge and resolve it', async
     baseURL: API_BASE,
     extraHTTPHeaders: { 'X-API-Key': API_KEY },
   });
-  const { alertTitle } = await setupConfig(api);
+  const { alertTitle, integrationId } = await setupConfig(api);
 
   await signIn(page);
 
   // The ingested alert group should appear; the worker groups it under its title.
-  await page.goto('/alert-groups');
+  await page.goto('/alert-groups?integration=' + integrationId);
   const groupLink = page.getByRole('main').getByRole('link', { name: alertTitle });
   await expect(async () => {
     await page.reload();

@@ -48,7 +48,11 @@ func (e *Engine) CreateIntegration(ctx context.Context, payload map[string]any) 
 			return nil, errForbiddenTeam("integrations")
 		}
 	}
-	result, err := e.store.UpdateCollections(ctx, nil, []string{"integrations"},
+	var loads []store.LoadSpec
+	if catalogRules(payload) {
+		loads = loadItems("teams", utils.StrVal(payload, "team_id"))
+	}
+	result, err := e.store.UpdateCollectionsFiltered(ctx, loads, []string{"integrations"},
 		func(state *store.State) (any, error) {
 			routes, err := sanitizeRoutes(payload)
 			if err != nil {
@@ -97,10 +101,19 @@ func (e *Engine) CreateIntegration(ctx context.Context, payload map[string]any) 
 				return nil, err
 			}
 			stampProvisioner(ctx, integration)
+			if err := validateGrafana(payload["grafana"]); err != nil {
+				return nil, err
+			}
+			if payload["grafana"] != nil {
+				integration["grafana"] = payload["grafana"]
+			}
+			if err := bindCatalog(integration, state.Teams[utils.StrVal(integration, "team_id")]); err != nil {
+				return nil, err
+			}
 			state.Integrations[integration["id"].(string)] = integration
 			e.auditIn(state, ctx, AuditCreate, "integration", integration["id"].(string), auditFields(payload, nil))
 			return integration, nil
-		}, advisoryLock["create_integration"])
+		}, advisoryLock["update_integration"])
 	if err != nil {
 		return nil, err
 	}
@@ -156,8 +169,11 @@ func (e *Engine) UpdateIntegration(ctx context.Context, integID string, payload 
 			}
 		}
 	}
-	result, err := e.store.UpdateCollectionsFiltered(ctx,
-		loadItems("integrations", integID),
+	loads := loadItems("integrations", integID)
+	if catalogRules(payload) || teamIDSet {
+		loads = append(loads, store.LoadSpec{Collection: "teams"})
+	}
+	result, err := e.store.UpdateCollectionsFiltered(ctx, loads,
 		[]string{"integrations"},
 		func(state *store.State) (any, error) {
 			integ := state.Integrations[integID]
@@ -216,6 +232,16 @@ func (e *Engine) UpdateIntegration(ctx context.Context, integID string, payload 
 				}
 				integ["templates"] = templates
 			}
+			if v, ok := payload["grafana"]; ok {
+				if err := validateGrafana(v); err != nil {
+					return nil, err
+				}
+				if v == nil {
+					delete(integ, "grafana")
+				} else {
+					integ["grafana"] = v
+				}
+			}
 			if v, ok := payload["pipeline"]; ok {
 				if _, err := CompileAlertPipeline(v); err != nil {
 					return nil, err
@@ -247,6 +273,11 @@ func (e *Engine) UpdateIntegration(ctx context.Context, integID string, payload 
 					integ["kafka_topic"] = nil
 				} else {
 					integ["kafka_topic"] = fmt.Sprintf("%v", v)
+				}
+			}
+			if _, changed := payload["grafana"]; changed || teamIDSet {
+				if err := bindCatalog(integ, state.Teams[utils.StrVal(integ, "team_id")]); err != nil {
+					return nil, err
 				}
 			}
 			integ["updated_at"] = ts

@@ -57,7 +57,7 @@ server {
         access_log off;
         proxy_pass http://nxs_anomaly_api;
         proxy_set_header Host $http_host;
-        proxy_set_header Cookie "";
+        proxy_set_header Cookie "status_session=$cookie_status_session";
         proxy_set_header Authorization "";
     }
 

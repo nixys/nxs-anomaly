@@ -361,7 +361,9 @@ export interface paths {
                     label?: string;
                     /** @description Exact label value. */
                     value?: string;
-                    /** @description Top 100 label values before pagination. Requires from and to up to 31 days apart. */
+                    /** @description Rolling window ending at server time. Cannot be combined with from or to. */
+                    hours?: number;
+                    /** @description Top 100 label values before pagination. Requires hours or a from/to window of up to 31 days. */
                     group_by?: string;
                     limit?: components["parameters"]["Limit"];
                     offset?: components["parameters"]["Offset"];
@@ -1335,7 +1337,15 @@ export interface paths {
                 path?: never;
                 cookie?: never;
             };
-            requestBody: components["requestBodies"]["Object"];
+            requestBody: {
+                content: {
+                    "application/json": {
+                        grafana?: components["schemas"]["GrafanaSettings"];
+                    } & {
+                        [key: string]: unknown;
+                    };
+                };
+            };
             responses: {
                 201: components["responses"]["Integration"];
                 400: components["responses"]["Error"];
@@ -1382,7 +1392,15 @@ export interface paths {
                 };
                 cookie?: never;
             };
-            requestBody: components["requestBodies"]["Object"];
+            requestBody: {
+                content: {
+                    "application/json": {
+                        grafana?: components["schemas"]["GrafanaSettings"];
+                    } & {
+                        [key: string]: unknown;
+                    };
+                };
+            };
             responses: {
                 200: components["responses"]["Integration"];
                 400: components["responses"]["Error"];
@@ -1993,7 +2011,15 @@ export interface paths {
                 };
                 cookie?: never;
             };
-            requestBody: components["requestBodies"]["Object"];
+            requestBody: {
+                content: {
+                    "application/json": {
+                        grafana_preview?: components["schemas"]["GrafanaSettings"];
+                    } & {
+                        [key: string]: unknown;
+                    };
+                };
+            };
             responses: {
                 200: components["responses"]["RouteDebug"];
                 403: components["responses"]["Error"];
@@ -2364,7 +2390,15 @@ export interface paths {
                 path?: never;
                 cookie?: never;
             };
-            requestBody: components["requestBodies"]["Object"];
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name?: string;
+                    } & {
+                        [key: string]: unknown;
+                    };
+                };
+            };
             responses: {
                 201: components["responses"]["Team"];
                 400: components["responses"]["Error"];
@@ -2411,7 +2445,15 @@ export interface paths {
                 };
                 cookie?: never;
             };
-            requestBody: components["requestBodies"]["Object"];
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name?: string;
+                    } & {
+                        [key: string]: unknown;
+                    };
+                };
+            };
             responses: {
                 200: components["responses"]["Team"];
                 400: components["responses"]["Error"];
@@ -3377,10 +3419,21 @@ export interface paths {
                         steps?: {
                             kind?: string;
                             text?: string;
+                            /** @enum {string} */
+                            when?: "always" | "assigned" | "unassigned" | "linked" | "unlinked";
                         }[];
                         schedules?: string[];
                         /** @enum {string} */
                         kind: "deploy" | "correlate" | "swap" | "page" | "post" | "runbook" | "payroll";
+                        name?: string;
+                        contains?: string;
+                        sample_service?: string;
+                        sample_title?: string;
+                        sample_coordinator?: string;
+                        /** @description EE page create/access. Empty list locks the page. New client pages default to a closed list. */
+                        readers?: string[];
+                        min_episodes?: number;
+                        sample_episodes?: number;
                     };
                 };
             };
@@ -3436,6 +3489,13 @@ export interface paths {
                     };
                     content?: never;
                 };
+                /** @description Protected RSS requires a valid page session */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
                 /** @description Unpublished or revoked */
                 404: {
                     headers: {
@@ -3446,7 +3506,58 @@ export interface paths {
             };
         };
         put?: never;
-        post?: never;
+        /** Email sign-in and subscription management for one page */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    page: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/x-www-form-urlencoded": {
+                        /** @enum {string} */
+                        action: "request" | "verify" | "subscribe" | "unsubscribe" | "logout";
+                        email?: string;
+                        code?: string;
+                        component?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Code requested */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Return to page */
+                303: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Invalid form, code or session */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Cross-origin request rejected */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -3513,7 +3624,7 @@ export interface paths {
                         step_id?: string;
                         cross_team?: boolean;
                         /** @enum {string} */
-                        action: "create" | "attach" | "declare" | "mitigate" | "restore" | "close" | "comment" | "join" | "assign" | "preview_split" | "split" | "review_draft" | "review_submit" | "review_sign" | "review_approve" | "review_skip" | "review_task" | "pair_accept" | "pair_reject" | "pair_undo" | "step_done";
+                        action: "create" | "attach" | "declare" | "mitigate" | "restore" | "close" | "comment" | "join" | "assign" | "preview_split" | "split" | "review_draft" | "review_submit" | "review_sign" | "review_approve" | "review_skip" | "review_task" | "pair_accept" | "pair_reject" | "pair_undo" | "step_done" | "step_retry";
                         id?: string;
                         team_id: string;
                         revision?: number;
@@ -3541,6 +3652,7 @@ export interface paths {
                         /** @enum {string} */
                         task_action?: "assign" | "complete" | "reopen";
                         pair_version?: string;
+                        coordinator?: string;
                     };
                 };
             };
@@ -4102,6 +4214,13 @@ export interface components {
                 suggest_category?: string | null;
             } | null;
             coordinator?: components["schemas"]["Coordinator"] | null;
+            dashboard_url?: string;
+            panel_url?: string;
+            dashboard_source?: string;
+            dashboard_rule?: string;
+            runbook_url?: string;
+            service_links?: string;
+            dashboard_skips?: string[];
         } & {
             [key: string]: unknown;
         };
@@ -4642,6 +4761,7 @@ export interface components {
                 runbook_url?: string;
                 dashboard_url?: string;
             } | null;
+            grafana?: components["schemas"]["GrafanaSettings"];
         } & {
             [key: string]: unknown;
         };
@@ -4687,6 +4807,12 @@ export interface components {
             business?: components["schemas"]["BusinessBadge"];
             episode_id?: string;
             coordinator?: components["schemas"]["Coordinator"];
+            dashboard_url?: string;
+            panel_url?: string;
+            dashboard_source?: string;
+            dashboard_rule?: string;
+            runbook_url?: string;
+            service_links?: string;
         } & {
             [key: string]: unknown;
         };
@@ -4739,6 +4865,14 @@ export interface components {
             batch_id?: string | null;
             batch_key?: string | null;
             provider_status?: string | null;
+            payload?: {
+                dashboard_url?: string;
+                panel_url?: string;
+                dashboard_source?: string;
+                dashboard_rule?: string;
+                runbook_url?: string;
+                service_links?: string;
+            };
         } & {
             [key: string]: unknown;
         };
@@ -5080,6 +5214,11 @@ export interface components {
                 text?: string;
                 owner?: string;
                 completed_by?: string;
+                rule_id?: string;
+                rule?: string;
+                when?: string;
+                outcome?: string;
+                position?: number;
             }[];
             id: string;
             team_id: string;
@@ -5661,6 +5800,25 @@ export interface components {
             basis: "correlation" | "conflict" | "dependency" | "independent" | "instance";
             seconds: number;
         };
+        GrafanaDashboardRule: {
+            name: string;
+            match: {
+                [key: string]: string;
+            };
+            variables?: {
+                [key: string]: string;
+            };
+            dashboard_uid: string;
+            slug: string;
+            panel_id?: number;
+            time_before?: string;
+            time_after?: string;
+        };
+        GrafanaSettings: {
+            base_url: string;
+            org_id?: number;
+            dashboards?: components["schemas"]["GrafanaDashboardRule"][];
+        } | null;
     };
     responses: {
         /** @description A single object */

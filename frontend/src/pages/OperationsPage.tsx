@@ -19,7 +19,17 @@ import { useI18n } from '../i18n/I18nProvider';
 import { useAuth } from '../auth/AuthProvider';
 import { csvRow, downloadCSV } from '../ui/csv';
 
-type Step = { kind: string; text: string; id?: string; completed_by?: string; owner?: string };
+type Step = {
+  rule?: string;
+  position?: number;
+  outcome?: string;
+  when?: string;
+  kind: string;
+  text: string;
+  id?: string;
+  completed_by?: string;
+  owner?: string;
+};
 type Line = {
   user_id: string;
   periods: { start: string; end: string }[];
@@ -34,6 +44,10 @@ type Entry = {
   data: {
     title?: string;
     client?: string;
+    readers?: string[];
+    contains?: string;
+    name?: string;
+    min_episodes?: number;
     service?: string;
     steps?: Step[];
     trigger?: string;
@@ -151,6 +165,20 @@ function Workspace({
   const base = { team_id: team, kind: tab };
   const [ids, setIDs] = useState<string[]>([]);
   const [steps, setSteps] = useState<Step[]>([{ kind: 'task', text: '' }]);
+  const parseReaders = (value: string) => value.split(/[,;\s]+/).filter(Boolean);
+  const rule = {
+    steps,
+    name: fields.name,
+    contains: fields.contains,
+    min_episodes: Number(fields.min_episodes || 0),
+    service: fields.service,
+    trigger: fields.trigger,
+  };
+  const move = (from: number, to: number) => {
+    const next = [...steps];
+    next.splice(to, 0, ...next.splice(from, 1));
+    setSteps(next);
+  };
   const [preview, setPreview] = useState<Entry['data']>({});
   const [changes, setChanges] = useState<Entry[] | null>(null);
   const list = useQuery({
@@ -360,9 +388,30 @@ function Workspace({
               {incident.runbook_steps?.map((s) => (
                 <Card key={s.id} withBorder>
                   <Text>
-                    {s.kind} · {s.text} · {name(s.owner ?? '')}
+                    {s.rule} {s.position} · {s.kind} · {s.text} · {name(s.owner ?? '')}
                   </Text>
-                  {s.completed_by ? (
+                  {s.outcome === 'skipped' ? (
+                    <Text>{tr('Пропущено по условию', 'Skipped by condition')}</Text>
+                  ) : s.outcome === 'failed' ? (
+                    <Group align="end">
+                      <Select
+                        label={tr(
+                          'Назначение не удалось. Выберите участника',
+                          'Assignment failed. Select member',
+                        )}
+                        data={people}
+                        value={fields['retry' + s.id] ?? null}
+                        onChange={(v) => set('retry' + s.id, v)}
+                      />
+                      {submit(tr('Повторить шаг', 'Retry step'), {
+                        id: incident.id,
+                        revision: incident.revision,
+                        action: 'step_retry',
+                        step_id: s.id,
+                        coordinator: fields['retry' + s.id],
+                      })}
+                    </Group>
+                  ) : s.completed_by ? (
                     <Text>✓ {name(s.completed_by)}</Text>
                   ) : (
                     submit(tr('Выполнено', 'Complete'), {
@@ -383,23 +432,53 @@ function Workspace({
           <Group align="end">
             {field('title', tr('Заголовок страницы', 'Page title'))}
             {ee && field('client', tr('Клиент (пусто для публичной)', 'Client (empty for public)'))}
+            {ee && field('readers', tr('Разрешённые email через запятую', 'Allowed emails, comma separated'))}
             {submit(tr('Создать страницу', 'Create page'), {
               action: 'create',
               title: fields.title,
               client: fields.client,
+              ...(ee && (fields.client?.trim() || fields.readers?.trim())
+                ? { readers: parseReaders(fields.readers ?? '') }
+                : {}),
             })}
           </Group>
           <Text size="sm">
             {tr(
-              'Доступ по ссылке. Для подписки откройте RSS на странице.',
-              'Anyone with the link can read this page. Subscribe via RSS.',
+              'Подписки по email и RSS доступны на странице.',
+              'Email and RSS subscriptions are available on the page.',
             )}
+            {ee &&
+              tr(
+                ' Если указать клиента или список адресов, для чтения потребуется код из письма. Пустой список у клиента закрывает доступ всем.',
+                'A client or address list requires email sign-in. An empty client list blocks everyone.',
+              )}
           </Text>
           {list.data?.map((p) => (
             <Group key={p.id}>
               <Anchor href={'/api/status/' + p.id} target="_blank" rel="noreferrer">
                 {p.data.title} {p.data.client}
               </Anchor>
+              <Text>
+                {p.data.readers ? tr('Вход по коду', 'Email sign-in') : tr('По ссылке', 'Link access')}
+              </Text>
+              {ee && (
+                <details>
+                  <summary>{tr('Управление доступом', 'Manage access')}</summary>
+                  <TextInput
+                    label={tr(
+                      'Новый список email. Удаление адреса отменит подписку',
+                      'New email list. Removing an address cancels its subscription',
+                    )}
+                    value={fields[p.id] ?? p.data.readers?.join(', ') ?? ''}
+                    onChange={(e) => set(p.id, e.currentTarget.value)}
+                  />
+                  {submit(tr('Ограничить доступ списком', 'Restrict access to list'), {
+                    action: 'access',
+                    id: p.id,
+                    readers: parseReaders(fields[p.id] ?? p.data.readers?.join(',') ?? ''),
+                  })}
+                </details>
+              )}
               <Button
                 variant="subtle"
                 onClick={() => {
@@ -453,8 +532,15 @@ function Workspace({
               onChange={(v) => set('trigger', v)}
               data={options(['create', 'declare', 'mitigate', 'restore', 'close'])}
             />
+            {field('name', tr('Название сценария', 'Runbook name'))}
+            {field('contains', tr('Заголовок содержит', 'Title contains'))}
+            {field('min_episodes', tr('Минимум эпизодов', 'Minimum episodes'), 'number')}
             {field('service', tr('Сервис (пусто для всех)', 'Service (blank for all)'))}
           </Group>
+          <Text size="sm">
+            {tr('Шаги идут по порядку. В тексте можно использовать', 'Steps run in order. Text supports')}{' '}
+            {'{{title}}, {{service}}, {{incident}}'}
+          </Text>
           {steps.map((s, i) => (
             <Group key={i} align="end">
               <Select
@@ -462,8 +548,14 @@ function Workspace({
                 data={options(['task', 'assign', 'note', 'status_draft'])}
                 value={s.kind}
                 onChange={(v) =>
-                  setSteps(steps.map((x, j) => (i === j ? { kind: v ?? 'task', text: '' } : x)))
+                  setSteps(steps.map((x, j) => (i === j ? { ...x, kind: v ?? 'task', text: '' } : x)))
                 }
+              />
+              <Select
+                label={tr('Условие', 'Condition')}
+                data={options(['always', 'assigned', 'unassigned', 'linked', 'unlinked'])}
+                value={s.when || 'always'}
+                onChange={(v) => setSteps(steps.map((x, j) => (i === j ? { ...x, when: v ?? 'always' } : x)))}
               />
               {s.kind === 'assign' ? (
                 <Select
@@ -482,32 +574,92 @@ function Workspace({
                   }
                 />
               )}
-              <Button variant="subtle" onClick={() => setSteps(steps.filter((_, j) => i !== j))}>
+              <Button variant="light" disabled={!i} onClick={() => move(i, i - 1)}>
+                ↑
+              </Button>
+              <Button variant="light" disabled={i === steps.length - 1} onClick={() => move(i, i + 1)}>
+                ↓
+              </Button>
+              <Button
+                disabled={steps.length === 1}
+                variant="subtle"
+                onClick={() => setSteps(steps.filter((_, j) => i !== j))}
+              >
                 −
               </Button>
             </Group>
           ))}
           <Group>
-            <Button variant="light" onClick={() => setSteps([...steps, { kind: 'task', text: '' }])}>
+            <Button
+              disabled={steps.length >= 20}
+              variant="light"
+              onClick={() => setSteps([...steps, { kind: 'task', text: '' }])}
+            >
               {tr('Добавить шаг', 'Add step')}
             </Button>
             {submit(tr('Включить сценарий', 'Enable runbook'), {
               action: 'create',
-              steps,
-              service: fields.service,
-              trigger: fields.trigger,
+              ...rule,
             })}
           </Group>
+          <Card withBorder>
+            <Group align="end">
+              {field('sample_title', tr('Пример заголовка', 'Sample title'))}
+              {field('sample_service', tr('Пример сервиса', 'Sample service'))}
+              {field('sample_episodes', tr('Число эпизодов', 'Episode count'), 'number')}
+              <Select
+                clearable
+                label={tr('Текущий координатор', 'Current coordinator')}
+                data={people}
+                value={fields.sample_coordinator || null}
+                onChange={(v) => set('sample_coordinator', v)}
+              />
+              {submit(tr('Проверить без сохранения', 'Preview runbook'), {
+                ...rule,
+                action: 'preview',
+                sample_title: fields.sample_title,
+                sample_service: fields.sample_service,
+                sample_episodes: Number(fields.sample_episodes || 0),
+                sample_coordinator: fields.sample_coordinator,
+              })}
+            </Group>
+            {preview.steps && <Text fw={600}>{tr('Последняя проверка', 'Last preview')}</Text>}
+            {preview.steps?.length === 0 && <Text>{tr('Условия не совпали', 'No match')}</Text>}
+            {preview.steps?.map((s) => (
+              <Text key={s.id}>
+                {s.position}. {s.kind} · {s.text} ·{' '}
+                {s.outcome || (s.completed_by ? '✓' : tr('К выполнению', 'Pending'))}
+              </Text>
+            ))}
+          </Card>
           {list.data?.map((r) => (
             <Card withBorder key={r.id}>
               <Text>
-                {r.data.trigger} · {r.data.service || '*'}
+                {r.data.name} · {r.data.trigger} · {r.data.service || '*'} · {r.data.contains} · ≥{' '}
+                {r.data.min_episodes || 0}
               </Text>
               {r.data.steps?.map((s, i) => (
                 <Text key={i}>
-                  {i + 1}. {s.kind} · {s.text}
+                  {i + 1}. {s.when || 'always'} · {s.kind} · {s.text}
                 </Text>
               ))}
+              <Button
+                variant="light"
+                onClick={() => {
+                  setSteps(r.data.steps ?? []);
+                  setFields({
+                    ...fields,
+                    name: r.data.name ?? '',
+                    contains: r.data.contains ?? '',
+                    trigger: r.data.trigger ?? 'declare',
+                    min_episodes: String(r.data.min_episodes ?? 0),
+                    service: r.data.service ?? '',
+                  });
+                  setPreview({});
+                }}
+              >
+                {tr('Копировать в конструктор', 'Copy to builder')}
+              </Button>
               {submit(tr('Отключить', 'Disable'), { action: 'disable', id: r.id })}
             </Card>
           ))}

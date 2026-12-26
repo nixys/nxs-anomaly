@@ -71,3 +71,23 @@ test('a team-scoped user sees only their own team\'s schedules', async ({ page }
   await expect(main.getByText(mineName, { exact: true })).toBeVisible();
   await expect(main.getByText(theirsName, { exact: true })).toHaveCount(0);
 });
+
+test('a viewer can inspect Grafana settings but cannot update or preview them', async ({ page }) => {
+  const name = 'viewer-' + uniqueSuffix();
+  const password = 'viewer-pass-1234';
+  const api = await adminApi();
+  await createSignInUser(api, { name, username: name, role: 'viewer', password });
+  const result = await api.post('/api/v1/integrations', {
+    data: { name, grafana: { base_url: 'https://grafana.example.org', dashboards: [] } },
+  });
+  expect(result.ok()).toBeTruthy();
+  const { id } = await result.json();
+  await api.dispose();
+
+  await signIn(page, name, password);
+  await page.goto('/integrations/' + id);
+  await page.getByRole('tab', { name: 'Grafana' }).click();
+  await expect(page.getByLabel('Grafana URL')).toHaveAttribute('readonly', '');
+  await expect(page.getByRole('button', { name: /Save Grafana|Preview links/ })).toHaveCount(0);
+  expect((await page.request.put('/api/v1/integrations/' + id, { data: { grafana: null } })).status()).toBe(403);
+});

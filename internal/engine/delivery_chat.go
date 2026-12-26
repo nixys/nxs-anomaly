@@ -89,8 +89,9 @@ func telegramMessagePayload(chatID, text, groupID string) map[string]any {
 // telegramShiftOptions are the extras a shift-handover notice carries: it has no
 // alert group to act on, but it does have a schedule to answer questions about.
 type telegramShiftOptions struct {
-	offerCheckin bool
-	scheduleID   string
+	dashboard, panel string
+	offerCheckin     bool
+	scheduleID       string
 }
 
 // telegramMessageWithActions builds the sendMessage body and the keyboard that
@@ -111,6 +112,15 @@ func telegramMessageWithActions(chatID, text, groupID string, shift telegramShif
 		rows = telegramShiftRows(shift)
 	} else {
 		rows = telegramGroupRows(groupID, publicURL)
+	}
+	var buttons []any
+	for _, item := range []struct{ label, url string }{{"Panel", shift.panel}, {"Dashboard", shift.dashboard}} {
+		if item.url != "" && !hasRenderedLink(text, item.url) {
+			buttons = append(buttons, map[string]any{"text": item.label, "url": item.url})
+		}
+	}
+	if len(buttons) > 0 {
+		rows = append(rows, buttons)
 	}
 	if len(rows) > 0 {
 		payload["reply_markup"] = map[string]any{"inline_keyboard": rows}

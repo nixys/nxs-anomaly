@@ -2,7 +2,10 @@ package tests
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -78,6 +81,15 @@ func TestResponseOperations(t *testing.T) {
 	for _, project := range []string{"shop", "ops", "shop"} {
 		must(e.IngestAlert(ctx, src["key"].(string), opFields{"title": "Down", "labels": opFields{"project": project}}))
 	}
+	relative := opFields{"hours": "12", "group_by": "project", "integration_id": src["id"]}
+	if v := must(e.ListCollectionPage(ctx, "alerts", relative)); v["total"] != 3 || len(v["groups"].([]opFields)) != 2 {
+		t.Fatal("relative window missed freshly ingested alerts")
+	}
+	for _, invalid := range []opFields{{"hours": "0"}, {"hours": "745"}, {"hours": "-2"}, {"hours": "12", "to": start.Format(time.RFC3339)}, {"hours": "abc"}} {
+		if _, err := e.ListCollectionPage(ctx, "alerts", invalid); err == nil {
+			t.Fatalf("accepted invalid alert window %v", invalid)
+		}
+	}
 	q := opFields{"from": start.Add(-13 * time.Hour).Format(time.RFC3339), "to": start.Format(time.RFC3339), "group_by": "project", "limit": 1}
 	page := must(e.ListCollectionPage(ctx, "alerts", q))
 	if len(page["groups"].([]opFields)) != 2 {
@@ -97,6 +109,86 @@ func TestResponseOperations(t *testing.T) {
 	if feed, err = e.PublicStatus(ctx, pageID, "other"); err != nil || len(feed) != 1 {
 		t.Fatal("component leak")
 	}
+	db := st.(store.ResponseOperationsStore)
+	email := "reader@example.org"
+	digest := func(v string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(v))) }
+	if ok, err := db.RequestCode(ctx, pageID, email, digest("otp")); err != nil || !ok {
+		t.Fatal("request", err)
+	}
+	if ok, err := db.RequestCode(ctx, pageID, email, digest("otp2")); err != nil || ok {
+		t.Fatal("cooldown", err)
+	}
+	if _, err := e.StatusAction(ctx, pageID, "verify", email, "wrong", "", ""); err == nil {
+		t.Fatal("bad code accepted")
+	}
+	token, err := e.StatusAction(ctx, pageID, "verify", email, "otp", "", "")
+	if err != nil || token == "" {
+		t.Fatal("verification", err)
+	}
+	if _, err = e.StatusAction(ctx, pageID, "verify", email, "otp", "", ""); err == nil {
+		t.Fatal("replayed code")
+	}
+	change := func(action string) {
+		t.Helper()
+		if _, err = e.StatusAction(ctx, pageID, action, "", "", "api", token); err != nil {
+			t.Fatal(action, err)
+		}
+	}
+	change("subscribe")
+	publish := func(component string) {
+		do(opFields{"kind": "post", "action": "create", "page": pageID, "message": "Test", "state": "operational", "component": component})
+	}
+	publish("db")
+	publish("api")
+	m, err := db.NextStatusMail(ctx)
+	if err != nil || m.Email != email || !strings.Contains(m.Body, "api") {
+		t.Fatal("mail", m, err)
+	}
+	if other, err := db.NextStatusMail(ctx); err != nil || other.Page != "" {
+		t.Fatal("duplicate or unfiltered", other, err)
+	}
+	if err = db.FinishStatusMail(ctx, m, false); err != nil {
+		t.Fatal(err)
+	}
+	change("unsubscribe")
+	publish("api")
+	if other, err := db.NextStatusMail(ctx); err != nil || other.Page != "" {
+		t.Fatal("unsubscribe", other, err)
+	}
+	change("subscribe")
+	if e.AnalyticsSupported() {
+		access := func(emails []any) {
+			if do(opFields{"kind": "page", "action": "access", "id": pageID, "readers": emails}) != true {
+				t.Fatal("ACL")
+			}
+		}
+		access([]any{email})
+		if _, err = e.PublicStatus(ctx, pageID, ""); !errors.Is(err, store.ErrStatusLogin) {
+			t.Fatal("anonymous client read", err)
+		}
+		if _, reader, err := e.ReadStatus(ctx, pageID, "", token); err != nil || reader.Email != email || reader.Component == nil || *reader.Component != "api" {
+			t.Fatal("reader", reader, err)
+		}
+		if ok, err := db.RequestCode(ctx, pageID, "other@example.org", "bad"); err != nil || ok {
+			t.Fatal("outsider", err)
+		}
+		publish("api")
+		access([]any{})
+		if _, _, err := e.ReadStatus(ctx, pageID, "", token); !errors.Is(err, store.ErrStatusLogin) {
+			t.Fatal("revoked session", err)
+		}
+		if other, err := db.NextStatusMail(ctx); err != nil || other.Page != "" {
+			t.Fatal("revoked mail", other, err)
+		}
+	} else {
+		if _, err := e.Operations(ctx, opFields{"team_id": team, "kind": "page", "action": "access", "id": pageID, "readers": []any{email}}); err == nil {
+			t.Fatal("CE ACL")
+		}
+		change("logout")
+		if _, err = e.StatusAction(ctx, pageID, "subscribe", "", "", "", token); err == nil {
+			t.Fatal("stale session")
+		}
+	}
 	if do(opFields{"kind": "page", "action": "disable", "id": pageID}) != true {
 		t.Fatal("revoke")
 	}
@@ -109,9 +201,8 @@ func TestResponseOperations(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		public, err := e.PublicStatus(ctx, v.(opFields)["id"].(string), "")
-		if err != nil || len(public) != 1 || len(public[0].Data) != 1 || public[0].Actor != "" {
-			t.Fatal("client metadata leaked", public, err)
+		if _, err = e.PublicStatus(ctx, v.(opFields)["id"].(string), ""); !errors.Is(err, store.ErrStatusLogin) {
+			t.Fatal("client page open by default", err)
 		}
 	} else if err == nil {
 		t.Fatal("client page accepted in community")
@@ -129,6 +220,15 @@ func TestResponseOperations(t *testing.T) {
 		}
 	}
 	if e.AnalyticsSupported() {
+		rule := opFields{"kind": "runbook", "action": "preview", "trigger": "create", "service": "cart", "sample_service": "cart", "contains": "check", "sample_title": "Checkout", "steps": []any{opFields{"kind": "assign", "text": users[1], "when": "unassigned"}, opFields{"kind": "note", "text": "{{title}} / {{service}}", "when": "assigned"}, opFields{"kind": "task", "text": "skip", "when": "linked"}}}
+		simulated := do(rule).(opFields)["steps"].([]store.ResponseStep)
+		if len(simulated) != 3 || simulated[1].Text != "Checkout / cart" || simulated[1].CompletedBy != "runbook" || simulated[2].Outcome != "skipped" {
+			t.Fatal(simulated)
+		}
+		rule["min_episodes"] = 1
+		if len(do(rule).(opFields)["steps"].([]store.ResponseStep)) != 0 {
+			t.Fatal("episode condition")
+		}
 		do(opFields{"kind": "runbook", "action": "create", "trigger": "create", "service": "cart", "steps": []any{opFields{"kind": "assign", "text": users[1]}, opFields{"kind": "task", "text": "Investigate"}}})
 		pay := do(opFields{"kind": "payroll", "action": "preview", "schedules": []any{sid, sid}, "month": "2025-03", "timezone": "Europe/Berlin", "hourly_minor": 100, "limit_hours": 160})
 		b, _ := json.Marshal(pay)
@@ -151,6 +251,26 @@ func TestResponseOperations(t *testing.T) {
 		}
 		if _, err = e.Incidents(ctx, done, true); err == nil {
 			t.Fatal("replayed transition")
+		}
+	}
+	if e.AnalyticsSupported() {
+		must(e.UpdateTeam(ctx, team, opFields{"member_ids": []any{users[0], users[2]}}))
+		failed := must(e.Incidents(ctx, opFields{"team_id": team, "action": "create", "title": "Retry", "service": "cart", "dashboard": "https://grafana.example/d/a"}, true))["incident"].(store.Incident)
+		if len(failed.Steps) != 2 || failed.Steps[0].Outcome != "failed" {
+			t.Fatal("missing failed step", failed)
+		}
+		retry := opFields{"team_id": team, "action": "step_retry", "revision": failed.Revision, "id": failed.ID, "step_id": failed.Steps[0].ID}
+		if _, err = e.Incidents(ctx, retry, true); err == nil {
+			t.Fatal("assigned removed member")
+		}
+		retry["coordinator"] = users[2]
+		fixed := must(e.Incidents(ctx, retry, true))["incident"].(store.Incident)
+		if fixed.Coordinator != users[2] || len(fixed.Steps) != 2 || fixed.Steps[1] != failed.Steps[1] {
+			t.Fatal("retry changed other steps", fixed)
+		}
+		retry["revision"] = fixed.Revision
+		if _, err = e.Incidents(ctx, retry, true); err == nil {
+			t.Fatal("replayed completed step")
 		}
 	}
 	matches := do(opFields{"kind": "correlate", "id": c.ID, "environment": "production"}).(opFields)["items"].([]store.Operation)

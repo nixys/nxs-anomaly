@@ -394,9 +394,7 @@ func notificationPayload(g model.AlertGroup, user map[string]any, reason string)
 	}
 	// Carried on the payload so the delivery span can link back to the ingest
 	// that caused it without the worker re-reading the group.
-	if links := g.ServiceLinks(); links != "" {
-		p["service_links"] = links
-	}
+	g.CopyEpisodeLinks(p)
 	if tp := g.TraceParent(); tp != "" {
 		p["trace_parent"] = tp
 	}
@@ -427,6 +425,7 @@ func (e *Engine) triggerWebhook(state *store.State, g model.AlertGroup, webhookU
 		"last_received_at": g.LastReceivedAt(),
 		"trace_parent":     g.TraceParent(),
 	}
+	g.CopyEpisodeLinks(payload)
 	logData := map[string]any{
 		"webhook_url":     webhookURL,
 		"delivery_status": "delivery_scheduled",
@@ -509,8 +508,41 @@ func (e *Engine) notifyGroupResolved(state *store.State, g model.AlertGroup, tim
 
 // renderNotificationText renders the notification text using templates or a fallback.
 func renderNotificationText(notification, payload map[string]any, templateStr string) string {
-	return renderNotificationBody(notification, payload, templateStr) + utils.StrVal(payload, "service_links")
+	body := renderNotificationBody(notification, payload, templateStr)
+	return appendServiceText(body, payload, false)
 }
+func appendServiceText(body string, payload map[string]any, buttons bool) string {
+	original := body
+	structured := false
+	for _, item := range []struct{ key, title string }{{"runbook_url", "Runbook"}, {"dashboard_url", "Dashboard"}, {"panel_url", "Panel"}} {
+		link := utils.StrVal(payload, item.key)
+		if link == "" {
+			continue
+		}
+		structured = true
+		if buttons && item.key != "runbook_url" {
+			continue
+		}
+		if !hasRenderedLink(original, link) {
+			body += "\n" + item.title + ": " + link
+			original += " " + link
+		}
+	}
+	if !structured {
+		body += utils.StrVal(payload, "service_links")
+	}
+	return body
+}
+
+func hasRenderedLink(text, link string) bool {
+	for _, part := range strings.Fields(text) {
+		if part == link || strings.Trim(part, "<>()[]") == link || strings.HasSuffix(part, "="+link) || strings.Contains(part, "]("+link+")") {
+			return true
+		}
+	}
+	return false
+}
+
 func renderNotificationBody(notification, payload map[string]any, templateStr string) string {
 	// A report digest is not alert-shaped: it carries its own pre-rendered
 	// text (Report.PlainText) and has no title/severity/labels to fall back
@@ -526,6 +558,7 @@ func renderNotificationBody(notification, payload map[string]any, templateStr st
 	labels, _ := utils.CoerceLabelMap(payload["labels"])
 	if templateStr != "" {
 		ctx := map[string]any{
+			"dashboard_url": utils.StrVal(payload, "dashboard_url"), "panel_url": utils.StrVal(payload, "panel_url"), "runbook_url": utils.StrVal(payload, "runbook_url"),
 			"title":    title,
 			"severity": severity,
 			"reason":   reason,

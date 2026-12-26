@@ -893,3 +893,34 @@ Shadow comparison is experimental. Set Helm `config.ROUTE_SHADOW_INTEGRATION_ID`
 Select Compare episodes on an active incident. `GET /api/v1/incidents?team_id=TEAM&id=ID&pairs=true` returns up to 30 matching current episodes from the team within five minutes of the first group's creation. Rule `pair-v1` uses labels `correlation_id`, `service`, `depends_on` (one service name), `alertname` and `instance`. A shared key, dependency or matching service, rule and instance suggests 2 → 1. Conflicting keys or a shared service and rule alone keep 2 → 2. Delivery and ACK are unchanged.
 
 POST team_id, id, revision, pair_version, group_id and episode_id with action `pair_accept` or `pair_reject`. Undo with `pair_undo` splits the episode into a separate draft. Rejection and undo require comment. Events retain decisions. Refresh after a revision or membership change.
+
+## Grafana integration settings
+
+Open the Grafana tab of an integration, enter the installation URL, add and order rules, preview a sample and save. Send this field at creation or via `PUT /api/v1/integrations/{id}`. Omitting it preserves the setting on update. Send `{"grafana":null}` to disable dynamic links.
+
+```json
+{
+  "grafana": {
+    "base_url": "https://grafana.example.org/grafana",
+    "org_id": 1,
+    "dashboards": [
+      {
+        "name": "Kubernetes Pod",
+        "match": {"alertname": "KubePodCrashLooping"},
+        "dashboard_uid": "k8s-pods",
+        "slug": "kubernetes",
+        "panel_id": 12,
+        "variables": {"namespace": "namespace", "pod": "pod", "node": "instance"},
+        "time_before": "30m",
+        "time_after": "10m"
+      }
+    ]
+  }
+}
+```
+
+Use a provider build with Grafana support after 1.6.0. Save the example as `integration.json` and add the following argument to the Terraform `anomaly_integration` resource or a module `integrations` entry. To clear it use `grafana = jsonencode(null)`.
+
+```hcl
+grafana = jsonencode(jsondecode(file("${path.module}/integration.json")).grafana)
+```
