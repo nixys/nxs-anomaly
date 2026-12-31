@@ -627,15 +627,7 @@ func (srv *Server) revokeSessions(ctx context.Context, userID string) {
 
 // ---- startup ----
 
-// bootstrapAdmin creates or updates the break-glass administrator described by
-// NXS_ANOMALY_BOOTSTRAP_ADMIN_USERNAME / _PASSWORD.
-//
-// It runs on every start and is idempotent: the password is re-applied, so the
-// variables are also the recovery path after a forgotten password, not only the
-// first-run path. That is why it does not stop once a user exists.
-//
-// An existing user matched by that login is promoted to admin. Refusing to
-// would make the recovery path useless in exactly the case it is needed.
+// Existing logins are untouched unless the operator explicitly enables recovery.
 func (srv *Server) bootstrapAdmin(ctx context.Context) error {
 	username := strings.TrimSpace(srv.cfg.BootstrapAdminUsername)
 	password := srv.cfg.BootstrapAdminPassword
@@ -659,14 +651,17 @@ func (srv *Server) bootstrapAdmin(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if user != nil && !srv.cfg.BootstrapAdminReset {
+		return nil
+	}
+	hash, err := authz.HashPassword(password)
+	if err != nil {
+		return err
+	}
 	created := false
 	if user == nil {
-		user, err = srv.eng.CreateUser(ctx, map[string]any{
-			"name":     username,
-			"username": username,
-			"role":     string(authz.RoleAdmin),
-		})
-		if err != nil {
+		user, err = srv.eng.CreateBootstrapAdmin(ctx, username, hash)
+		if err != nil || user == nil {
 			return err
 		}
 		created = true
@@ -677,16 +672,18 @@ func (srv *Server) bootstrapAdmin(ctx context.Context) error {
 		}
 	}
 	userID := utils.StrVal(user, "id")
-	if err := srv.setPassword(ctx, userID, password); err != nil {
-		return err
+	if !created {
+		if err := srv.store.SetUserPassword(ctx, userID, hash); err != nil {
+			return err
+		}
+		// Any session that predates this password is signed out, for the same
+		// reason a password change signs sessions out.
+		srv.revokeSessions(ctx, userID)
 	}
-	// Any session that predates this password is signed out, for the same
-	// reason a password change signs sessions out.
-	srv.revokeSessions(ctx, userID)
 	srv.eng.AuditEvent(ctx, "auth.bootstrap_admin", "user", userID, map[string]any{"created": created})
 	slog.Warn("bootstrap_admin_applied",
 		"user_id", userID, "username", username, "created", created,
-		"effect", "password reset from environment on every start; unset the variables once you no longer need the break-glass path")
+		"recovery", srv.cfg.BootstrapAdminReset)
 	return nil
 }
 

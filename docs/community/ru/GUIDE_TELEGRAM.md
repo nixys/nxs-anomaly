@@ -62,3 +62,13 @@ curl --fail-with-body "https://api.telegram.org/bot$NXS_ANOMALY_TELEGRAM_BOT_TOK
 5. Для отката остановите адаптер, дождитесь завершения пода, верните API в режим `webhook` и восстановите исходные параметры `setWebhook`, включая `secret_token` и `allowed_updates`. Проверьте очередь, доставку и реальное нажатие.
 
 [Настройка и команды setWebhook](CONFIGURATION.md#добавление-telegram-бота) · [Каталог интеграций](INTEGRATIONS.md)
+
+## Кнопки сообщения
+
+✅ Acknowledge · 🟢 Resolve · 🔕 Silence 1h / 4h / 8h · 🔗 Open in nxs-anomaly
+
+После подтверждения доступна ↩️ Undo acknowledge, после закрытия — 🔄 Reopen. Ссылка зависит от настройки публичного URL.
+
+📋 Создать задачу · 🔍 Диагностика · 📈 Panel · 📊 Dashboard
+
+[Диагностика и ручные задачи Redmine](GUIDE_DIAGNOSTICS.md)

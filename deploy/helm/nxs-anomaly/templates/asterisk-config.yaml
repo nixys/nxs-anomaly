@@ -41,8 +41,15 @@ data:
   extensions.conf: |
     [oncall]
     exten => s,1,Answer()
+     same => n,Log(NOTICE,nxs answered call=${UNIQUEID} notification=${CUT(NXS_TICKET,.,1)})
      same => n,Playback(/etc/asterisk/alert)
-     same => n,Hangup()
+     same => n,GotoIf($["${NXS_TICKET}" = ""]?end)
+     same => n,Read(NXS_DIGIT,,1,,1,10)
+     same => n,GotoIf($["${NXS_DIGIT}" != "1"]?end)
+     same => n,Log(NOTICE,nxs digit received call=${UNIQUEID})
+     same => n,Set(CURLOPT(httptimeout)=5)
+     same => n,Set(NXS_ACK=${CURL(http://{{ include "nxs-anomaly.componentName" (dict "ctx" . "component" "api") }}:{{ .Values.api.service.port }}/integrations/v1/dtmf,ticket=${NXS_TICKET}&digit=1)})
+     same => n(end),Hangup()
   rtp.conf: |
     [general]
     rtpstart=10000

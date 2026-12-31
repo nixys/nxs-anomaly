@@ -216,6 +216,13 @@ function OverviewTab({ integration }: { integration: Integration }) {
                   : <NumberInput label={t('jobs.time')} min={0} max={2592000} allowDecimal={false} value={service.incident_rule.after_seconds}
                       onChange={v=>setService({...service,incident_rule:{...service.incident_rule!,after_seconds:Number(v)}})}/>}
               </>}
+              <TextInput label={t('integration.runbookTemplate')}
+                description="https://git.example/projects/{project}/diagnostics/{alertname}.md"
+                value={service.runbook_url_template ?? ''}
+                onChange={(event) => setService({ ...service, runbook_url_template: event.currentTarget.value })} />
+              <TextInput label={t('integration.redmineProfile')} description={t('integration.redmineHint')}
+                value={service.redmine_profile ?? ''}
+                onChange={(event) => setService({ ...service, redmine_profile: event.currentTarget.value })} />
               <TextInput label={t('integration.runbook')} type="url" value={service.runbook_url ?? ''}
                 onChange={(event) => setService({ ...service, runbook_url: event.currentTarget.value })} />
               <TextInput label={t('integration.dashboard')} type="url" value={service.dashboard_url ?? ''}

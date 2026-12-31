@@ -29,3 +29,9 @@ Create the channel via POST /api/v1/chatops/channels or the ChatOps screen. Add 
 Route a test alert to the channel, invoke a registered command and inspect the group timeline for the actor. If posting works but commands fail, check the request URL, server clock and signing secret. Replace a revoked incoming webhook in the channel settings.
 
 [ChatOps callbacks](API.md) · [Integration catalogue](INTEGRATIONS.md)
+
+## Message buttons
+
+✅ Acknowledge · 🟢 Resolve · 🔕 Silence 1h / 4h / 8h · 🔗 Open in nxs-anomaly
+
+After acknowledgement use ↩️ Undo acknowledge. After resolution use 🔄 Reopen. The group link requires a public URL.

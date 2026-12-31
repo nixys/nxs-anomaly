@@ -57,8 +57,8 @@ func TestTelegramMessagePayloadCarriesActionButtons(t *testing.T) {
 	}
 	verdicts, _ := rows[0].([]any)
 	want := []struct{ label, data string }{
-		{"Acknowledge", "ack:grp_a1b2c3d4e5f6"},
-		{"Resolve", "resolve:grp_a1b2c3d4e5f6"},
+		{"✅ Acknowledge", "ack:grp_a1b2c3d4e5f6"},
+		{"🟢 Resolve", "resolve:grp_a1b2c3d4e5f6"},
 	}
 	if len(verdicts) != len(want) {
 		t.Fatalf("got %d verdict button(s), want acknowledge and resolve", len(verdicts))

@@ -63,11 +63,13 @@ func (s *pgStore) UpdateCollectionsWriteAll(ctx context.Context, loads []LoadSpe
 // need a global serialization lock around save. Collections in the writeAll set
 // skip the baseline snapshot and are written unconditionally.
 func (s *pgStore) updateCollections(ctx context.Context, loads []LoadSpec, saveCollections []string, writeAll map[string]bool, mutator func(*State) (any, error), lockKey int64) (any, error) {
+	started := time.Now()
 	conn, err := s.pool.Acquire(ctx)
 	if err != nil {
 		return nil, err
 	}
 	defer conn.Release()
+	acquired := time.Now()
 
 	tx, err := conn.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil {
@@ -159,7 +161,12 @@ func (s *pgStore) updateCollections(ctx context.Context, loads []LoadSpec, saveC
 			return nil, err
 		}
 	}
-	if err := tx.Commit(ctx); err != nil {
+	committing := time.Now()
+	err = tx.Commit(ctx)
+	if elapsed := time.Since(started); elapsed >= 100*time.Millisecond && ctx.Value(ingestGroupKey{}) != nil {
+		slog.Info("slow_ingest_transaction", "pool_ms", acquired.Sub(started).Milliseconds(), "work_ms", committing.Sub(acquired).Milliseconds(), "commit_ms", time.Since(committing).Milliseconds(), "ok", err == nil)
+	}
+	if err != nil {
 		return nil, err
 	}
 	return result, nil

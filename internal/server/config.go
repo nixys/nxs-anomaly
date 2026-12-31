@@ -48,12 +48,13 @@ type Config struct {
 	// operator. Because unassigned objects stay visible to everyone, turning it
 	// on before any team owns anything changes nothing.
 	TeamScoping bool
-	// BootstrapAdminUsername/Password create or update a password admin at
+	// BootstrapAdminUsername/Password initially create a password admin at
 	// startup. This is the break-glass path: without it, a fresh database has
 	// no user anyone can sign in as, and roles could only be handed out by an
 	// API key.
 	BootstrapAdminUsername string
 	BootstrapAdminPassword string
+	BootstrapAdminReset    bool
 	PollInterval           time.Duration
 	ShutdownTimeout        time.Duration // how long to wait for graceful shutdown; defaults to 10s
 	// ShutdownDrain keeps serving this long after SIGTERM before shutting the
@@ -171,6 +172,7 @@ func ConfigFromEnv() Config {
 		OIDC:                   oidcConfigFromEnv(),
 		TeamScoping:            os.Getenv("NXS_ANOMALY_TEAM_SCOPING") == "true",
 		BootstrapAdminUsername: os.Getenv("NXS_ANOMALY_BOOTSTRAP_ADMIN_USERNAME"),
+		BootstrapAdminReset:    os.Getenv("NXS_ANOMALY_BOOTSTRAP_ADMIN_RESET") == "true",
 		BootstrapAdminPassword: os.Getenv("NXS_ANOMALY_BOOTSTRAP_ADMIN_PASSWORD"),
 		StartScheduler:         os.Getenv("NXS_ANOMALY_START_SCHEDULER") != "false",
 		TrustedProxies:         trustedProxies,

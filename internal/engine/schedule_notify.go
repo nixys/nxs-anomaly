@@ -219,7 +219,7 @@ func shiftNotificationTargets(user map[string]any) []map[string]any {
 				target = utils.StrVal(user, "max_id")
 			case "telegram":
 				target = utils.StrVal(user, "telegram_id")
-			case "call":
+			case "call", "sms":
 				target = utils.StrVal(user, "phone")
 			}
 		}

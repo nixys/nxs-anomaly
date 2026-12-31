@@ -14,7 +14,7 @@ import (
 
 // ── Users ────────────────────────────────────────────────────────────────────
 
-func (e *Engine) CreateUser(ctx context.Context, payload map[string]any) (map[string]any, error) {
+func (e *Engine) prepareUser(payload map[string]any) (map[string]any, error) {
 	if err := validateMaxAccount(payload); err != nil {
 		return nil, err
 	}
@@ -82,6 +82,43 @@ func (e *Engine) CreateUser(ctx context.Context, payload map[string]any) (map[st
 		"finance":    utils.BoolVal(payload, "finance", false),
 		"created_at": ts,
 		"updated_at": ts,
+	}
+	return user, nil
+}
+
+type bootstrapStore interface {
+	InsertBootstrapUser(context.Context, map[string]any, string, int64, store.AuditEvent) (bool, error)
+}
+
+// CreateBootstrapAdmin returns nil when a different replica won the initial setup.
+func (e *Engine) CreateBootstrapAdmin(ctx context.Context, username, hash string) (map[string]any, error) {
+	payload := map[string]any{"name": username, "username": username, "role": "admin"}
+	if e.bootstrap == nil {
+		// In-memory test stores do not provide PostgreSQL transactions.
+		u, err := e.CreateUser(ctx, payload)
+		if err != nil {
+			return nil, err
+		}
+		return u, e.store.SetUserPassword(ctx, u["id"].(string), hash)
+	}
+	user, err := e.prepareUser(payload)
+	if err != nil {
+		return nil, err
+	}
+	stampProvisioner(ctx, user)
+	ev := e.buildAuditEvent(ctx, AuditCreate, "user", user["id"].(string), auditFields(payload, nil))
+	inserted, err := e.bootstrap.InsertBootstrapUser(ctx, user, hash, advisoryLock["create_user"], ev)
+	if err != nil || !inserted {
+		return nil, err
+	}
+	e.refCache.invalidate("users")
+	return user, nil
+}
+
+func (e *Engine) CreateUser(ctx context.Context, payload map[string]any) (map[string]any, error) {
+	user, err := e.prepareUser(payload)
+	if err != nil {
+		return nil, err
 	}
 	result, err := e.store.UpdateCollections(ctx, nil, []string{"users"},
 		func(state *store.State) (any, error) {

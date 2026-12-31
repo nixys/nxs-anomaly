@@ -128,6 +128,10 @@ A version is the file name without its `.sql` extension:
 | `0064_backfill_runs` | Records backfill outcomes by team, cluster and currency. Keep the table during application rollback. |
 | `0065_operations` | Stores deployments, status pages, updates and import digests in `nxs_operations`. Preserve the table on application rollback. |
 | `0066_status_readers` | `nxs_status_readers`, `nxs_status_mail`. Code and session hashes, subscriptions and mail queue. Keep both tables on rollback. Protected pages remain hidden from older API versions. |
+| `0067_validate_identity` | Validates credential and session foreign keys. Check for missing user references first. |
+| `0068_sms` | SMS orders, receipts and costs in nxs_sms_dispatch with UTC monthly totals in nxs_sms_monthly. |
+| `0069_mobile_presence` | Last recorded user stream activity in nxs_mobile_presence. |
+| `0070_redmine` | Redmine dispatch and Telegram message bindings by episode. Retain both tables on rollback. |
 
 ## The connection to the store code
 
@@ -143,7 +147,7 @@ projection of the hot-path fields.
 1. Create the next file in order:
 
 ```text
-internal/store/migrations/0066_short_description.sql
+internal/store/migrations/0071_short_description.sql
 ```
 
 2. Make the operations idempotent where you can:
@@ -216,3 +220,5 @@ Four tables remain in the schema after removal of the Grafana OnCall plugin comp
 `0030`: it holds hashes of one-time phone pairing codes.
 
 Before removing any of the four tables, check compatibility with every supported rollback target. See [Backup and restore](BACKUP_RESTORE.md).
+
+[Diagnostics and manual Redmine tickets](GUIDE_DIAGNOSTICS.md) · `technical_service.runbook_url_template` · `technical_service.redmine_profile`

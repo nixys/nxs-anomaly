@@ -20,3 +20,5 @@ Provide an HTTPS endpoint or adapter that accepts a POST with subject and body a
 Trigger the step and verify both the adapter's HTTP response and the created ticket. A 2xx signals acceptance. For 400 inspect the adapter's mapping to the tracker's schema. Check for an existing ticket before manually retrying a timeout.
 
 [Escalation and delivery configuration](CONFIGURATION.md) · [Integration catalogue](INTEGRATIONS.md)
+
+[Diagnostics and manual Redmine tickets](GUIDE_DIAGNOSTICS.md) · `technical_service.runbook_url_template` · `technical_service.redmine_profile`

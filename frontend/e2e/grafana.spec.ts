@@ -43,3 +43,39 @@ test('Grafana editor, dry run and episode links', async ({ page }) => {
   await expect(page.getByRole('link', { name: 'Until now' })).toHaveAttribute('href', /to=now/);
 });
 
+
+test('service diagnostics and manual issue profile survive save, edit and clear', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('nxs-anomaly.locale', 'en-US'));
+  await signIn(page);
+  const resp = await page.request.post('/api/v1/integrations', {
+    data: {
+      name: 'Diagnostics-' + uniqueSuffix(),
+      technical_service: { name: 'Monitoring', criticality: 'P2', runbook_url: 'https://git.example/index' },
+    },
+  });
+  expect(resp.ok()).toBeTruthy();
+  const { id } = await resp.json();
+  await page.goto('/integrations/' + id);
+  const pattern = field(page, 'Runbook URL template');
+  const profile = field(page, 'Telegram Redmine profile');
+  for (const prefix of ['projects', 'rules', '']) {
+    const template = prefix ? 'https://git.example/' + prefix + '/{project}/{alertname}.md' : '';
+    await pattern.fill(template);
+    await profile.fill(prefix.toUpperCase());
+    const saved = page.waitForResponse(r => r.url().endsWith('/integrations/' + id) && ['PUT', 'PATCH'].includes(r.request().method()));
+    await page.getByRole('button', { name: 'Save', exact: true }).first().click();
+    expect((await saved).ok()).toBeTruthy();
+    await page.reload();
+    await expect(pattern).toHaveValue(template);
+    await expect(profile).toHaveValue(prefix.toUpperCase());
+    if (prefix !== 'projects') continue;
+    await page.getByRole('tab', { name: 'Grafana' }).click();
+    await field(page, 'Normalized event').fill(JSON.stringify({ labels: { project: 'Ops', alertname: 'Disk' } }));
+    await page.getByRole('button', { name: 'Preview links' }).click();
+    await expect(page.locator('a[href="https://git.example/projects/Ops/Disk.md"]').first()).toBeVisible();
+    await field(page, 'Normalized event').fill(JSON.stringify({ labels: { alertname: 'Disk' } }));
+    await page.getByRole('button', { name: 'Preview links' }).click();
+    await expect(page.getByText(/Fallback URL/)).toBeVisible();
+    await page.reload();
+  }
+});

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "nxs-anomaly native API",
-    "version": "1.19.0",
+    "version": "1.20.0",
     "description": "The native /api/v1 contract for nxs-anomaly (API, worker, frontend). This is the authoritative contract; the former Grafana OnCall plugin compatibility API has been removed. The core payloads — user, team, schedule, escalation chain, integration, alert group, alert, notification, delivery attempt — are modelled field by field, with `required` reflecting exactly the keys the engine writes unconditionally; every one still allows additional properties because the underlying storage is JSONB. Remaining resources use the open `Entity` schema. Drift between this document and the router is gated by internal/server/openapi_contract_test.go, and the frontend compiles against types generated from this file (frontend/src/api/schema.d.ts).",
     "license": {
       "name": "Apache-2.0"
@@ -5147,6 +5147,9 @@
           "service_links": {
             "type": "string"
           },
+          "runbook_reason": {
+            "type": "string"
+          },
           "dashboard_skips": {
             "type": "array",
             "items": {
@@ -5380,6 +5383,35 @@
           },
           "ready": {
             "type": "boolean"
+          },
+          "on_call_contacts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "user_id",
+                "name",
+                "channels",
+                "recent_stream"
+              ],
+              "properties": {
+                "user_id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "channels": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "recent_stream": {
+                  "type": "boolean"
+                }
+              }
+            }
           },
           "production_ready": {
             "type": "boolean"
@@ -6137,6 +6169,7 @@
               "telegram",
               "email",
               "call",
+              "sms",
               "slack",
               "mattermost",
               "max"
@@ -6162,6 +6195,7 @@
               "email",
               "webhook",
               "call",
+              "sms",
               "log",
               "max"
             ]
@@ -7098,6 +7132,14 @@
                     "maximum": 1000
                   }
                 }
+              },
+              "runbook_url_template": {
+                "type": "string",
+                "maxLength": 2048
+              },
+              "redmine_profile": {
+                "type": "string",
+                "pattern": "^([A-Z][A-Z0-9_]{0,47})?$"
               },
               "runbook_url": {
                 "type": "string"

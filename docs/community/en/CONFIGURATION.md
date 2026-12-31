@@ -942,3 +942,5 @@ Route preview calculates recipients for `NOTIFY_USER`, `NOTIFY_TEAM`, `NOTIFY_SC
 - [SECURITY_PROFILE.md](SECURITY_PROFILE.md) — the production profile and what it tightens
 - [ALERTING_RULES.md](ALERTING_RULES.md) — monitoring nxs-anomaly itself
 - [DATA_INVENTORY.md](DATA_INVENTORY.md) — what personal data is held where, retention horizons, export and erasure on request
+
+[Diagnostics and manual Redmine tickets](GUIDE_DIAGNOSTICS.md) · `technical_service.runbook_url_template` · `technical_service.redmine_profile`

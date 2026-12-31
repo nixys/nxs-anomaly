@@ -1,5 +1,7 @@
 # Каталог интеграций
 
+
+[Приёмка дежурств, Zabbix, DTMF, SMS и контрольный алерт](GUIDE_PAGING.md)
 ## Приём алертов
 
 Создайте интеграцию, укажите цепочку эскалации и скопируйте URL с ключом в настройки отправителя. Выберите обработчик по формату сообщения. Все перечисленные маршруты принимают HTTP POST. [Настройка маршрутизации](CONFIGURATION.md#маршруты) · [Справочник API](API.md#приём-алертов).
@@ -41,3 +43,5 @@
 - [Экспорт трасс по OTLP/HTTP](GUIDE_OTEL.md). Экспортируйте трассы API и воркера в коллектор по OTLP/HTTP. [Настройка трассировки](TRACING.md).
 - [PostgreSQL](GUIDE_POSTGRES.md) · [Kubernetes / Helm](GUIDE_KUBERNETES.md) · [External Secrets Operator](GUIDE_ESO.md) · [Vault Secrets Operator](GUIDE_VSO.md) · [Ingress](GUIDE_INGRESS.md) · [Istio](GUIDE_ISTIO.md) · [Gateway API](GUIDE_GATEWAY.md). Helm-чарт поддерживает внешнюю БД, получение секретов через External Secrets Operator или Vault Secrets Operator и публикацию через Ingress, Istio или Gateway API. [Развёртывание](DEPLOY.md) · [Параметры Helm](../../../deploy/helm/nxs-anomaly/README.md).
 - [Прокси для доставки уведомлений](GUIDE_PROXY.md) · [Подключение частного центра сертификации](GUIDE_CA.md). Для исходящей доставки через корпоративную сеть настройте прокси и доверенные сертификаты. [Настройка сети](PROXY.md).
+
+[Диагностика и ручные задачи Redmine](GUIDE_DIAGNOSTICS.md) · `technical_service.runbook_url_template` · `technical_service.redmine_profile`

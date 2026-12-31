@@ -54,3 +54,18 @@ Before apply compare 30 days of target coverage against original handoffs and ov
 ```sh
 ./oncall-check rollback mapping.json "$PLAN" <snapshot.json
 ```
+
+## Export and compare
+
+Provide ONCALL_TOKEN through a secret manager for one source team. Run the read-only export and inspect unsupported objects and mappings before any cutover.
+
+```sh
+umask 077
+python3 scripts/oncall-export.py export https://oncall.example.org staging team >snapshot.json
+unset ONCALL_TOKEN
+./oncall-check <snapshot.json
+./oncall-check plan mapping.json <snapshot.json >plan.json
+python3 scripts/oncall-export.py compare snapshot.json plan.json mapping.json
+```
+
+Confirm shifts and routes manually before switching traffic. Keep the original snapshot, mapping and approved plan for rollback.

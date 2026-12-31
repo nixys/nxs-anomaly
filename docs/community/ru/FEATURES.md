@@ -35,3 +35,7 @@
 - В [отчёте смены](UI.md) сопоставьте события, доставки, прерывания и оценки шума. В [отчёте о потерях](BUSINESS_IMPACT.md) проверьте календарь, ставки, доступность и сроки. Труд и стоимость связи учитывайте отдельно от потерь сервиса.
 - При пропущенном вызове пройдите [проверку доставки](OPERATIONS.md), проверьте [неудачные отправки](GUIDE_DEAD_LETTER.md), [метрики](GUIDE_PROMETHEUS.md), [правила оповещений](ALERTING_RULES.md) и [трассировки](TRACING.md).
 - Перед обновлением проверьте [состав данных](DATA_INVENTORY.md), [резервную копию и восстановление](BACKUP_RESTORE.md), [миграции](MIGRATIONS.md), [регрессионные тесты](TESTING.md) и [нагрузку](CAPACITY.md).
+
+## Дежурство и автоматизация
+
+[Диагностика и ручные задачи Redmine](GUIDE_DIAGNOSTICS.md) · [Telegram](GUIDE_TELEGRAM.md) · [Slack](GUIDE_SLACK.md) · [Mattermost](GUIDE_MATTERMOST.md) · [MAX, SMS, Zabbix, Asterisk](GUIDE_PAGING.md) · [Grafana](GUIDE_GRAFANA.md) · [OnCall](GUIDE_ONCALL_IMPORT.md)

@@ -107,7 +107,7 @@ export function GrafanaEditor({ integration, editable }: { integration: Integrat
       };
       if (preview) {
         field = t('Событие', 'Event');
-        debug.mutate({ key: integration.key, payload: { ...JSON.parse(sample), grafana_preview: grafana } });
+        debug.mutate({ key: integration.key, payload: { ...JSON.parse(sample), grafana_preview: url || rules.length ? grafana : null } });
       } else update.mutate({ id: integration.id, body: { grafana } });
     } catch {
       setError(field + t(' — проверьте JSON', ' — invalid JSON'));
@@ -291,6 +291,9 @@ export function GrafanaEditor({ integration, editable }: { integration: Integrat
                 {debug.data.result || debug.data.dashboard_source || t('Нет совпадения', 'No match')}{' '}
                 {debug.data.dashboard_rule}
               </Text>
+              {debug.data.runbook_reason && (
+                <Text>{debug.data.runbook_url ? t('Резервная ссылка', 'Fallback URL') : t('Инструкция скрыта', 'Runbook hidden')} — {debug.data.runbook_reason}</Text>
+              )}
               {debug.data.dashboard_skips?.map((x) => (
                 <Text key={x}>{x}</Text>
               ))}

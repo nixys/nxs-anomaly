@@ -30,3 +30,9 @@ Create the channel via POST /api/v1/chatops/channels or the ChatOps screen. Add 
 Send a test alert, press its acknowledge button and run the registered slash command with help. Missing buttons point to the public URL or action secret. A 501 on the command points to its separate token. Verify both after credential rotation.
 
 [Mattermost bot setup](CONFIGURATION.md#adding-a-mattermost-bot) · [Integration catalogue](INTEGRATIONS.md)
+
+## Message buttons
+
+✅ Acknowledge · 🟢 Resolve · 🔕 Silence 1h / 4h / 8h · 🔗 Open in nxs-anomaly
+
+After acknowledgement use ↩️ Undo acknowledge. After resolution use 🔄 Reopen. The group link requires a public URL.

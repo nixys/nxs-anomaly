@@ -51,12 +51,18 @@ func loadGroups(ids ...string) []store.LoadSpec {
 }
 
 func (e *Engine) AcknowledgeGroup(ctx context.Context, groupID string) (map[string]any, error) {
+	return e.acknowledge(ctx, groupID, "", "")
+}
+func (e *Engine) AcknowledgeCall(ctx context.Context, n model.Notification, ticket string) (map[string]any, error) {
+	return e.acknowledge(ctx, n.AlertGroupID(), n.EpisodeID(), ticket)
+}
+func (e *Engine) acknowledge(ctx context.Context, groupID, episode, ticket string) (map[string]any, error) {
 	if err := e.authorizeGroupAction(ctx, groupID); err != nil {
 		return nil, err
 	}
 	ts := utils.ToISO(utils.UTCNow())
 	actor := authz.FromContext(ctx)
-	result, err := e.store.UpdateCollectionsFiltered(ctx, loadGroups(groupID), e.withAnalyticsOutbox([]string{"alert_groups"}),
+	result, err := e.store.UpdateCollectionsFiltered(ctx, loadGroups(groupID), e.withAnalyticsOutbox([]string{"alert_groups", "notifications"}),
 		func(state *store.State) (any, error) {
 			g, err := getGroupOrError(state, groupID)
 			if err != nil {
@@ -67,10 +73,19 @@ func (e *Engine) AcknowledgeGroup(ctx context.Context, groupID string) (map[stri
 			// the first transition only. A second event would move MTTA to
 			// whenever somebody last clicked.
 			firstAck := !g.IsAcknowledged()
+			if ticket != "" {
+				if !firstAck || g.EpisodeID() != episode || g.Status() != model.StatusOpen {
+					return nil, errValidation("stale call")
+				}
+				if !ticketCurrent(ticket) {
+					return nil, errValidation("expired call")
+				}
+			}
 			if err := g.Acknowledge(ts, "Alert group acknowledged by "+actor.Describe(), actor); err != nil {
 				return nil, errValidation(err.Error())
 			}
 			if firstAck {
+				queueZabbixAck(state, g, actor.Describe(), ts)
 				e.emitGroupEvent(state, g, EventGroupAcknowledged, ts, map[string]any{
 					"actor_kind": actor.Kind,
 					"actor_role": string(actor.Role),
@@ -261,7 +276,7 @@ func (e *Engine) BulkAcknowledgeGroups(ctx context.Context, groupIDs []string) (
 	}
 	ts := utils.ToISO(utils.UTCNow())
 	actor := authz.FromContext(ctx)
-	result, err := e.store.UpdateCollectionsFiltered(ctx, loadGroups(groupIDs...), e.withAnalyticsOutbox([]string{"alert_groups"}),
+	result, err := e.store.UpdateCollectionsFiltered(ctx, loadGroups(groupIDs...), e.withAnalyticsOutbox([]string{"alert_groups", "notifications"}),
 		func(state *store.State) (any, error) {
 			var acknowledged, notFound, skipped []string
 			for _, gid := range groupIDs {
@@ -283,6 +298,7 @@ func (e *Engine) BulkAcknowledgeGroups(ctx context.Context, groupIDs []string) (
 				// One event per id that actually transitioned. Emitting for the
 				// skipped and not-found ones would count acknowledgements that
 				// nobody made.
+				queueZabbixAck(state, g, actor.Describe(), ts)
 				e.emitGroupEvent(state, g, EventGroupAcknowledged, ts, map[string]any{
 					"actor_kind": actor.Kind,
 					"actor_role": string(actor.Role),

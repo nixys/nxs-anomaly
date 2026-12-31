@@ -133,6 +133,13 @@ func (e *Engine) Readiness(ctx context.Context) (map[string]any, error) {
 		"production_ready":    blockers == 0 || acknowledged,
 		"blocker_fingerprint": fingerprint,
 	}
+	if actor := authz.FromContext(ctx); actor.Role == authz.RoleAdmin && !actor.TeamScoped {
+		contacts, err := e.contactReadiness(ctx, now)
+		if err != nil {
+			return nil, err
+		}
+		out["on_call_contacts"] = contacts
+	}
 	if ack != nil {
 		// Report a stale acknowledgement as such rather than hiding it: the
 		// operator needs to see that the set of blockers changed under it.
@@ -448,6 +455,10 @@ func channelTransportGap(channel string, cfg DeliveryConfig) string {
 	case "email":
 		if cfg.SMTP.Host == "" {
 			return "NXS_ANOMALY_SMTP_HOST is not set"
+		}
+	case "sms":
+		if os.Getenv("NXS_ANOMALY_SMS_RU_KEY") == "" {
+			return "SMS.RU is not configured"
 		}
 	case "call":
 		if len(cfg.AsteriskInstances) == 0 {

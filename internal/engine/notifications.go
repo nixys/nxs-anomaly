@@ -520,7 +520,7 @@ func appendServiceText(body string, payload map[string]any, buttons bool) string
 			continue
 		}
 		structured = true
-		if buttons && item.key != "runbook_url" {
+		if buttons {
 			continue
 		}
 		if !hasRenderedLink(original, link) {

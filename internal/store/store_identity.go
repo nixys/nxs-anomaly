@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/nixys/nxs-anomaly/internal/utils"
 )
 
@@ -260,4 +261,36 @@ func (s *pgStore) DeleteExpiredWebSessions(ctx context.Context) (int, error) {
 		return 0, err
 	}
 	return int(tag.RowsAffected()), nil
+}
+
+// InsertBootstrapUser serializes the login recheck with CreateUser. The lookup
+// needs a fresh snapshot after waiting, so it is a separate READ COMMITTED query.
+// A crash must not leave a user without a password that future boots skip.
+func (s *pgStore) InsertBootstrapUser(ctx context.Context, user map[string]any, hash string, key int64, ev AuditEvent) (bool, error) {
+	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck
+	if _, err = tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", key); err != nil {
+		return false, err
+	}
+	var exists bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM nxs_anomaly_users
+ WHERE lower(username)=lower($1) OR lower(email)=lower($1))`, user["username"]).Scan(&exists); err != nil || exists {
+		return false, err
+	}
+	if err = s.upsertItem(ctx, tx, "users", user); err != nil {
+		return false, err
+	}
+	if _, err = tx.Exec(ctx, `INSERT INTO nxs_anomaly_user_credentials(user_id,password_hash,updated_at) VALUES($1,$2,now())`, user["id"], hash); err != nil {
+		return false, err
+	}
+	if err = insertAuditEventExec(ctx, tx, ev); err != nil {
+		return false, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return false, err
+	}
+	return true, nil
 }

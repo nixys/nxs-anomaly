@@ -81,7 +81,12 @@ func migrate(args []string, input io.Reader, out io.Writer) error {
 	var objects []record
 	for _, r := range rows {
 		obj := record{"type": r.Collection, "id": r.Data["id"], "name": r.Data["name"]}
-		if r.Collection == "schedules" {
+		switch r.Collection {
+		case "integrations":
+			obj["routes"] = r.Data["routes"]
+		case "escalation_chains":
+			obj["steps"] = r.Data["steps"]
+		case "schedules":
 			obj["coverage"] = engine.ImportCoverage(r.Data, utils.UTCNow())
 		}
 		objects = append(objects, obj)

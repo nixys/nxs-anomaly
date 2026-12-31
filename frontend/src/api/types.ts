@@ -50,6 +50,7 @@ export const NOTIFICATION_TARGET_TYPES: NotificationTargetType[] = [
   'max',
   'email',
   'call',
+  'sms',
   'slack',
   'mattermost',
 ];
@@ -60,7 +61,7 @@ export type NotificationTarget = Schemas['NotificationTarget'];
 // subset of the target types (the ones that reach one person directly).
 export type PolicyChannel = PolicyStep['channel'];
 
-export const POLICY_CHANNELS: PolicyChannel[] = ['telegram', 'max', 'email', 'webhook', 'call', 'log'];
+export const POLICY_CHANNELS: PolicyChannel[] = ['telegram', 'max', 'email', 'webhook', 'call', 'sms', 'log'];
 
 /** The policy names the contract defines; dropping one from the spec breaks the list below. */
 export type PolicyName = keyof NotificationPolicies;

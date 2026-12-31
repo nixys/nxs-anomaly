@@ -235,7 +235,7 @@ Pick at least one before exposing the service.
 
 | Variable | |
 |---|---|
-| `NXS_ANOMALY_BOOTSTRAP_ADMIN_USERNAME` / `_PASSWORD` | break-glass admin, created or re-promoted on every start. The password is re-applied each time, so unset both once real accounts exist |
+| `NXS_ANOMALY_BOOTSTRAP_ADMIN_USERNAME` / `_PASSWORD` | Creates an administrator only for a new login. Temporarily enable `NXS_ANOMALY_BOOTSTRAP_ADMIN_RESET=true` for recovery. This promotes the login, replaces the password and revokes sessions on each start. Disable it immediately after recovery. |
 | `NXS_ANOMALY_API_KEYS` | `tok1:admin,tok2:viewer` — keys with roles: `admin`, `editor`, `responder`, `manager`, `viewer`. A key given without a role is a viewer, not an admin. API keys cannot access financial reports |
 | `NXS_ANOMALY_API_KEY` | one admin key, for automation |
 | `NXS_ANOMALY_SESSION_TTL_SECONDS` | `43200` — how long a browser session lives |
@@ -405,3 +405,5 @@ Drills, sampled comparisons and reminders are disabled by default. In Helm use `
 | `NXS_ANOMALY_MAX_WEBHOOK_SECRET` | API | Separate MAX subscription secret. Buttons are disabled without it |
 
 [Request examples and limits](API.md) · [Verification steps](FEATURES.md)
+
+[Paging configuration](GUIDE_PAGING.md) · [Redmine profiles](GUIDE_DIAGNOSTICS.md)

@@ -81,6 +81,8 @@ func (e *Engine) deliverNotificationViaAdapter(ctx context.Context, ntf map[stri
 	}
 
 	switch channel {
+	case "zabbix":
+		return e.deliverZabbixAck(ctx, n)
 	case "webhook":
 		// Only a TRIGGER_WEBHOOK step puts headers on the payload; they are
 		// the step's as configured, env: references still unresolved.
@@ -110,6 +112,11 @@ func (e *Engine) deliverNotificationViaAdapter(ctx context.Context, ntf map[stri
 		text := appendServiceText(renderNotificationBody(ntf, payload, e.getNotificationTemplate(ctx, utils.StrVal(payload, "integration_id"), "telegram")), payload, true)
 		return e.sendTelegramOutcome(ctx, target, text,
 			utils.StrVal(payload, "alert_group_id"), telegramShiftOptions{
+				issue:       e.telegramIssueToken(n),
+				runbook:     utils.StrVal(payload, "runbook_url"),
+				episode:     utils.StrVal(payload, "episode_id"),
+				destination: utils.StrVal(payload, "redmine_action"),
+				recipient:   n.UserID(), ledger: e.redmine,
 				dashboard: utils.StrVal(payload, "dashboard_url"), panel: utils.StrVal(payload, "panel_url"),
 				offerCheckin: utils.BoolVal(payload, "offer_checkin", false),
 				scheduleID:   utils.StrVal(payload, "schedule_id"),
@@ -127,9 +134,18 @@ func (e *Engine) deliverNotificationViaAdapter(ctx context.Context, ntf map[stri
 		}
 		return failed("smtp", errMsg, 0, "")
 
+	case "sms":
+		return e.deliverSMS(ctx, n)
 	case "call":
 		msg := callMessage(payload)
-		status, errMsg, providerResp := sendAsteriskCall(target, msg, e.deliveryCfg.AsteriskInstances)
+		instances := e.deliveryCfg.AsteriskInstances
+		if ticket := callTicket(n, time.Now()); ticket != "" {
+			instances = append([]asteriskInstance(nil), instances...)
+			for i := range instances {
+				instances[i].ticket = ticket
+			}
+		}
+		status, errMsg, providerResp := sendAsteriskCall(target, msg, instances)
 		if status == "delivered" {
 			return delivered(strDefault(providerResp, "asterisk"), 0, providerResp)
 		}
@@ -142,7 +158,24 @@ func (e *Engine) deliverNotificationViaAdapter(ctx context.Context, ntf map[stri
 		return failed("asterisk", errMsg, 0, providerResp)
 
 	case "issue":
+		// Legacy jobs carry no verifiable episode. A fresh job gets its own
+		// reservation, never a link to the current group episode. Older attempts
+		// cannot be reconciled automatically without an original marker.
+		if e.redmine != nil && utils.StrVal(payload, "marker") == "" && strDefault(utils.StrVal(payload, "tracker_type"), "redmine") == "redmine" {
+			if n.RetryCount() > 0 || n.IsRetrying() {
+				return skipped("redmine_reconciliation", "legacy Redmine attempt requires reconciliation")
+			}
+			payload = copyMap(payload)
+			episode := "legacy-" + n.ID()
+			marker := issueMarker(n.AlertGroupID(), episode, redmineDestination(payload))
+			payload["marker"], payload["alert_group_id"], payload["episode_id"] = marker, n.AlertGroupID(), episode
+			payload["initiator"] = "legacy"
+			payload["body"] = utils.StrVal(payload, "body") + "\n\n" + marker
+		}
 		status, errMsg, providerResp := e.deliverIssue(ctx, payload)
+		if action := utils.StrVal(payload, "telegram_action"); action != "" {
+			e.refreshIssueButton(ctx, action, payload)
+		}
 		if status == "delivered" {
 			return delivered(strDefault(providerResp, "issue"), 0, providerResp)
 		}
@@ -400,8 +433,21 @@ func (e *Engine) executeCreateIssue(state *store.State, g model.AlertGroup, step
 	// One issue per group and tracker: a REPEAT of the chain must not file the
 	// same incident again.
 	issueKey := fmt.Sprintf("%s::issue:%s:create issue via %s", g.ID(), url, trackerType)
+	marker, initiator := "", "chain"
+	var binding store.TelegramAction
+	if trackerType == "redmine" && g.EpisodeID() != "" {
+		marker = issueMarker(g.ID(), g.EpisodeID(), redmineDestination(step))
+		issueKey = marker
+		if tap, ok := step["manual"].(manualTap); ok {
+			initiator = tap.initiator
+			binding = tap.binding
+			subject, body = manualIssueText(g, tap.service, e.deliveryCfg.PublicURL)
+		}
+		body += "\n\n" + marker
+	}
 	ntf := buildNotification(g, "", "issue", url, "create issue via "+trackerType, timestamp, issueKey)
-	ntf.ScheduleDelivery(map[string]any{
+	issuePayload := map[string]any{
+		"marker": marker, "initiator": initiator, "alert_group_id": g.ID(), "episode_id": g.EpisodeID(),
 		"tracker_type": trackerType,
 		"token":        utils.StrVal(step, "token"),     // inline only; already in chain config
 		"token_env":    utils.StrVal(step, "token_env"), // resolved at delivery, never persisted
@@ -409,7 +455,11 @@ func (e *Engine) executeCreateIssue(state *store.State, g model.AlertGroup, step
 		"subject":      subject,
 		"body":         body,
 		"url":          url,
-	})
+	}
+	if binding.Action != "" {
+		issuePayload["telegram_action"] = binding.Action
+	}
+	ntf.ScheduleDelivery(issuePayload)
 	addNotification(state, ntf, nil)
 	g.AppendLog("create_issue_scheduled",
 		fmt.Sprintf("Issue creation via %s scheduled", trackerType),
@@ -443,6 +493,9 @@ func (e *Engine) deliverIssue(ctx context.Context, payload map[string]any) (stat
 	body := utils.StrVal(payload, "body")
 	var st, errStr string
 	if trackerType == "redmine" {
+		if utils.StrVal(payload, "marker") != "" {
+			return e.dispatchRedmine(ctx, payload, token)
+		}
 		st, _, errStr = createRedmineIssue(ctx, e.deliveryCfg.clientFor("issue"), url, token, utils.StrVal(payload, "project"), subject, body)
 	} else {
 		st, _, errStr = createGenericIssue(ctx, e.deliveryCfg.clientFor("issue"), url, token, subject, body)

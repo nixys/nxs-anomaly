@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"testing"
+	"time"
 )
 
 func TestRouteAPIScheduleLifecycle(t *testing.T) {
@@ -25,8 +26,9 @@ func TestRouteAPIScheduleLifecycle(t *testing.T) {
 	// Override needs an existing user.
 	created, _ := srv.eng.CreateUser(context.Background(), map[string]any{"name": "Op"})
 	uid := created["id"].(string)
+	until := time.Now().UTC().Add(time.Hour).Format(time.RFC3339)
 	w = srv.do(http.MethodPost, "/api/v1/schedules/"+id+"/override",
-		`{"user_id":"`+uid+`","until":"2026-12-31T00:00:00+00:00"}`)
+		`{"user_id":"`+uid+`","until":"`+until+`"}`)
 	if w.Code != http.StatusOK {
 		t.Fatalf("override: code=%d body=%s", w.Code, w.Body.String())
 	}

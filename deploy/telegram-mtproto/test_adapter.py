@@ -27,13 +27,18 @@ class AdapterTest(unittest.IsolatedAsyncioTestCase):
         data = {"kind": "callback", "chat_id": "-23", "message_id": 91, "text": "old"}
         action = {"method": "editMessageText", "chat_id": "-23", "message_id": 91,
                   "text": "new", "reply_markup": {"inline_keyboard": [
-                      [{"text": "Undo", "callback_data": "unack:grp"}]]}}
+                      [{"text": "↩️ Undo acknowledge", "callback_data": "unack:grp"}],
+                      [{"text": "📋 Создать задачу", "callback_data": "issue:n1"},
+                       {"text": "🔍 Диагностика", "url": "https://git.example/Rule.md"}]]}}
         await deliver(client, data, {"answer": "Acknowledged", "action": action}, callback, "123/callback/1")
         callback.answer.assert_awaited_once_with("Acknowledged")
         client.edit_message.assert_awaited_once()
         args = client.edit_message.await_args
         self.assertEqual(args.args, (-23, 91, "new"))
-        self.assertEqual(args.kwargs["buttons"][0][0].type.data, b"unack:grp")
+        rows = args.kwargs["buttons"]
+        self.assertEqual(rows[0][0].type.data, b"unack:grp")
+        self.assertEqual(rows[1][0].type.data, b"issue:n1")
+        self.assertEqual(rows[1][1].type.url, "https://git.example/Rule.md")
 
     async def test_message_without_text(self):
         event = Mock(chat_id=17, sender_id=17, is_private=True, raw_text="", id=99)

@@ -62,6 +62,20 @@ func parseTechnicalService(integration, payload map[string]any) error {
 		}
 		svc[k] = link
 	}
+	if raw, ok := data["runbook_url_template"]; ok && raw != "" {
+		pattern, valid := raw.(string)
+		if _, reason := diagnosticURL(pattern, nil); !valid || reason != "" {
+			return errValidation("runbook_url_template: " + reason)
+		}
+		svc["runbook_url_template"] = pattern
+	}
+	if raw, ok := data["redmine_profile"]; ok && raw != "" {
+		name, valid := raw.(string)
+		if !valid || !redmineProfileName.MatchString(name) {
+			return errValidation("redmine_profile must be an uppercase profile name")
+		}
+		svc["redmine_profile"] = name
+	}
 	if err := setCoordinatorRole(svc, data); err != nil {
 		return err
 	}

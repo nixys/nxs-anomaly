@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -130,6 +131,18 @@ func (srv *Server) handleMobileEvents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	touch := func() {
+		if tracker, ok := srv.store.(interface {
+			TouchMobileStream(context.Context, string) error
+		}); ok {
+			record, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+			defer cancel()
+			if err := tracker.TouchMobileStream(record, actor.ID); err != nil && r.Context().Err() == nil {
+				slog.Warn("mobile_presence_failed", "error", err)
+			}
+		}
+	}
+	touch()
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	heartbeat := time.NewTicker(mobileStreamHeartbeat)
@@ -191,6 +204,7 @@ func (srv *Server) handleMobileEvents(w http.ResponseWriter, r *http.Request) {
 			if err := rc.Flush(); err != nil {
 				return
 			}
+			touch()
 		}
 	}
 }

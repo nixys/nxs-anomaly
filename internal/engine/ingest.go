@@ -529,6 +529,7 @@ func (e *Engine) ingestOneLocked(state *store.State, integration map[string]any,
 	// Firing event.
 	// Each source-triggered episode snapshots the current service and rule.
 	startEpisodeContext := func() {
+		g.SetEpisodeStart(ts)
 		if integration["grafana"] != nil || integration["technical_service"] != nil {
 			received, _ := utils.ParseDatetime(ts)
 			g.SetEpisodeLinks(dashboardLinks(integration, p.payload, p.labels, received))

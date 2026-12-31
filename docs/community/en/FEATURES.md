@@ -35,3 +35,7 @@ Check the edition and available capabilities with `GET /api/v1/capabilities`. Th
 - Compare events, deliveries, interruptions and noise reviews in the [shift report](UI.md). Verify calendars, rates, availability and deadlines in the [loss report](BUSINESS_IMPACT.md). Track labor and communication expenses separately from outage losses.
 - For a missed page, follow the [delivery checklist](OPERATIONS.md) and inspect [dead letters](GUIDE_DEAD_LETTER.md), [metrics](GUIDE_PROMETHEUS.md), [alert rules](ALERTING_RULES.md) and [traces](TRACING.md).
 - Before upgrades check the [data inventory](DATA_INVENTORY.md), [backup and recovery](BACKUP_RESTORE.md), [migrations](MIGRATIONS.md), [regressions](TESTING.md) and [load](CAPACITY.md).
+
+## Paging and automation
+
+[Diagnostics and manual Redmine tickets](GUIDE_DIAGNOSTICS.md) · [Telegram](GUIDE_TELEGRAM.md) · [Slack](GUIDE_SLACK.md) · [Mattermost](GUIDE_MATTERMOST.md) · [MAX, SMS, Zabbix, Asterisk](GUIDE_PAGING.md) · [Grafana](GUIDE_GRAFANA.md) · [OnCall](GUIDE_ONCALL_IMPORT.md)

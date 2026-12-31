@@ -64,3 +64,5 @@ asterisk -rx 'dialplan show s@oncall'
 Send a test to that number and listen to the call. An accepted Originate confirms the handoff to the PBX. For a silent or unanswered call inspect its channel, extension and dialplan in the Asterisk log. Test each fallback PBX after changing routing.
 
 [Escalation and delivery configuration](CONFIGURATION.md) · [Integration catalogue](INTEGRATIONS.md)
+
+[DTMF acknowledgement](GUIDE_PAGING.md)

@@ -218,6 +218,22 @@ export function ReadinessPage() {
                 />
               </SimpleGrid>
 
+              {data.on_call_contacts && data.on_call_contacts.length > 0 && (
+                <Card withBorder>
+                  <Text fw={600}>{t('readiness.contacts')}</Text>
+                  <Text size="sm" c="dimmed">{t('readiness.streamHint')}</Text>
+                  {data.on_call_contacts.map((person) => (
+                    <Group key={person.user_id} mt="sm">
+                      <Text>{person.name}</Text>
+                      <Badge color={person.recent_stream ? 'teal' : 'gray'}>
+                        {t(person.recent_stream ? 'readiness.streamYes' : 'readiness.streamNo')}
+                      </Badge>
+                      <Text size="sm">{person.channels.join(', ')}</Text>
+                      {person.channels.length < 2 && <Badge color="orange">{t('readiness.noBackup')}</Badge>}
+                    </Group>
+                  ))}
+                </Card>
+              )}
               {data.blockers > 0 && !data.production_ready && (
                 <Alert color="red" icon={<IconExclamationCircle size={18} />} title={t('readiness.notReady')}>
                   {t('readiness.notReadyBody', { count: data.blockers })}
