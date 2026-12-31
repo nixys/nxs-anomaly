@@ -89,5 +89,10 @@ spec:
         {{- end }}
       # Remote RTP ports are negotiated by SDP.
       ports: [{protocol: UDP}]
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "nxs-anomaly.componentSelectorLabels" (dict "ctx" . "component" "api") | nindent 14 }}
+      ports: [{protocol: TCP, port: {{ .Values.api.service.port }}}]
 {{- end }}
 {{- end }}

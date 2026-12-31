@@ -3,8 +3,11 @@ package engine
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/nixys/nxs-anomaly/internal/utils"
@@ -28,15 +31,27 @@ func createRedmineIssue(ctx context.Context, client *http.Client, url, token, pr
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Redmine-API-Key", token)
-	resp, err := client.Do(req)
+	resp, err := redmineClient(client).Do(req)
 	if err != nil {
-		return "failed", "", err.Error()
+		return "unknown", "", "Redmine response lost"
 	}
 	defer resp.Body.Close() //nolint:errcheck
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return "failed", "", fmt.Sprintf("HTTP %d", resp.StatusCode)
+	switch resp.StatusCode {
+	case 401, 403:
+		return "forbidden", "", "Redmine access denied"
+	case 400, 422:
+		return "invalid", "", "Redmine validation failed"
+	case 429:
+		return "unavailable", "", "Redmine temporarily unavailable"
 	}
-	return "created", "", ""
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return "unknown", "", "Redmine result uncertain"
+	}
+	var answer struct{ Issue struct{ ID int64 } }
+	if json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&answer) != nil || answer.Issue.ID <= 0 {
+		return "unknown", "", "Redmine issue ID missing"
+	}
+	return "created", strconv.FormatInt(answer.Issue.ID, 10), ""
 }
 
 func createGenericIssue(ctx context.Context, client *http.Client, url, token, subject, body string) (status, issueID, errMsg string) {

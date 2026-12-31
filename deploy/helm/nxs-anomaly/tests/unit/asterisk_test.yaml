@@ -54,6 +54,8 @@ tests:
     asserts:
       - equal: {path: 'spec.ingress[1].from[0].ipBlock.cidr', value: "192.0.2.0/24"}
       - equal: {path: 'spec.ingress[1].ports[1].endPort', value: 10019}
+      - equal: {path: 'spec.egress[1].to[0].podSelector.matchLabels["app.kubernetes.io/component"]', value: api}
+      - equal: {path: 'spec.egress[1].ports[0].protocol', value: TCP}
 
   - it: renders the announcement and authenticated registration
     templates: [templates/asterisk-config.yaml]
@@ -62,3 +64,5 @@ tests:
       - matchRegex: {path: 'data["pjsip.conf"]', pattern: 'client_uri=sip:oncall@sip.example.org:5060'}
       - matchRegex: {path: 'data["extensions.conf"]', pattern: 'Playback\(/etc/asterisk/alert\)'}
       - isNotEmpty: {path: 'binaryData["alert.wav"]'}
+      - matchRegex: {path: 'data["extensions.conf"]', pattern: 'Read\(NXS_DIGIT,,1,,1,10\)'}
+      - matchRegex: {path: 'data["extensions.conf"]', pattern: '/integrations/v1/dtmf,ticket=.+&digit=1'}

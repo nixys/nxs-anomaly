@@ -47,7 +47,7 @@ var resolvedStatuses = map[string]bool{"resolved": true, "ok": true, "closed": t
 
 var supportedNotificationTargets = map[string]bool{
 	"log": true, "webhook": true, "telegram": true, "email": true,
-	"call": true, "max": true, "slack": true, "mattermost": true,
+	"sms": true, "call": true, "max": true, "slack": true, "mattermost": true,
 }
 
 var defaultNotificationPolicy = map[string]any{
@@ -123,6 +123,10 @@ var advisoryLock = map[string]int64{
 
 // Engine is the OnCall business logic engine.
 type Engine struct {
+	redmine    redmineLedger
+	sms        smsLedger
+	streams    mobileStreams
+	bootstrap  bootstrapStore
 	ingestWake struct {
 		sync.Mutex
 		running, pending bool
@@ -238,6 +242,10 @@ type OutboxProducer interface {
 // Delivery adapter config is loaded from environment variables once at startup.
 func New(s store.PostgreSQLStore) *Engine {
 	cache := newRefCache()
+	bootstrap, _ := s.(bootstrapStore)
+	redmine, _ := s.(redmineLedger)
+	sms, _ := s.(smsLedger)
+	streams, _ := s.(mobileStreams)
 	impactDB, _ := s.(store.ImpactStore)
 	incidentDB, _ := s.(store.IncidentStore)
 	ops, _ := s.(store.ResponseOperationsStore)
@@ -249,6 +257,7 @@ func New(s store.PostgreSQLStore) *Engine {
 	cfg.warnClaimTimeoutRisk()
 	cfg.proxies.logStartup()
 	return &Engine{
+		redmine: redmine, sms: sms, streams: streams, bootstrap: bootstrap,
 		shadow:      shadowFromEnv(),
 		impactStore: impactDB,
 		incidents:   incidentDB,

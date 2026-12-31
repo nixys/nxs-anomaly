@@ -97,8 +97,8 @@ minimum password length is 12 characters.
 
 | Environment variable | Default | Description |
 |---|---|---|
-| `NXS_ANOMALY_BOOTSTRAP_ADMIN_USERNAME` | — | The break-glass administrator: created (or promoted) on every start. |
-| `NXS_ANOMALY_BOOTSTRAP_ADMIN_PASSWORD` | — | Its password, reset on every start. |
+| `NXS_ANOMALY_BOOTSTRAP_ADMIN_USERNAME` | — | Creates an administrator only for a new login. |
+| `NXS_ANOMALY_BOOTSTRAP_ADMIN_PASSWORD` | — | Initial password. Temporarily enable `NXS_ANOMALY_BOOTSTRAP_ADMIN_RESET=true` for recovery. This promotes the login, replaces the password and revokes sessions on each start. Disable it immediately after recovery. |
 | `NXS_ANOMALY_SESSION_TTL_SECONDS` | `43200` | Absolute session lifetime (12 h). |
 | `NXS_ANOMALY_SESSION_COOKIE_SECURE` | `true` | `false` is for local development over plain HTTP only. |
 | `NXS_ANOMALY_AUDIT_RETENTION_DAYS` | `0` | Delete audit events older than N days. `0` keeps everything. |
@@ -308,7 +308,7 @@ Grafana, most webhook clients) loses nothing.
 
 For new alerts matched to a group, `episode_id` captures the episode at ingestion. Use `alert_group_id` and `episode_id` together. Reopening a group preserves earlier records. Historical alerts and recoveries without a group may omit the field.
 
-An integration can include a `technical_service` object with `name`, `criticality` (P1–P4), and optional `runbook_url` and `dashboard_url`. Use HTTP(S) links without credentials or secrets. The service inherits the integration ID and team. Business services still match via financial catalog rules. Route previews and text notifications for new groups include the links, even with custom templates. Supply the entire object on update, omit it to preserve the card, or send null to remove it.
+An integration can include a `technical_service` object with `name`, `criticality` (P1–P4), and optional `runbook_url`, `runbook_url_template`, `redmine_profile` and `dashboard_url`. Use HTTP(S) links without credentials or secrets. The service inherits the integration ID and team. Business services still match via financial catalog rules. Route previews and text notifications for new groups include the links, even with custom templates. Supply the entire object on update, omit it to preserve the card, or send null to remove it.
 
 Each schedule has one `duty_role`, defaulting to primary for existing schedules. Overrides inherit it. Use separate schedules for backup, coordinator or custom duties. Use 1–48 lowercase ASCII letters, digits, underscores or hyphens, starting with a letter. On-call, preview and coverage return the role. Optional duty_role on NOTIFY_SCHEDULE restricts both time branches. A mismatch triggers schedule_gap and appears as role_mismatch in coverage. Saving a mismatched step requires allow_uncovered. Omitting the restriction preserves existing recipients. Upgrade all workers before enabling role filters.
 
@@ -924,3 +924,5 @@ Use a provider build with Grafana support after 1.6.0. Save the example as `inte
 ```hcl
 grafana = jsonencode(jsondecode(file("${path.module}/integration.json")).grafana)
 ```
+
+[Diagnostics and manual Redmine tickets](GUIDE_DIAGNOSTICS.md) · `technical_service.runbook_url_template` · `technical_service.redmine_profile`

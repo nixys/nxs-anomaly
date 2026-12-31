@@ -499,6 +499,9 @@ gatewayAPI:
 
 networkPolicy:
   enabled: false
+  # The destination pod port after Service translation, for the local CNPG pooler.
+  poolerOnly: false
+  poolerTargetPort: 5432
   # Extra sources allowed to reach the API and worker (e.g. ingress-nginx and
   # Prometheus, usually matched by namespaceSelector/podSelector rather than
   # ipBlock). Applies to both the API ingress rule (in addition to the

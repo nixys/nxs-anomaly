@@ -569,6 +569,7 @@ func TestBootstrapAdminPromotesExistingUser(t *testing.T) {
 	srv, st := newTestServer()
 	seedUser(t, srv, st, "usr-vi", "vera", string(authz.RoleViewer), "")
 	srv.cfg.BootstrapAdminUsername = "vera"
+	srv.cfg.BootstrapAdminReset = true
 	srv.cfg.BootstrapAdminPassword = testPassword
 	if err := srv.bootstrapAdmin(context.Background()); err != nil {
 		t.Fatalf("bootstrap: %v", err)
@@ -895,4 +896,34 @@ func trustedRange(t *testing.T, cidr string) []*net.IPNet {
 		t.Fatalf("parse %s: %v", cidr, err)
 	}
 	return []*net.IPNet{n}
+}
+
+func TestBootstrapPreservesChangedPasswordAndSession(t *testing.T) {
+	srv, _ := newTestServer()
+	ctx := context.Background()
+	srv.cfg.BootstrapAdminUsername = "breakglass"
+	srv.cfg.BootstrapAdminPassword = testPassword
+	if err := srv.bootstrapAdmin(ctx); err != nil {
+		t.Fatal(err)
+	}
+	u, err := srv.store.FindUserByLogin(ctx, "breakglass")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = srv.setPassword(ctx, u["id"].(string), testPassword+"new"); err != nil {
+		t.Fatal(err)
+	}
+	cookie := sessionCookieFrom(t, login(t, srv, "breakglass", testPassword+"new"))
+	if err = srv.bootstrapAdmin(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if srv.call(http.MethodGet, "/api/v1/audit", "", withCookie(cookie)).Code != 200 {
+		t.Fatal("session revoked")
+	}
+	if login(t, srv, "breakglass", testPassword).Code == 200 {
+		t.Fatal("old password restored")
+	}
+	if login(t, srv, "breakglass", testPassword+"new").Code != 200 {
+		t.Fatal("changed password rejected")
+	}
 }

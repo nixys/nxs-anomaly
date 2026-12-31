@@ -340,7 +340,9 @@ func (srv *Server) registerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/metrics", srv.handleMetrics)
 
 	// Webhook ingestion (no API key required; auth via integration key in URL)
+	mux.HandleFunc("POST /integrations/v1/dtmf", srv.handleDTMF)
 	mux.HandleFunc("POST /integrations/v1/webhook/{key}", srv.handleWebhook)
+	mux.HandleFunc("POST /integrations/v1/zabbix/{key}", func(w http.ResponseWriter, r *http.Request) { srv.handleSource(w, r, "zabbix", srv.eng.IngestZabbix) })
 	mux.HandleFunc("POST /integrations/v1/monium/{key}", func(w http.ResponseWriter, r *http.Request) { srv.handleSource(w, r, "monium", srv.eng.IngestMonium) })
 	mux.HandleFunc("POST /integrations/v1/slack/{key}", func(w http.ResponseWriter, r *http.Request) { srv.handleSource(w, r, "slack", srv.eng.IngestSlack) })
 	mux.HandleFunc("POST /integrations/v1/alertmanager/{key}", srv.handleAlertmanager)

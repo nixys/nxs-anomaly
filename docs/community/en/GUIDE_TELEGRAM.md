@@ -62,3 +62,13 @@ The Telethon adapter connects out through a FakeTLS MTProxy. It receives message
 5. To roll back, stop the adapter, wait for the pod to exit, return the API to `webhook` mode and restore the original `setWebhook` settings, including `secret_token` and `allowed_updates`. Check the queue, notification delivery and a real button press.
 
 [Configuration and setWebhook commands](CONFIGURATION.md#adding-a-telegram-bot) · [Integration catalogue](INTEGRATIONS.md)
+
+## Message buttons
+
+✅ Acknowledge · 🟢 Resolve · 🔕 Silence 1h / 4h / 8h · 🔗 Open in nxs-anomaly
+
+After acknowledgement use ↩️ Undo acknowledge. After resolution use 🔄 Reopen. The group link requires a public URL.
+
+📋 Создать задачу · 🔍 Диагностика · 📈 Panel · 📊 Dashboard
+
+[Diagnostics and manual Redmine tickets](GUIDE_DIAGNOSTICS.md)

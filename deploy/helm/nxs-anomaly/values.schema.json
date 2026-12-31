@@ -504,6 +504,14 @@
         "enabled": {
           "type": "boolean"
         },
+        "poolerOnly": {
+          "type": "boolean"
+        },
+        "poolerTargetPort": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
         "extraIngress": {
           "type": "array",
           "description": "NetworkPolicyPeer list. With serviceMonitor on, the production preflight requires at least one, since the default-deny policy has no rule for Prometheus.",

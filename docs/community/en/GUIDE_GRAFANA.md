@@ -19,3 +19,5 @@ up
 Run the query in Explore for that data source. Send a test alert and inspect ingest and delivery panels over the last 15 minutes. For No data check the selected time range, scrape targets and the source chosen at import. Retain local dashboard customizations separately before reimport.
 
 [Deployment reference](DEPLOY.md) · [Integration catalogue](INTEGRATIONS.md)
+
+[Diagnostics and manual Redmine tickets](GUIDE_DIAGNOSTICS.md) · `technical_service.runbook_url_template` · `technical_service.redmine_profile`

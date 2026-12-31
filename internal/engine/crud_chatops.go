@@ -258,7 +258,7 @@ func (e *Engine) postChatopsCommand(ctx context.Context, payload map[string]any,
 			// database (chatopsOpenGroups). Loading every unresolved group
 			// under the command lock took 12 s on a stand with 89,000 of them,
 			// and every other chat command waited behind it.
-		case "ack", "resolve", "show", "silence", "unsilence", "unack", "unacknowledge", "unresolve", "reopen":
+		case "issue", "ack", "resolve", "show", "silence", "unsilence", "unack", "unacknowledge", "unresolve", "reopen":
 			if len(cmdParts) > 1 {
 				loads = append(loads, loadItems("alert_groups", cmdParts[1])...)
 			}
@@ -286,7 +286,7 @@ func (e *Engine) postChatopsCommand(ctx context.Context, payload map[string]any,
 		// snapshot the mutation no longer runs on.
 		// status and alerts read team ids through chatopsOpenGroups instead.
 		switch strings.ToLower(strings.TrimPrefix(cmdParts[0], "/")) {
-		case "ack", "resolve", "show", "silence", "unsilence",
+		case "issue", "ack", "resolve", "show", "silence", "unsilence",
 			"unack", "unacknowledge", "unresolve", "reopen", "bulk":
 			loads = append(loads, store.LoadSpec{Collection: "integrations"})
 		}
@@ -314,6 +314,15 @@ func (e *Engine) postChatopsCommand(ctx context.Context, payload map[string]any,
 				}
 				if !utils.BoolVal(channel, "commands_enabled", true) {
 					return nil, errValidation("commands are disabled for this chatops channel")
+				}
+			}
+			if binding, ok := ctx.Value(telegramActionKey{}).(boundMessage); ok {
+				if len(cmdParts) < 2 || cmdParts[1] != binding.Group {
+					return nil, errForbidden("wrong message")
+				}
+				group, err := getGroupOrError(state, binding.Group)
+				if err != nil || group.EpisodeID() != binding.Episode {
+					return nil, errForbidden("stale callback")
 				}
 			}
 			if expected := utils.StrVal(payload, "expected_episode"); expected != "" {
@@ -922,6 +931,8 @@ func (e *Engine) executeChatopsCommand(ctx context.Context, state *store.State, 
 			"user": redactUserForChat(user),
 		}, nil
 
+	case "issue":
+		return e.manualIssue(ctx, state, channel, principal, args)
 	case "ack", "/ack":
 		if len(args) == 0 {
 			return nil, errValidation("ack command requires alert group id")

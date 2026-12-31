@@ -23,6 +23,11 @@ func TestMaxButtons(t *testing.T) {
 			t.Fatal(err)
 		}
 		b, _ := json.Marshal(body)
+		for _, label := range []string{"✅ ACK", "🟢 Resolve", "🔕 Silence 30 min", "🔔 Resume"} {
+			if strings.Count(string(b), label) != 1 {
+				t.Fatal(label)
+			}
+		}
 		for _, cmd := range []string{"ack", "resolve", "silence", "unsilence"} {
 			if !strings.Contains(string(b), cmd+":grp_1:epd_1:usr_1") {
 				t.Fatal(string(b))

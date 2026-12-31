@@ -107,6 +107,7 @@ func TestCreateRedmineIssue(t *testing.T) {
 		gotKey = r.Header.Get("X-Redmine-API-Key")
 		gotPath = r.URL.Path
 		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(`{"issue":{"id":42}}`))
 	}))
 	defer srv.Close()
 	status, _, msg := createRedmineIssue(context.Background(), testClient(), srv.URL+"/", "rkey", "proj", "subj", "body")

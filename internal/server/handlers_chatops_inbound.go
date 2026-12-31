@@ -438,7 +438,7 @@ func (srv *Server) handleTelegramCallback(w http.ResponseWriter, r *http.Request
 }
 
 func (srv *Server) telegramCallbackResult(ctx context.Context, cb telegramCallback) (string, map[string]any) {
-	command, ok := engine.ParseTelegramCallbackData(cb.data)
+	ctx, command, ok := srv.eng.TelegramCommand(ctx, cb.chatID, cb.messageID, cb.data)
 	if !ok {
 		return "This button is no longer supported", map[string]any{"ok": true, "text": "unsupported callback action"}
 	}
@@ -450,7 +450,15 @@ func (srv *Server) telegramCallbackResult(ctx context.Context, cb telegramCallba
 	if reply := telegramCardReply(cb, out, publicURL); reply != nil {
 		return out.text, reply
 	}
+	response, _ := out.result["response"].(map[string]any)
+	markup := srv.eng.TelegramActionMarkup(ctx, response)
+	if markup != nil && (strings.HasPrefix(command, "issue ") || cb.messageText == "") {
+		return out.text, map[string]any{"method": "editMessageReplyMarkup", "chat_id": cb.chatID, "message_id": cb.messageID, "reply_markup": markup}
+	}
 	if reply := telegramSettledReply(cb, command, out); reply != nil {
+		if markup != nil {
+			reply["reply_markup"] = markup
+		}
 		return out.text, reply
 	}
 	if store.TelegramEventFrom(ctx) != nil && cb.messageText == "" && out.err == nil && cb.messageID != 0 {

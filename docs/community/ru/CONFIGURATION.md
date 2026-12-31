@@ -923,3 +923,5 @@ api "$API/api/v1/delivery-attempts?notification_id={notification_id}"
 - [SECURITY_PROFILE.md](SECURITY_PROFILE.md) — production-профиль и что он ужесточает
 - [ALERTING_RULES.md](ALERTING_RULES.md) — мониторинг самого nxs-anomaly
 - [DATA_INVENTORY.md](DATA_INVENTORY.md) — какие персональные данные где лежат, сроки хранения, экспорт и удаление по запросу человека
+
+[Диагностика и ручные задачи Redmine](GUIDE_DIAGNOSTICS.md) · `technical_service.runbook_url_template` · `technical_service.redmine_profile`

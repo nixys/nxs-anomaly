@@ -22,6 +22,7 @@ export function policyStepIssue(step: PolicyStep, profile: Profile): string | nu
       return profile.telegram_id.trim()
         ? null
         : 'No Telegram ID on this user; set one or add a target';
+    case 'sms':
     case 'call':
       return profile.phone.trim() ? null : 'No phone on this user; set one or add a target';
     case 'log':

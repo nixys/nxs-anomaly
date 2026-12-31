@@ -250,7 +250,7 @@ the fallback path, that placeholder stays in the text as written, and
 
 ### Notification template links
 
-Use `{{ .panel_url }}`, `{{ .dashboard_url }}` and `{{ .runbook_url }}`. Missing values are empty. Text notifications append links omitted by the template.
+Use `{{ .panel_url }}`, `{{ .dashboard_url }}` and `{{ .runbook_url }}`. Missing values are empty. Telegram shows the runbook as a 🔍 Диагностика URL button and preserves explicit template content. Text notifications append links omitted by the template.
 
 | Channel | Format |
 | --- | --- |

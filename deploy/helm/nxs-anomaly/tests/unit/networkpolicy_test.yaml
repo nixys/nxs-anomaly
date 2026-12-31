@@ -201,3 +201,20 @@ tests:
       - equal:
           path: spec.egress[0].ports[0].port
           value: 8080
+
+  - it: restricts offline backend egress to PgBouncer
+    templates: [templates/networkpolicy.yaml]
+    set: {networkPolicy.poolerOnly: true}
+    documentSelector: {path: metadata.name, value: rel-nxs-anomaly-egress-app}
+    asserts:
+      - lengthEqual: {path: spec.egress, count: 1}
+      - equal: {path: 'spec.egress[0].to[0].podSelector.matchLabels["cnpg.io/poolerName"]', value: nxs-anomaly-pooler}
+      - equal: {path: 'spec.egress[0].ports', value: [{protocol: TCP, port: 5432}]}
+
+  - it: permits only the translated port of the pooler
+    templates: [templates/networkpolicy.yaml]
+    set: {networkPolicy.poolerOnly: true, networkPolicy.poolerTargetPort: 6432}
+    documentSelector: {path: metadata.name, value: rel-nxs-anomaly-egress-app}
+    asserts:
+      - lengthEqual: {path: spec.egress, count: 1}
+      - equal: {path: 'spec.egress[0].ports', value: [{protocol: TCP, port: 6432}]}

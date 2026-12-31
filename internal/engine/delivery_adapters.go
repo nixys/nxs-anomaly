@@ -347,7 +347,7 @@ func postWebhook(ctx context.Context, client *http.Client, url string, payload m
 // code and a bounded excerpt of the body. Diagnosing "the webhook returned 403
 // with «channel archived»" needs both, and neither survived the old two-string
 // return. The SSRF pre-flight is the one chosen for the channel (ssrfGuardFor).
-func postWebhookGuarded(ctx context.Context, client *http.Client, url string, payload map[string]any, guard ssrfGuard, headers map[string]string) deliveryOutcome {
+func postWebhookGuarded(ctx context.Context, client *http.Client, url string, payload map[string]any, guard ssrfGuard, headers map[string]string, receipt ...func([]byte)) deliveryOutcome {
 	if err := checkWebhookURL(ctx, url, guard); err != nil {
 		// A failed lookup is not a verdict: DNS that answers on the next
 		// attempt makes the destination deliverable, so it is retried like any
@@ -376,7 +376,14 @@ func postWebhookGuarded(ctx context.Context, client *http.Client, url string, pa
 	defer resp.Body.Close() //nolint:errcheck
 	// Read a bounded prefix: the excerpt is capped anyway, and an endpoint that
 	// streams megabytes must not stall the delivery cycle.
-	excerpt, _ := io.ReadAll(io.LimitReader(resp.Body, maxProviderResponse*2))
+	limit := int64(maxProviderResponse * 2)
+	if len(receipt) > 0 {
+		limit = 128 << 10
+	}
+	excerpt, _ := io.ReadAll(io.LimitReader(resp.Body, limit))
+	if len(receipt) > 0 && resp.StatusCode >= 200 && resp.StatusCode < 300 {
+		receipt[0](excerpt)
+	}
 	return httpOutcome("http_post", resp.StatusCode, string(excerpt), "", resp.Header.Get("Retry-After"))
 }
 

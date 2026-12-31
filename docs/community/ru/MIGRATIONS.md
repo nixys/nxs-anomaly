@@ -126,6 +126,10 @@ CREATE TABLE IF NOT EXISTS nxs_anomaly_schema_migrations (
 | `0064_backfill_runs` | Журнал завершённых попыток дозагрузки по команде, кластеру и валюте. При откате приложения сохраните таблицу. |
 | `0065_operations` | Хранит события деплоев, страницы статуса, публикации и контрольные суммы импорта в `nxs_operations`. При откате приложения сохраните таблицу. |
 | `0066_status_readers` | `nxs_status_readers`, `nxs_status_mail`. Хеши кода и сеанса, подписки и очередь писем. При откате сохраните обе таблицы. Защищённые страницы скрыты от старого API. |
+| `0067_validate_identity` | Проверка внешних ключей учётных данных и сеансов. До обновления проверьте отсутствующие ссылки на пользователей. |
+| `0068_sms` | Заказы SMS, подтверждения и расходы в nxs_sms_dispatch, отчёт nxs_sms_monthly по месяцам UTC. |
+| `0069_mobile_presence` | Время последней активности потока пользователя в nxs_mobile_presence. |
+| `0070_redmine` | Операции Redmine и привязки Telegram к сообщениям и эпизодам. Сохраните обе таблицы при откате. |
 
 ## Связь с кодом store
 
@@ -138,7 +142,7 @@ CREATE TABLE IF NOT EXISTS nxs_anomaly_schema_migrations (
 1. Создать следующий по порядку файл:
 
 ```text
-internal/store/migrations/0066_short_description.sql
+internal/store/migrations/0071_short_description.sql
 ```
 
 2. Сделать операции идемпотентными где возможно:
@@ -204,3 +208,5 @@ ORDER BY version;
 в ней хранятся хэши одноразовых кодов подключения телефона.
 
 Перед удалением любой из четырёх таблиц проверьте совместимость со всеми версиями, на которые ещё возможен откат. См. [резервное копирование и восстановление](BACKUP_RESTORE.md).
+
+[Диагностика и ручные задачи Redmine](GUIDE_DIAGNOSTICS.md) · `technical_service.runbook_url_template` · `technical_service.redmine_profile`

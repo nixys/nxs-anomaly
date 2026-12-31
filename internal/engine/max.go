@@ -64,7 +64,7 @@ func sendMax(ctx context.Context, client *http.Client, token, target, userID, te
 		button := func(action, label string) map[string]string {
 			return map[string]string{"type": "callback", "text": label, "payload": action + ":" + group + ":" + episode + ":" + userID}
 		}
-		rows := [][]map[string]string{{button("ack", "ACK"), button("resolve", "Resolve")}, {button("silence", "Silence 30 min"), button("unsilence", "Resume")}}
+		rows := [][]map[string]string{{button("ack", "✅ ACK"), button("resolve", "🟢 Resolve")}, {button("silence", "🔕 Silence 30 min"), button("unsilence", "🔔 Resume")}}
 		payload["attachments"] = []any{map[string]any{"type": "inline_keyboard", "payload": map[string]any{"buttons": rows}}}
 	}
 	raw, err := json.Marshal(payload)

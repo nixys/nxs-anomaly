@@ -41,3 +41,5 @@ Send a test alert and inspect its timeline and delivery attempts to verify the s
 - [Export traces over OTLP/HTTP](GUIDE_OTEL.md). Export API and worker traces to an OTLP/HTTP collector. [Configure tracing](TRACING.md).
 - [PostgreSQL](GUIDE_POSTGRES.md) · [Kubernetes / Helm](GUIDE_KUBERNETES.md) · [External Secrets Operator](GUIDE_ESO.md) · [Vault Secrets Operator](GUIDE_VSO.md) · [Ingress](GUIDE_INGRESS.md) · [Istio](GUIDE_ISTIO.md) · [Gateway API](GUIDE_GATEWAY.md). The Helm chart supports an external database, secret delivery through External Secrets Operator or Vault Secrets Operator, and routing through Ingress, Istio or Gateway API. [Deployment](DEPLOY.md) · [Helm settings](../../../deploy/helm/nxs-anomaly/README.md).
 - [Outbound delivery proxy](GUIDE_PROXY.md) · [Trust a private TLS certificate authority](GUIDE_CA.md). Configure outbound delivery through a corporate proxy and configure trusted certificates. [Network configuration](PROXY.md).
+
+[Diagnostics and manual Redmine tickets](GUIDE_DIAGNOSTICS.md) · `technical_service.runbook_url_template` · `technical_service.redmine_profile`

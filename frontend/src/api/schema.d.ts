@@ -4220,6 +4220,7 @@ export interface components {
             dashboard_rule?: string;
             runbook_url?: string;
             service_links?: string;
+            runbook_reason?: string;
             dashboard_skips?: string[];
         } & {
             [key: string]: unknown;
@@ -4292,6 +4293,12 @@ export interface components {
             blockers: number;
             warnings: number;
             ready: boolean;
+            on_call_contacts?: {
+                user_id: string;
+                name: string;
+                channels: string[];
+                recent_stream: boolean;
+            }[];
             production_ready: boolean;
             /** @description Identifies the exact set of blockers; empty when there are none. */
             blocker_fingerprint: string;
@@ -4502,13 +4509,13 @@ export interface components {
         };
         NotificationTarget: {
             /** @enum {string} */
-            type: "log" | "webhook" | "telegram" | "email" | "call" | "slack" | "mattermost" | "max";
+            type: "log" | "webhook" | "telegram" | "email" | "call" | "sms" | "slack" | "mattermost" | "max";
             target: string;
         };
         /** @description One notify/wait step of a personal notification policy (BETA-031). */
         PolicyStep: {
             /** @enum {string} */
-            channel: "telegram" | "email" | "webhook" | "call" | "log" | "max";
+            channel: "telegram" | "email" | "webhook" | "call" | "sms" | "log" | "max";
             target: string;
             wait_minutes: number;
         };
@@ -4758,6 +4765,8 @@ export interface components {
                     after_seconds?: number;
                     step?: number;
                 } | null;
+                runbook_url_template?: string;
+                redmine_profile?: string;
                 runbook_url?: string;
                 dashboard_url?: string;
             } | null;

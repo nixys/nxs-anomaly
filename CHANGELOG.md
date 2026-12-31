@@ -4,6 +4,21 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/), and the project follows
 [semantic versioning](https://semver.org/) since 1.0.0.
 
+## [1.20.0] — 2026-12-31
+
+### Added
+
+- CE and EE can snapshot a diagnostic URL per source episode from the normalized project and alertname. The integration editor supports a static fallback and a preview without Grafana.
+- Telegram responders can request Redmine tickets through team profiles. Manual requests and CREATE_ISSUE share a PostgreSQL ledger. Uncertain results are reconciled by marker. Existing profiles remain opt-in.
+- Telegram, Slack, Mattermost and MAX now identify actions with consistent icons. Telegram retains diagnostics and manual tickets after acknowledgement.
+- Zabbix event feedback, Asterisk DTMF acknowledgement, SMS.RU receipts, mobile presence, contact readiness and paging canaries. EE adds SMS budget controls, backup credentials and offline packaging.
+- Grafana OnCall OSS API export and comparison before cutover.
+
+### Upgrade
+
+- Back up PostgreSQL before migrations 0067–0070. Check credential and session references. Bootstrap only resets an existing account in explicit recovery mode.
+- Review outstanding legacy issue deliveries before enabling a Redmine profile. Keep the dispatch and message tables when rolling back. See GUIDE_DIAGNOSTICS.md.
+
 ## [1.19.0] — 2026-12-26
 
 ### Added

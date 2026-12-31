@@ -20,6 +20,7 @@ func TestIssueChannelDeliversViaTracker(t *testing.T) {
 			atomic.AddInt32(&hits, 1)
 		}
 		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(`{"issue":{"id":21}}`))
 	}))
 	defer srv.Close()
 

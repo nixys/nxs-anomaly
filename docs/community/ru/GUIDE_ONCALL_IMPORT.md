@@ -54,3 +54,18 @@ PLAN=$(jq -er .plan_id plan.json)
 ```sh
 ./oncall-check rollback mapping.json "$PLAN" <snapshot.json
 ```
+
+## Экспорт из API и сверка до переключения
+
+Для одной команды задайте ONCALL_TOKEN из защищённого хранилища и укажите корень HTTPS без /api/v1, постоянный псевдоним установки и ID команды. Нужен Python 3.11+. Используйте каталог с ограниченным доступом.
+
+```sh
+umask 077
+python3 scripts/oncall-export.py export https://oncall.example.org staging team >snapshot.json
+unset ONCALL_TOKEN
+./oncall-check <snapshot.json
+./oncall-check plan mapping.json <snapshot.json >plan.json
+python3 scripts/oncall-export.py compare snapshot.json plan.json mapping.json
+```
+
+Поддерживаются календарь с одной непрерывной ротацией, обычный webhook с маршрутом по умолчанию и уведомление участника или смены. При неподдерживаемых правилах экспорт блокируется. Проверьте перечень blocked, не применяйте неполный снимок. Сравнение проверяет покрытие следующих 30 суток по снимку, цели шагов и маршруты без оповещения. Сверьте результат с календарём исходной системы, особенно подмены. Сохраните план и результат compare вместе с протоколом apply и временем переключения. До завершения пилота оставьте доступным возврат на исходный webhook.

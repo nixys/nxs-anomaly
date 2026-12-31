@@ -162,7 +162,7 @@ func TestSanitizeNotificationPolicies(t *testing.T) {
 	}
 	// Bad channel rejected.
 	if _, err := sanitizeNotificationPolicies(map[string]any{
-		"default": []any{map[string]any{"channel": "sms"}},
+		"default": []any{map[string]any{"channel": "unsupported"}},
 	}, ChannelPolicy{}); err == nil {
 		t.Fatal("unsupported channel must be rejected")
 	}

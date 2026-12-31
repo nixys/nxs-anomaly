@@ -24,7 +24,7 @@ func sendTelegram(ctx context.Context, client *http.Client, chatID, text, token,
 	// Telegram API is a fixed public host — never apply the private-IP guard here.
 	// Keep RetryAfter, code and response all the way to retry scheduling and
 	// attempt history. The old two-string wrapper discarded these fields.
-	res := postWebhookGuarded(ctx, client, url, telegramMessageWithActions(chatID, text, groupID, shift, publicURL), ssrfGuardOf(false), nil)
+	res := postWebhookGuarded(ctx, client, url, telegramMessageWithActions(chatID, text, groupID, shift, publicURL), ssrfGuardOf(false), nil, shift.telegramReceipt(ctx, groupID))
 	res.ProviderStatus = "telegram_sendMessage"
 	return res
 }
@@ -44,11 +44,11 @@ type chatGroupAction struct {
 // are ordinary group commands, and what makes them undo is only where they are
 // offered — on the message a completed action left behind.
 var chatGroupActions = map[string]chatGroupAction{
-	"ack":       {command: "ack", label: "Acknowledge"},
-	"resolve":   {command: "resolve", label: "Resolve"},
-	"unack":     {command: "unack", label: "Undo acknowledge"},
-	"unresolve": {command: "unresolve", label: "Reopen"},
-	"show":      {command: "show", label: "Details"},
+	"ack":       {command: "ack", label: "✅ Acknowledge"},
+	"resolve":   {command: "resolve", label: "🟢 Resolve"},
+	"unack":     {command: "unack", label: "↩️ Undo acknowledge"},
+	"unresolve": {command: "unresolve", label: "🔄 Reopen"},
+	"show":      {command: "show", label: "ℹ️ Details"},
 }
 
 // silenceOptions are the durations offered as buttons, in minutes.
@@ -63,9 +63,9 @@ var silenceOptions = []int{60, 240, 480}
 // stored.
 func silenceLabel(minutes int) string {
 	if minutes%60 == 0 {
-		return fmt.Sprintf("Silence %dh", minutes/60)
+		return fmt.Sprintf("🔕 Silence %dh", minutes/60)
 	}
-	return fmt.Sprintf("Silence %dm", minutes)
+	return fmt.Sprintf("🔕 Silence %dm", minutes)
 }
 
 // bulkChatActions are the verbs `bulk` accepts. Kept next to the button builder
@@ -89,9 +89,12 @@ func telegramMessagePayload(chatID, text, groupID string) map[string]any {
 // telegramShiftOptions are the extras a shift-handover notice carries: it has no
 // alert group to act on, but it does have a schedule to answer questions about.
 type telegramShiftOptions struct {
-	dashboard, panel string
-	offerCheckin     bool
-	scheduleID       string
+	dashboard, panel, runbook, issue, issueURL, issueTitle string
+	acknowledged                                           bool
+	recipient, episode, destination                        string
+	ledger                                                 redmineLedger
+	offerCheckin                                           bool
+	scheduleID                                             string
 }
 
 // telegramMessageWithActions builds the sendMessage body and the keyboard that
@@ -111,10 +114,28 @@ func telegramMessageWithActions(chatID, text, groupID string, shift telegramShif
 	if groupID == "" {
 		rows = telegramShiftRows(shift)
 	} else {
-		rows = telegramGroupRows(groupID, publicURL)
+		rows = telegramGroupRows(groupID, "")
+		if shift.acknowledged && len(rows) > 0 {
+			rows[0] = telegramActionRow(groupID, "unack", "resolve")
+		}
+		var extra []any
+		if shift.issueURL != "" {
+			extra = append(extra, map[string]any{"text": shift.issueTitle, "url": shift.issueURL})
+		} else if shift.issue != "" && len(shift.issue)+6 <= telegramCallbackDataLimit {
+			extra = append(extra, map[string]any{"text": strDefault(shift.issueTitle, "📋 Создать задачу"), "callback_data": "issue:" + shift.issue})
+		}
+		if shift.runbook != "" {
+			extra = append(extra, map[string]any{"text": "🔍 Диагностика", "url": shift.runbook})
+		}
+		if len(extra) > 0 {
+			rows = append(rows, extra)
+		}
+		if btn := telegramGroupLinkButton(groupID, publicURL); btn != nil {
+			rows = append(rows, []any{btn})
+		}
 	}
 	var buttons []any
-	for _, item := range []struct{ label, url string }{{"Panel", shift.panel}, {"Dashboard", shift.dashboard}} {
+	for _, item := range []struct{ label, url string }{{"📈 Panel", shift.panel}, {"📊 Dashboard", shift.dashboard}} {
 		if item.url != "" && !hasRenderedLink(text, item.url) {
 			buttons = append(buttons, map[string]any{"text": item.label, "url": item.url})
 		}
@@ -139,11 +160,11 @@ func telegramShiftRows(shift telegramShiftOptions) []any {
 		return nil
 	}
 	rows := []any{[]any{
-		map[string]any{"text": "I am on duty", "callback_data": "duty:on"},
-		map[string]any{"text": "Take this shift", "callback_data": "duty:take"},
+		map[string]any{"text": "🟢 I am on duty", "callback_data": "duty:on"},
+		map[string]any{"text": "🤝 Take this shift", "callback_data": "duty:take"},
 	}}
 	if data := "oncall:" + shift.scheduleID; shift.scheduleID != "" && len(data) <= telegramCallbackDataLimit {
-		rows = append(rows, []any{map[string]any{"text": "Who is on call", "callback_data": data}})
+		rows = append(rows, []any{map[string]any{"text": "👤 Who is on call", "callback_data": data}})
 	}
 	return rows
 }
@@ -200,7 +221,7 @@ func telegramGroupLinkButton(groupID, publicURL string) map[string]any {
 	if url == "" {
 		return nil
 	}
-	return map[string]any{"text": "Open in nxs-anomaly", "url": url}
+	return map[string]any{"text": "🔗 Open in nxs-anomaly", "url": url}
 }
 
 // AlertGroupURL is where a person reads the whole group: its timeline, its
@@ -259,7 +280,7 @@ func slackActionElements(groupID, publicURL string) []any {
 	if url := AlertGroupURL(publicURL, groupID); url != "" {
 		elements = append(elements, map[string]any{
 			"type":      "button",
-			"text":      map[string]any{"type": "plain_text", "text": "Open in nxs-anomaly"},
+			"text":      map[string]any{"type": "plain_text", "text": "🔗 Open in nxs-anomaly"},
 			"action_id": "open_ui",
 			"url":       url,
 		})
@@ -331,7 +352,7 @@ func MattermostMessagePayload(text, groupID, publicURL, actionSecret string) map
 	if url := AlertGroupURL(publicURL, groupID); url != "" {
 		// Mattermost has no URL button: a link in the attachment title is how a
 		// post sends someone to a page without a callback.
-		attachment["title"] = "Open in nxs-anomaly"
+		attachment["title"] = "🔗 Open in nxs-anomaly"
 		attachment["title_link"] = url
 	}
 	payload["attachments"] = []any{attachment}
@@ -513,10 +534,10 @@ func telegramReplyPayload(chatID, text string, result map[string]any, publicURL 
 // things a responder opens it for, none of which needs an argument.
 func telegramStartRows() []any {
 	return []any{
-		[]any{map[string]any{"text": "My open alerts", "callback_data": "alerts:1"}},
+		[]any{map[string]any{"text": "🚨 My open alerts", "callback_data": "alerts:1"}},
 		[]any{
-			map[string]any{"text": "I am on duty", "callback_data": "duty:on"},
-			map[string]any{"text": "I am off duty", "callback_data": "duty:off"},
+			map[string]any{"text": "🟢 I am on duty", "callback_data": "duty:on"},
+			map[string]any{"text": "⚪ I am off duty", "callback_data": "duty:off"},
 		},
 	}
 }
@@ -538,7 +559,7 @@ func telegramListingRows(items []map[string]any, response map[string]any) []any 
 		}
 		rows = append(rows, []any{
 			map[string]any{"text": alertButtonLabel(item), "callback_data": open},
-			map[string]any{"text": "✓", "callback_data": ack},
+			map[string]any{"text": "✅", "callback_data": ack},
 		})
 	}
 	if len(rows) > 0 {
@@ -546,8 +567,8 @@ func telegramListingRows(items []map[string]any, response map[string]any) []any 
 		// the storm is visible: forty groups is where acting one at a time
 		// stops being possible.
 		rows = append(rows, []any{
-			map[string]any{"text": "Acknowledge all open", "callback_data": "bulk:ack"},
-			map[string]any{"text": "Silence all 1h", "callback_data": "bulk:silence:60"},
+			map[string]any{"text": "✅ Acknowledge all open", "callback_data": "bulk:ack"},
+			map[string]any{"text": "🔕 Silence all 1h", "callback_data": "bulk:silence:60"},
 		})
 	}
 	if nav := telegramPagerRow(utils.IntVal(response, "page"), utils.IntVal(response, "pages")); nav != nil {
@@ -561,7 +582,7 @@ func telegramListingRows(items []map[string]any, response map[string]any) []any 
 func alertButtonLabel(item map[string]any) string {
 	severity := strDefault(utils.StrVal(item, "severity"), "unknown")
 	title := strDefault(utils.StrVal(item, "title"), "alert")
-	return utils.TruncateRunes(fmt.Sprintf("[%s] %s", severity, title), 60)
+	return utils.TruncateRunes(fmt.Sprintf("ℹ️ [%s] %s", severity, title), 60)
 }
 
 // telegramPagerRow builds the previous/next row, or nil when everything fits on
@@ -574,12 +595,12 @@ func telegramPagerRow(page, pages int) []any {
 	var row []any
 	if page > 1 {
 		row = append(row, map[string]any{
-			"text": "‹ Previous", "callback_data": "alerts:" + strconv.Itoa(page-1),
+			"text": "⬅️ Previous", "callback_data": "alerts:" + strconv.Itoa(page-1),
 		})
 	}
 	if page < pages {
 		row = append(row, map[string]any{
-			"text": "Next ›", "callback_data": "alerts:" + strconv.Itoa(page+1),
+			"text": "➡️ Next", "callback_data": "alerts:" + strconv.Itoa(page+1),
 		})
 	}
 	return row

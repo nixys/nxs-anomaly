@@ -82,6 +82,18 @@ function renderPage(data: Record<string, unknown>) {
 beforeEach(() => { vi.clearAllMocks(); localStorage.clear(); localStorage.setItem('nxs-anomaly.locale', 'en-US'); });
 
 describe('ReadinessPage', () => {
+  it('distinguishes recent streams from the configured fallback', async () => {
+    renderPage(readiness({
+      on_call_contacts: [
+        { user_id: 'usr-1', name: 'Alex', channels: ['sms'], recent_stream: false },
+        { user_id: 'usr-2', name: 'Sam', channels: ['telegram', 'call'], recent_stream: true },
+      ],
+    }));
+    expect(await screen.findByText('No recent SSE')).toBeInTheDocument();
+    expect(screen.getByText('Recent SSE')).toBeInTheDocument();
+    expect(screen.getAllByText('Check fallback')).toHaveLength(1);
+  });
+
   it('renders each check with its detail', async () => {
     renderPage(
       readiness({

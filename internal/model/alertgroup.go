@@ -608,6 +608,7 @@ func (g AlertGroup) Unresolve(ts string, actor authz.Actor) error {
 	// was closed. Keeping the old episode would let this resolve overwrite the
 	// previous MTTR with the sum of both.
 	g.StartEpisode()
+	g.d.Extra["episode_started_at"] = ts
 	g.AppendLogBy(actor, "unresolved", "Alert group reopened by operator", nil)
 	return nil
 }
@@ -769,7 +770,9 @@ func (g AlertGroup) ResumeSilence(ts string, actor authz.Actor) bool {
 }
 
 // Replace all link fields together so a new episode cannot inherit a stale panel.
-var episodeLinkKeys = []string{"dashboard_url", "panel_url", "runbook_url", "dashboard_source", "dashboard_rule", "service_links"}
+func (g AlertGroup) SetEpisodeStart(ts string) { g.d.Extra["episode_started_at"] = ts }
+
+var episodeLinkKeys = []string{"redmine_action", "dashboard_url", "panel_url", "runbook_url", "dashboard_source", "dashboard_rule", "service_links"}
 
 func (g AlertGroup) SetEpisodeLinks(fields map[string]any) {
 	for _, key := range episodeLinkKeys {

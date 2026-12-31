@@ -234,7 +234,7 @@ HTTP timeouts и `NXS_ANOMALY_SESSION_TTL_SECONDS` минимум равен `1`
 
 | Переменная | Назначение |
 |---|---|
-| `NXS_ANOMALY_BOOTSTRAP_ADMIN_USERNAME` / `_PASSWORD` | Аварийный admin создаётся либо снова повышается при каждом запуске. Пароль каждый раз применяется заново; удалите обе переменные, когда появятся настоящие учётные записи |
+| `NXS_ANOMALY_BOOTSTRAP_ADMIN_USERNAME` / `_PASSWORD` | Создаёт администратора только для нового логина. Для явного восстановления задайте временно `NXS_ANOMALY_BOOTSTRAP_ADMIN_RESET=true`. Этот режим повышает роль, заменяет пароль и отзывает сеансы при каждом запуске. Сразу отключите его. |
 | `NXS_ANOMALY_API_KEYS` | `tok1:admin,tok2:viewer` — ключи с ролями `admin`, `editor`, `responder`, `manager`, `viewer`. Ключ без роли — viewer, а не admin. Ключи не дают доступа к финансовым отчётам |
 | `NXS_ANOMALY_API_KEY` | Один ключ admin для автоматизации |
 | `NXS_ANOMALY_SESSION_TTL_SECONDS` | `43200` — срок жизни браузерной сессии |
@@ -401,3 +401,5 @@ HTTP 429 включает общий период ожидания даже пр
 | `NXS_ANOMALY_MAX_WEBHOOK_SECRET` | API | Отдельный секрет подписки MAX. Без него кнопки отключены |
 
 [Примеры запросов и ограничения](API.md) · [Проверка результата](FEATURES.md)
+
+[Настройка дежурств](GUIDE_PAGING.md) · [Профили Redmine](GUIDE_DIAGNOSTICS.md)

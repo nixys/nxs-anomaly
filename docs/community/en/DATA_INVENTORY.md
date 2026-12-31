@@ -246,3 +246,7 @@ looks like a way to reach a person and is not one.
   shape — external PostgreSQL with TLS and PITR, tracing either off or inside
   the perimeter — but geography cannot be verified from a chart.
 - The procedure for responding to a data incident.
+
+[Diagnostics and manual Redmine tickets](GUIDE_DIAGNOSTICS.md) · `technical_service.runbook_url_template` · `technical_service.redmine_profile`
+
+nxs_mobile_presence records stream activity per user. nxs_sms_dispatch holds notification ID, route, receipt, status and cost. nxs_telegram_actions stores chat, message and recipient identifiers. nxs_redmine_dispatch stores the initiator and episode ticket binding. Define retention separately. Deleting active bindings breaks callbacks and duplicate prevention.

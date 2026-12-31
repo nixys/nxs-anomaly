@@ -41,6 +41,7 @@ func sendAsteriskCall(phone, message string, instances []asteriskInstance) (stat
 }
 
 type asteriskInstance struct {
+	ticket                                                                            string
 	host, username, secret, channel, context, exten, priority, callerID, variableName string
 	// dial, when set, opens the AMI socket through the configured SOCKS5 proxy.
 	// nil is the direct dial this has always done.
@@ -67,6 +68,10 @@ func sendAsteriskCallToInstance(inst asteriskInstance, phone, message string) (s
 		ch = strings.ReplaceAll(inst.channel, "{phone}", phone)
 	} else {
 		ch = strings.TrimSuffix(inst.channel, "/") + "/" + phone
+	}
+	ticketVar := ""
+	if inst.ticket != "" {
+		ticketVar = "\r\nVariable: NXS_TICKET=" + inst.ticket
 	}
 	message = strings.NewReplacer("\r", " ", "\n", " ").Replace(message)
 
@@ -97,7 +102,7 @@ func sendAsteriskCallToInstance(inst asteriskInstance, phone, message string) (s
 		"Priority: " + inst.priority,
 		"CallerID: " + inst.callerID,
 		"Async: true",
-		"Variable: " + inst.variableName + "=" + message,
+		"Variable: " + inst.variableName + "=" + message + ticketVar,
 		"",
 		"Action: Logoff",
 		"",

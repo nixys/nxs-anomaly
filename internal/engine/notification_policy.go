@@ -28,7 +28,7 @@ import (
 
 // policyChannels are the channels a personal policy step may name.
 var policyChannels = map[string]bool{
-	"max": true, "telegram": true, "email": true, "webhook": true, "call": true, "log": true,
+	"max": true, "telegram": true, "email": true, "webhook": true, "sms": true, "call": true, "log": true,
 }
 
 // policyStep is one step: notify Channel (Target overrides the user's profile
@@ -105,7 +105,7 @@ func resolveChannelTarget(user map[string]any, channel, explicit string) (string
 		if v := utils.StrVal(user, "telegram_id"); v != "" {
 			return v, true
 		}
-	case "call":
+	case "call", "sms":
 		if v := utils.StrVal(user, "phone"); v != "" {
 			return v, true
 		}

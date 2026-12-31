@@ -244,7 +244,13 @@ func ruleLinks(base *url.URL, org string, r map[string]any, labels map[string]st
 func dashboardLinks(integration, payload map[string]any, labels map[string]string, now time.Time) map[string]any {
 	result := map[string]any{}
 	service, _ := integration["technical_service"].(map[string]any)
-	book := utils.StrVal(service, "runbook_url")
+	book, reason := serviceRunbook(service, labels)
+	if reason != "" {
+		result["runbook_reason"] = reason
+	}
+	if step := manualRedmine(service, utils.StrVal(integration, "team_id")); step != nil {
+		result["redmine_action"] = redmineDestination(step)
+	}
 	if book != "" {
 		result["runbook_url"] = book
 	}
