@@ -82,6 +82,32 @@ function renderPage(data: Record<string, unknown>) {
 beforeEach(() => { vi.clearAllMocks(); localStorage.clear(); localStorage.setItem('nxs-anomaly.locale', 'en-US'); });
 
 describe('ReadinessPage', () => {
+  it('distinguishes measured zero from missing HA and delivery data', async () => {
+    renderPage(readiness({
+      replication: { connected: 2, streaming: 2, synchronous: 1, sync_waiters: 0, replay_bytes: 4096, flush_ms: null, full_visibility: true },
+      attempts_available: true,
+      channel_diagnostics: [
+        { channel: 'telegram', transport: 'configured', delivered: 8, failed: 2, skipped: 3, retries: 1, denied: 1, rate_limited: 0, p95_ms: 41 },
+        { channel: 'sms', transport: 'blocked', delivered: 0, failed: 0, skipped: 0, retries: 0, denied: 0, rate_limited: 0, p95_ms: null },
+      ],
+    }));
+    expect(await screen.findByText('PostgreSQL replication')).toBeVisible();
+    expect(screen.getByText('4,096')).toBeVisible();
+    expect(screen.getByText('80%')).toBeVisible();
+    expect(screen.getByText('Blocked by policy')).toBeVisible();
+    expect(screen.queryByText('0%')).not.toBeInTheDocument();
+    expect(get).toHaveBeenCalledWith('/api/v1/readiness', { diagnostics: true }, expect.anything());
+  });
+
+  it('does not present a failed diagnostics query as zero failures', async () => {
+    renderPage(readiness({
+      attempts_available: false,
+      channel_diagnostics: [{ channel: 'telegram', transport: 'missing', reason: 'Missing token' }],
+    }));
+    expect(await screen.findByText('Missing token')).toBeVisible();
+    expect(screen.getAllByText('Statistics unavailable')).toHaveLength(2);
+  });
+
   it('distinguishes recent streams from the configured fallback', async () => {
     renderPage(readiness({
       on_call_contacts: [

@@ -29,7 +29,7 @@ Create an integration, select its escalation chain and copy the keyed URL into t
 | [Voice calls through Asterisk AMI](GUIDE_ASTERISK.md) | Configure Asterisk AMI and its dialplan. The `call` channel calls the recipient's phone number. |
 | [Mobile pairing and push relay](GUIDE_MOBILE.md) | Pair a device to receive events over SSE. For push delivery, set `NXS_ANOMALY_MOBILE_PUSH_URL` to your push relay. [Mobile client](UI.md). |
 | [Outbound HTTP webhook](GUIDE_OUTBOUND.md) | Add a `TRIGGER_WEBHOOK` step to POST an Alertmanager-format payload. Add authentication headers if required. [Escalation steps](CONFIGURATION.md#every-step-type). |
-| [Redmine issue creation](GUIDE_REDMINE.md) · [Generic issue tracker endpoint](GUIDE_ISSUES.md) | A `CREATE_ISSUE` step opens an issue in a Redmine project. The generic handler posts JSON containing `subject` and `body` to the configured URL. Trackers with a different schema need an adapter. |
+| [Redmine](GUIDE_REDMINE.md) · [Jira Cloud, GitLab Issues, Yandex Tracker, YouTrack, Generic HTTP](GUIDE_ISSUES.md) | A `CREATE_ISSUE` step calls the tracker API or sends `subject` and `body` to a generic HTTP endpoint. |
 | [Forward terminal delivery failures](GUIDE_DEAD_LETTER.md) | Receive an event at a separate endpoint when delivery retries are exhausted. |
 
 Send a test alert and inspect its timeline and delivery attempts to verify the selected chain, channel and provider response. [Verify delivery](CONFIGURATION.md#test-alert-and-delivery-attempt).

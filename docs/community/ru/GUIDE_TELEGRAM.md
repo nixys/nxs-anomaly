@@ -69,6 +69,8 @@ curl --fail-with-body "https://api.telegram.org/bot$NXS_ANOMALY_TELEGRAM_BOT_TOK
 
 После подтверждения доступна ↩️ Undo acknowledge, после закрытия — 🔄 Reopen. Ссылка зависит от настройки публичного URL.
 
-📋 Создать задачу · 🔍 Диагностика · 📈 Panel · 📊 Dashboard
+📋 Create issue · 🔍 Runbooks · 📈 Panel · 📊 Dashboard
+
+В списке /alerts кнопки **Acknowledge all open** и **Silence all 1h** сначала показывают число доступных групп на всех страницах. Нажмите **Confirm** в течение двух минут. Если состав групп, эпизоды или их статусы изменились, откройте /alerts заново. Текстовая команда bulk выполняется сразу.
 
 [Диагностика и ручные задачи Redmine](GUIDE_DIAGNOSTICS.md)

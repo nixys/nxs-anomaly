@@ -79,8 +79,32 @@ func TestBotActionLabels(t *testing.T) {
 		}
 		msg := telegramMessageWithActions("1", "text", "g", o, "")
 		b, _ := json.Marshal(msg)
-		if strings.Contains(string(b), "issue:n") != (mask&1 != 0) || strings.Contains(string(b), "🔍 Диагностика") != (mask&2 != 0) || strings.Contains(string(b), "[]") {
+		if strings.Contains(string(b), "issue:n") != (mask&1 != 0) ||
+			strings.Contains(string(b), "📋 Create issue") != (mask&1 != 0) ||
+			strings.Contains(string(b), "🔍 Runbooks") != (mask&2 != 0) || strings.Contains(string(b), "[]") {
 			t.Fatal(string(b))
+		}
+	}
+}
+
+func TestTelegramIssueLabels(t *testing.T) {
+	for _, tc := range []struct {
+		status string
+		tapped bool
+		want   string
+	}{
+		{"", false, "Create issue"},
+		{"", true, "Creating…"},
+		{"sending", false, "Creating…"},
+		{"unknown", false, "Review required"},
+		{"forbidden", false, "Access denied"},
+		{"invalid", false, "Check fields"},
+		{"unavailable", false, "Redmine unavailable"},
+		{"created", false, "Redmine #42"},
+	} {
+		a := boundMessage{dispatch: store.RedmineDispatch{Status: tc.status, ID: 42}, tapped: tc.tapped}
+		if got, _ := a.issueStatus(); got != tc.want {
+			t.Errorf("status=%q tapped=%t: got %q, want %q", tc.status, tc.tapped, got, tc.want)
 		}
 	}
 }

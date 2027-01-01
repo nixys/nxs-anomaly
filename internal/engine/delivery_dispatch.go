@@ -95,11 +95,9 @@ func (e *Engine) deliverNotificationViaAdapter(ctx context.Context, ntf map[stri
 
 	case "slack", "mattermost":
 		text := renderNotificationText(ntf, payload, "")
-		groupID := utils.StrVal(payload, "alert_group_id")
-		body := SlackMessagePayload(text, groupID, e.deliveryCfg.PublicURL)
-		if channel == "mattermost" {
-			body = MattermostMessagePayload(text, groupID,
-				e.deliveryCfg.PublicURL, e.deliveryCfg.MattermostActionSecret)
+		body := e.webhookCard(channel, text, payload)
+		if res, ok := e.sendBotPost(ctx, channel, target, text, body, payload); ok {
+			return res
 		}
 		res := postWebhookGuarded(ctx, e.deliveryCfg.clientFor(channel), target,
 			body, e.deliveryCfg.ssrfGuardFor(channel), deliveryHeaders(nil, n.ID()))
@@ -112,7 +110,8 @@ func (e *Engine) deliverNotificationViaAdapter(ctx context.Context, ntf map[stri
 		text := appendServiceText(renderNotificationBody(ntf, payload, e.getNotificationTemplate(ctx, utils.StrVal(payload, "integration_id"), "telegram")), payload, true)
 		return e.sendTelegramOutcome(ctx, target, text,
 			utils.StrVal(payload, "alert_group_id"), telegramShiftOptions{
-				issue:       e.telegramIssueToken(n),
+				issue:  e.telegramIssueToken(n),
+				status: utils.StrVal(payload, "status"), original: text, posts: e.posts,
 				runbook:     utils.StrVal(payload, "runbook_url"),
 				episode:     utils.StrVal(payload, "episode_id"),
 				destination: utils.StrVal(payload, "redmine_action"),
@@ -172,17 +171,11 @@ func (e *Engine) deliverNotificationViaAdapter(ctx context.Context, ntf map[stri
 			payload["initiator"] = "legacy"
 			payload["body"] = utils.StrVal(payload, "body") + "\n\n" + marker
 		}
-		status, errMsg, providerResp := e.deliverIssue(ctx, payload)
+		out := e.deliverIssue(ctx, payload)
 		if action := utils.StrVal(payload, "telegram_action"); action != "" {
 			e.refreshIssueButton(ctx, action, payload)
 		}
-		if status == "delivered" {
-			return delivered(strDefault(providerResp, "issue"), 0, providerResp)
-		}
-		if status == deliverySkipped {
-			return skipped(skipBlockedDestination, errMsg)
-		}
-		return failed("issue", errMsg, 0, providerResp)
+		return out
 
 	case "mobile":
 		return e.deliverMobilePush(ctx, target, payload)
@@ -328,9 +321,23 @@ func (e *Engine) deliverChatops(ctx context.Context, ntf map[string]any, channel
 		return skipped(skipNotConfigured, "chatops channel "+utils.StrVal(channel, "name")+": "+err.Error())
 	}
 	text := renderNotificationText(ntf, payload, "")
-	proxyChannel := e.deliveryCfg.chatopsProxyChannel(utils.StrVal(channel, "platform"))
+	platform := utils.StrVal(channel, "platform")
+	body := map[string]any{"text": text}
+	if platform == "slack" || platform == "mattermost" {
+		if outcome, blocked := e.deliveryCfg.Channels.checkOutboundPolicy(platform, webhookURL); blocked {
+			return outcome
+		}
+		body = e.webhookCard(platform, text, payload)
+		if res, ok := e.sendBotPost(ctx, platform, webhookURL, text, body, payload); ok {
+			if res.Status == deliveryDelivered {
+				res.ProviderStatus = platform + "_chatops"
+			}
+			return res
+		}
+	}
+	proxyChannel := e.deliveryCfg.chatopsProxyChannel(platform)
 	res := postWebhookGuarded(ctx, e.deliveryCfg.clientFor(proxyChannel), webhookURL,
-		map[string]any{"text": text}, e.deliveryCfg.ssrfGuardFor(proxyChannel), deliveryHeaders(headers, model.WrapNotification(ntf).ID()))
+		body, e.deliveryCfg.ssrfGuardFor(proxyChannel), deliveryHeaders(headers, model.WrapNotification(ntf).ID()))
 	res.ProviderStatus = utils.StrVal(channel, "platform") + "_chatops"
 	return res
 }
@@ -433,6 +440,9 @@ func (e *Engine) executeCreateIssue(state *store.State, g model.AlertGroup, step
 	// One issue per group and tracker: a REPEAT of the chain must not file the
 	// same incident again.
 	issueKey := fmt.Sprintf("%s::issue:%s:create issue via %s", g.ID(), url, trackerType)
+	if nativeTracker(trackerType) {
+		issueKey = nativeIssueKey(g.ID(), g.EpisodeID(), step)
+	}
 	marker, initiator := "", "chain"
 	var binding store.TelegramAction
 	if trackerType == "redmine" && g.EpisodeID() != "" {
@@ -456,6 +466,11 @@ func (e *Engine) executeCreateIssue(state *store.State, g model.AlertGroup, step
 		"body":         body,
 		"url":          url,
 	}
+	for _, key := range []string{"jira_issue_type", "yandex_org_id", "yandex_cloud_org_id"} {
+		if v := utils.StrVal(step, key); v != "" {
+			issuePayload[key] = v
+		}
+	}
 	if binding.Action != "" {
 		issuePayload["telegram_action"] = binding.Action
 	}
@@ -469,18 +484,18 @@ func (e *Engine) executeCreateIssue(state *store.State, g model.AlertGroup, step
 // deliverIssue performs the tracker HTTP call for an "issue" channel notification
 // in the unlocked delivery stage. token_env is resolved here so the env secret
 // stays out of the persisted payload.
-func (e *Engine) deliverIssue(ctx context.Context, payload map[string]any) (status, errMsg, providerResp string) {
+func (e *Engine) deliverIssue(ctx context.Context, payload map[string]any) deliveryOutcome {
 	url := utils.StrVal(payload, "url")
 	// Same as chatops: the tracker URL comes off the escalation step, not off
 	// the notification target the dispatch pre-flight judged.
 	if ok, detail := e.deliveryCfg.Channels.DestinationAllowed(url); !ok {
-		return "failed", detail, ""
+		return failed("issue", detail, 0, "")
 	}
 	if err := checkWebhookURL(ctx, url, e.deliveryCfg.ssrfGuardFor("issue")); err != nil {
 		if isUnresolvedHost(err) {
-			return "failed", err.Error(), ""
+			return failed("issue", err.Error(), 0, "")
 		}
-		return deliverySkipped, err.Error(), ""
+		return skipped(skipBlockedDestination, err.Error())
 	}
 	token := utils.StrVal(payload, "token")
 	if token == "" {
@@ -489,21 +504,32 @@ func (e *Engine) deliverIssue(ctx context.Context, payload map[string]any) (stat
 		}
 	}
 	trackerType := strDefault(utils.StrVal(payload, "tracker_type"), "redmine")
+	if nativeTracker(trackerType) {
+		return createNativeIssue(ctx, e.deliveryCfg.clientFor("issue"), payload, token)
+	}
 	subject := utils.StrVal(payload, "subject")
 	body := utils.StrVal(payload, "body")
 	var st, errStr string
 	if trackerType == "redmine" {
 		if utils.StrVal(payload, "marker") != "" {
-			return e.dispatchRedmine(ctx, payload, token)
+			status, detail, result := e.dispatchRedmine(ctx, payload, token)
+			switch status {
+			case deliveryDelivered:
+				return delivered(strDefault(result, "issue"), 0, result)
+			case deliverySkipped:
+				return skipped(skipBlockedDestination, detail)
+			default:
+				return failed("issue", detail, 0, result)
+			}
 		}
 		st, _, errStr = createRedmineIssue(ctx, e.deliveryCfg.clientFor("issue"), url, token, utils.StrVal(payload, "project"), subject, body)
 	} else {
 		st, _, errStr = createGenericIssue(ctx, e.deliveryCfg.clientFor("issue"), url, token, subject, body)
 	}
 	if st == "created" {
-		return "delivered", "", trackerType + "_issue_created"
+		return delivered(trackerType+"_issue_created", 0, trackerType+"_issue_created")
 	}
-	return "failed", errStr, ""
+	return failed("issue", errStr, 0, "")
 }
 
 // sendDeadLetterEvent fires a non-blocking POST to DeadLetterWebhookURL when a

@@ -41,7 +41,7 @@ func (e *Engine) telegramIssueToken(n model.Notification) string {
 // Bind only to Telegram's actual receipt, including the numeric chat for aliases.
 func (o telegramShiftOptions) telegramReceipt(ctx context.Context, group string) func([]byte) {
 	return func(raw []byte) {
-		if o.ledger == nil || o.episode == "" || group == "" || o.issue == "" && o.runbook == "" {
+		if o.ledger == nil || o.episode == "" || group == "" {
 			return
 		}
 		var r struct {
@@ -65,13 +65,26 @@ func (o telegramShiftOptions) telegramReceipt(ctx context.Context, group string)
 		if err := o.ledger.BindTelegram(ctx, a); err != nil {
 			slog.Warn("telegram_action_binding_failed")
 		}
+		savePost(ctx, o.posts, store.ChatPost{Group: group, Episode: o.episode, Platform: "telegram", Room: a.Chat, Message: strconv.FormatInt(a.Message, 10), Body: o.original, Recipient: a.Recipient, Action: a.Action}, o.status, o.destination)
 	}
 }
 
 // Callback data alone is never authorization. Read the receipt before the
 // ChatOps transaction and recheck the episode under its group lock.
 func (e *Engine) TelegramCommand(ctx context.Context, chat string, message int64, data string) (context.Context, string, bool) {
-	cmd, ok := ParseTelegramCallbackData(data)
+	raw, episode, _ := strings.Cut(data, "~")
+	cmd, ok := ParseTelegramCallbackData(raw)
+	if parts := strings.Fields(cmd); ok && len(parts) > 1 {
+		switch parts[0] {
+		case "bulk":
+			if raw != "bulk:ack" && raw != "bulk:silence:60" {
+				return ctx, "", false
+			}
+			ctx = context.WithValue(ctx, telegramBulkKey{}, data)
+		case "ack", "resolve", "unack", "unresolve", "silence", "unsilence":
+			ctx = context.WithValue(ctx, buttonEpisodeKey{}, episode)
+		}
+	}
 	issue := strings.HasPrefix(data, "issue:")
 	if e.redmine == nil || message == 0 || chat == "" {
 		return ctx, cmd, ok && !issue
@@ -83,6 +96,10 @@ func (e *Engine) TelegramCommand(ctx context.Context, chat string, message int64
 	if a.Group == "" {
 		return ctx, cmd, ok && !issue
 	}
+	if episode != "" && episode != a.Episode {
+		return ctx, "", false
+	}
+	ctx = context.WithValue(ctx, buttonEpisodeKey{}, a.Episode)
 	b := boundMessage{TelegramAction: a, tapped: issue}
 	if issue {
 		if a.Action == "" || data != "issue:"+a.Action {
@@ -106,26 +123,26 @@ func (d boundMessage) issueStatus() (string, string) {
 			return fmt.Sprintf("Redmine #%d", d.dispatch.ID), fmt.Sprintf("%s/issues/%d", d.dispatch.Base, d.dispatch.ID)
 		}
 	case "unknown":
-		return "Требуется сверка", d.dispatch.Base + "/issues?status_id=*&description=" + url.QueryEscape("~"+issueMarker(d.Group, d.Episode, d.Destination))
+		return "Review required", d.dispatch.Base + "/issues?status_id=*&description=" + url.QueryEscape("~"+issueMarker(d.Group, d.Episode, d.Destination))
 	case "forbidden":
-		return "Доступ запрещён", ""
+		return "Access denied", ""
 	case "invalid":
-		return "Проверьте поля", ""
+		return "Check fields", ""
 	case "unavailable":
-		return "Redmine недоступен", ""
+		return "Redmine unavailable", ""
 	case "sending":
-		return "Создаётся", ""
+		return "Creating…", ""
 	}
 	if d.tapped {
-		return "Создаётся", ""
+		return "Creating…", ""
 	}
-	return "Создать задачу", ""
+	return "Create issue", ""
 }
 
 func (e *Engine) manualIssue(ctx context.Context, state *store.State, channel map[string]any, actor authz.Actor, args []string) (map[string]any, error) {
 	a, ok := ctx.Value(telegramActionKey{}).(boundMessage)
 	if !ok || !a.tapped || len(args) != 1 || args[0] != a.Group || actor.Kind != authz.KindUser || actor.ID == "" || a.Recipient != "" && actor.ID != a.Recipient {
-		return nil, errForbidden("linked Telegram user required")
+		return nil, errForbidden("linked chat user required")
 	}
 	g, err := getGroupOrError(state, a.Group)
 	if err != nil {
@@ -161,7 +178,7 @@ func (e *Engine) TelegramActionMarkup(ctx context.Context, response map[string]a
 	}
 	title, link := a.issueStatus()
 	o := telegramShiftOptions{
-		issue:      a.Action,
+		status: g.Status(), episode: a.Episode, issue: a.Action,
 		issueTitle: "📋 " + title, issueURL: link,
 		acknowledged: g.IsAcknowledged(),
 		runbook:      utils.StrVal(raw, "runbook_url"), panel: utils.StrVal(raw, "panel_url"), dashboard: utils.StrVal(raw, "dashboard_url"),

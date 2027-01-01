@@ -356,6 +356,18 @@ func (e *Engine) sanitizeStep(ctx context.Context, raw any, index int) (map[stri
 		step["token"] = utils.StrVal(m, "token")
 		step["token_env"] = utils.StrVal(m, "token_env")
 		step["project"] = utils.StrVal(m, "project")
+		if kind := utils.StrVal(step, "tracker_type"); nativeTracker(kind) {
+			switch kind {
+			case "jira":
+				step["jira_issue_type"] = utils.StrVal(m, "jira_issue_type")
+			case "yandex_tracker":
+				step["yandex_org_id"] = utils.StrVal(m, "yandex_org_id")
+				step["yandex_cloud_org_id"] = utils.StrVal(m, "yandex_cloud_org_id")
+			}
+			if err := validateNativeTracker(step); err != nil {
+				return nil, err
+			}
+		}
 		step["subject_template"] = strDefault(utils.StrVal(m, "subject_template"), "[{{ severity }}] {{ title }}")
 		step["body_template"] = strDefault(utils.StrVal(m, "body_template"), "Alert group: {{ group_id }}\n\nTitle: {{ title }}\nSeverity: {{ severity }}")
 

@@ -11,14 +11,28 @@ type mobileStreams interface {
 	MobileStreams(context.Context) (map[string]time.Time, error)
 }
 
+// Validate the configured override before resolving it. MAX accepts only a
+// linked account and rejects the resolved ID if passed as an override.
+func contactGap(user map[string]any, channel, target string, cfg DeliveryConfig) string {
+	if channel == "log" || !supportedNotificationTargets[channel] {
+		return "not a paging channel"
+	}
+	if cfg.Channels.validateTarget(channel, target) != nil {
+		return "target or channel refused by policy"
+	}
+	if gap := channelTransportGap(channel, cfg); gap != "" {
+		return gap
+	}
+	if address, ok := resolveChannelTarget(user, channel, target); !ok || address == "" {
+		return "missing address"
+	}
+	return ""
+}
+
 func contactChannels(user map[string]any, cfg DeliveryConfig) []string {
 	channels := map[string]bool{}
 	add := func(channel, target string) {
-		if channel == "log" || !supportedNotificationTargets[channel] || cfg.Channels.ChannelBlocked(channel) || channelTransportGap(channel, cfg) != "" {
-			return
-		}
-		address, ok := resolveChannelTarget(user, channel, target)
-		if !ok || address == "" || cfg.Channels.validateTarget(channel, address) != nil {
+		if contactGap(user, channel, target, cfg) != "" {
 			return
 		}
 		channels[channel] = true

@@ -105,13 +105,47 @@ func TestTelegramShowOpensWithoutActing(t *testing.T) {
 	}
 }
 
+func previewBulk(t *testing.T, srv *Server, action string) string {
+	t.Helper()
+	reply := tapPager(t, srv, 4242, action, 555)
+	rows := keyboardRows(t, reply)
+	data := rows[0].([]any)[0].(map[string]any)["callback_data"].(string)
+	if !strings.HasPrefix(data, action+"~") || len(data) > 64 {
+		t.Fatal(data)
+	}
+	return data
+}
+
+func TestTelegramBulkRejectsStaleConfirmation(t *testing.T) {
+	srv, st := alertsServer(t, 2)
+	seedTelegramUser(t, st, "usr-bob", "4242", string(authz.RoleResponder))
+	seedTelegramUser(t, st, "usr-jane", "4343", string(authz.RoleResponder))
+	token := previewBulk(t, srv, "bulk:ack")
+	tapPager(t, srv, 4343, token, 556)
+	tapPager(t, srv, 4242, "bulk:ack~1.expired", 556)
+	tapPager(t, srv, 4242, strings.Replace(token, "bulk:ack", "bulk:silence:60", 1), 556)
+	row := st.Row("alert_groups", "grp-00")
+	row["episode_id"] = "new-episode"
+	st.Seed("alert_groups", row)
+	tapPager(t, srv, 4242, token, 556)
+	for _, id := range []string{"grp-00", "grp-01"} {
+		if got := st.Row("alert_groups", id)["status"]; got != "open" {
+			t.Fatalf("invalid confirmation changed %s to %v", id, got)
+		}
+	}
+}
+
 // A storm is the case the per-group buttons cannot serve: forty groups from one
 // cluster failure, and a keyboard that acts on one at a time.
 func TestTelegramBulkAcknowledgesEveryOpenGroup(t *testing.T) {
 	srv, st := alertsServer(t, 3)
 	seedTelegramUser(t, st, "usr-bob", "4242", string(authz.RoleResponder))
 
-	reply := tapPager(t, srv, 4242, "bulk:ack", 555)
+	token := previewBulk(t, srv, "bulk:ack")
+	if got := st.Row("alert_groups", "grp-00")["status"]; got != "open" {
+		t.Fatal("preview changed an alert")
+	}
+	reply := tapPager(t, srv, 4242, token, 556)
 
 	for _, id := range []string{"grp-00", "grp-01", "grp-02"} {
 		if got := st.Row("alert_groups", id)["status"]; got != "acknowledged" {
@@ -127,7 +161,7 @@ func TestTelegramBulkSilenceUsesTheDurationOnTheButton(t *testing.T) {
 	srv, st := alertsServer(t, 2)
 	seedTelegramUser(t, st, "usr-bob", "4242", string(authz.RoleResponder))
 
-	tapPager(t, srv, 4242, "bulk:silence:60", 555)
+	tapPager(t, srv, 4242, previewBulk(t, srv, "bulk:silence:60"), 556)
 
 	for _, id := range []string{"grp-00", "grp-01"} {
 		if got := st.Row("alert_groups", id)["status"]; got != "silenced" {

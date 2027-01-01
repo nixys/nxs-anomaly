@@ -198,7 +198,35 @@ func TestRedminePostgresCallbackAndChain(t *testing.T) {
 		_, err := worker.PostChatopsDirectCommand(c, map[string]any{"command": cmd})
 		return err
 	}
+	// Slack, Mattermost and MAX must share the same reservation as Telegram
+	// and the escalation chain, even for simultaneous button taps.
+	target := ButtonTarget(g.ID(), g.EpisodeID()) + "~" + dest
+	e.deliveryCfg.PublicURL = "https://nxs.example"
+	e.deliveryCfg.MattermostActionSecret = "test"
+	p := notificationPayload(g, nil, "alert")
+	for _, platform := range []string{"slack", "mattermost", "max"} {
+		card := e.webhookCard(platform, "disk", p)
+		expected := target
+		if platform == "max" {
+			card = maxPayload("user", "disk", g.ID(), g.EpisodeID(), p)
+			expected = "issue~" + dest + ":" + g.ID() + ":" + g.EpisodeID() + ":user"
+		}
+		raw := utils.JSONDumps(card)
+		if !strings.Contains(raw, expected) || !strings.Contains(raw, "📋 Create issue") || !strings.Contains(raw, runbooksLabel) {
+			t.Fatal(raw)
+		}
+	}
 	var wg sync.WaitGroup
+	wg.Go(func() {
+		c, cmd, ok := e.ChatButton(scopedCtx(authz.RoleResponder, id), "issue", target)
+		if !ok {
+			t.Error("issue callback rejected")
+			return
+		}
+		if _, err := e.PostChatopsDirectCommand(c, map[string]any{"command": cmd}); err != nil {
+			t.Error(err)
+		}
+	})
 	for n := range 2 {
 		user := fmt.Sprintf("usr_%d", n)
 		err = e.redmine.BindTelegram(ctx, store.TelegramAction{Chat: name, Message: int64(n + 1), Action: user, Recipient: user, Group: g.ID(), Episode: g.EpisodeID(), Destination: dest})

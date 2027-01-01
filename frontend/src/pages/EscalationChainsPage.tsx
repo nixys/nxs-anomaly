@@ -594,15 +594,27 @@ function StepFields({
         />
       );
 
-    case 'CREATE_ISSUE':
+    case 'CREATE_ISSUE': {
+      const tracker = step.tracker_type || 'redmine';
+      const native = ['jira', 'gitlab', 'yandex_tracker', 'youtrack'].includes(tracker);
       return (
         <Stack gap="xs">
           <SimpleGrid className="nxs-field-grid" type="container" cols={{ base: 1, '32rem': 3 }}>
-            <TextInput
+            <Select
               label={t('chains.trackerType')}
-              placeholder="redmine"
-              value={step.tracker_type ?? ''}
-              onChange={(event) => onChange({ tracker_type: event.currentTarget.value })}
+              allowDeselect={false}
+              value={tracker}
+              data={[
+                { value: 'redmine', label: 'Redmine' },
+                { value: 'jira', label: 'Jira Cloud' },
+                { value: 'gitlab', label: 'GitLab Issues' },
+                { value: 'yandex_tracker', label: 'Yandex Tracker' },
+                { value: 'youtrack', label: 'YouTrack' },
+                { value: 'generic', label: 'Generic HTTP' },
+              ]}
+              onChange={(value) => {
+                if (value && value !== tracker) onChange({ tracker_type: value, token: '', token_env: '', url: '', project: '' });
+              }}
             />
             <TextInput
               label={t('chains.url')}
@@ -612,19 +624,50 @@ function StepFields({
             />
             <TextInput
               label={t('chains.project')}
+              required={native}
+              placeholder={{ jira: 'OPS', gitlab: 'team/project', yandex_tracker: 'QUEUE', youtrack: '0-42' }[tracker]}
               value={step.project ?? ''}
               onChange={(event) => onChange({ project: event.currentTarget.value })}
             />
           </SimpleGrid>
+          {tracker === 'yandex_tracker' && (
+            <SimpleGrid className="nxs-field-grid" type="container" cols={{ base: 1, '28rem': 2 }}>
+              <TextInput
+                label={t('chains.yandexOrg')}
+                disabled={Boolean(step.yandex_cloud_org_id)}
+                required={!step.yandex_cloud_org_id}
+                value={step.yandex_org_id ?? ''}
+                onChange={(event) => onChange({ yandex_org_id: event.currentTarget.value })}
+              />
+              <TextInput
+                label={t('chains.yandexCloudOrg')}
+                disabled={Boolean(step.yandex_org_id)}
+                required={!step.yandex_org_id}
+                value={step.yandex_cloud_org_id ?? ''}
+                onChange={(event) => onChange({ yandex_cloud_org_id: event.currentTarget.value })}
+              />
+            </SimpleGrid>
+          )}
           <SimpleGrid className="nxs-field-grid" type="container" cols={{ base: 1, '28rem': 2 }}>
-            <TextInput
-              label={t('chains.token')}
-              value={step.token ?? ''}
-              onChange={(event) => onChange({ token: event.currentTarget.value })}
-            />
+            {tracker === 'jira' && (
+              <TextInput
+                label={t('chains.jiraIssueType')}
+                placeholder="Task"
+                value={step.jira_issue_type ?? ''}
+                onChange={(event) => onChange({ jira_issue_type: event.currentTarget.value })}
+              />
+            )}
+            {!native && (
+              <TextInput
+                label={t('chains.token')}
+                value={step.token ?? ''}
+                onChange={(event) => onChange({ token: event.currentTarget.value })}
+              />
+            )}
             <TextInput
               label={t('chains.tokenEnv')}
-              description={t('chains.tokenEnvDescription')}
+              required={native}
+              description={tracker === 'jira' ? t('chains.jiraTokenEnv') : t('chains.tokenEnvDescription')}
               value={step.token_env ?? ''}
               onChange={(event) => onChange({ token_env: event.currentTarget.value })}
             />
@@ -645,6 +688,7 @@ function StepFields({
           />
         </Stack>
       );
+    }
 
     case 'REPEAT':
       return (

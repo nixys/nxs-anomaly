@@ -132,6 +132,8 @@ A version is the file name without its `.sql` extension:
 | `0068_sms` | SMS orders, receipts and costs in nxs_sms_dispatch with UTC monthly totals in nxs_sms_monthly. |
 | `0069_mobile_presence` | Last recorded user stream activity in nxs_mobile_presence. |
 | `0070_redmine` | Redmine dispatch and Telegram message bindings by episode. Retain both tables on rollback. |
+| `0071_chat_messages` | Bot message receipts by episode and pending edits. Retain the table on rollback. |
+| `0072_incident_correlations` | Versioned incident correlation decisions with evidence. Retain the table on rollback. |
 
 ## The connection to the store code
 

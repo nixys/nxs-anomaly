@@ -36,6 +36,7 @@ import {
   IconPlugConnected,
   IconShieldLock,
   IconSitemap,
+  IconTopologyStar3,
   IconSun,
   IconUsers,
   IconUsersGroup,
@@ -61,6 +62,7 @@ const NAV = [
   { to: '/', labelKey: 'nav.home', icon: IconHome, end: true, section: 'nav.sectionRespond' },
   { to: '/alert-groups', labelKey: 'nav.alertGroups', icon: IconAlertTriangle , section: 'nav.sectionRespond' },
   { to: '/alerts', labelKey: 'nav.alerts', icon: IconListDetails , section: 'nav.sectionRespond' },
+  { to: '/service-map', labelKey: 'nav.serviceMap', icon: IconTopologyStar3, userOnly: true, section: 'nav.sectionRespond' },
   { to: '/operations', labelKey: 'nav.operations', icon: IconReportAnalytics, section: 'nav.sectionRespond' },
   { to: '/users', labelKey: 'nav.users', icon: IconUsers , section: 'nav.sectionOnCall' },
   { to: '/teams', labelKey: 'nav.teams', icon: IconUsersGroup , section: 'nav.sectionOnCall' },
@@ -96,6 +98,7 @@ const NAV = [
   icon: typeof IconHome;
   end?: boolean;
   adminOnly?: boolean;
+  userOnly?: boolean;
   impactOnly?: boolean;
   gatedOnly?: boolean;
   reportsOnly?: boolean;
@@ -264,6 +267,7 @@ export function Shell() {
   const visibleNav = NAV.filter(
     (item) =>
       (!item.impactOnly || identity?.business_impact) &&
+      (!item.userOnly || identity?.kind === 'user') &&
       (!item.adminOnly || identity?.permissions.admin) &&
       (!item.gatedOnly || hasGatedFeatures) &&
       (!item.reportsOnly || hasReports),

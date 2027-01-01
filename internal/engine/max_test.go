@@ -35,11 +35,11 @@ func TestMaxButtons(t *testing.T) {
 		}
 		return &http.Response{StatusCode: 503, Body: io.NopCloser(strings.NewReader("private provider response"))}, nil
 	})}
-	out := sendMax(context.Background(), c, "secret", "123", "usr_1", "alert", "grp_1", "epd_1")
+	out := sendMax(context.Background(), c, "secret", "123", "usr_1", "alert", "grp_1", "epd_1", maxOptions{})
 	if out.Status != deliveryFailed || strings.Contains(out.Err, "private") {
 		t.Fatal(out)
 	}
-	if v := sendMax(t.Context(), c, "", "123", "usr_1", "test", "", ""); v.Status != deliverySkipped {
+	if v := sendMax(t.Context(), c, "", "123", "usr_1", "test", "", "", maxOptions{}); v.Status != deliverySkipped {
 		t.Fatal(v)
 	}
 }

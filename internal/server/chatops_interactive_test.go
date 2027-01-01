@@ -313,3 +313,46 @@ func TestMattermostButtonKeepsThePostWhenRefused(t *testing.T) {
 		t.Errorf("group status = %v, want it untouched", got)
 	}
 }
+
+func TestBotCallbacksOnlyChangeCurrentEpisode(t *testing.T) {
+	t.Setenv("NXS_ANOMALY_MAX_WEBHOOK_SECRET", "test")
+	t.Setenv("NXS_ANOMALY_MAX_BOT_TOKEN", "")
+	for _, platform := range []string{"slack", "mattermost", "telegram", "max"} {
+		t.Run(platform, func(t *testing.T) {
+			srv, st := interactiveServer(t, platform)
+			if platform == "telegram" {
+				srv, st = callbackServer(t)
+			}
+			st.Seed("users", map[string]any{"id": "u", "role": "responder", "max_id": "17", "telegram_id": "17"})
+			st.Seed("alert_groups", map[string]any{"id": "grp-1", "integration_id": "int-1", "status": "open", "episode_id": "current", "runbook_url": "https://git.example/ops"})
+			for _, ep := range []string{"old", "current"} {
+				target := "grp-1~" + ep
+				switch platform {
+				case "slack":
+					tapSlackButton(t, srv, "ack", target)
+				case "mattermost":
+					_, reply := tapMattermostButton(t, srv, "runbooks", target, mattermostSecret)
+					if (reply["ephemeral_text"] == "https://git.example/ops") != (ep == "current") {
+						t.Fatal(reply)
+					}
+					tapMattermostButton(t, srv, "ack", target, mattermostSecret)
+				case "telegram":
+					tapButton(t, srv, 17, "ack:"+target)
+				case "max":
+					body := fmt.Sprintf(`{"update_type":"message_callback","callback":{"callback_id":"%s","payload":"ack:grp-1:%s:u","user":{"user_id":17}}}`, ep, ep)
+					req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
+					req.Header.Set("X-Max-Bot-Api-Secret", "test")
+					w := httptest.NewRecorder()
+					srv.handleMax(w, req)
+					if (w.Code == 200) != (ep == "current") {
+						t.Fatalf("MAX %s status %d", ep, w.Code)
+					}
+				}
+				got := st.Row("alert_groups", "grp-1")["status"]
+				if (got == "acknowledged") != (ep == "current") {
+					t.Fatalf("%s changed group to %v", ep, got)
+				}
+			}
+		})
+	}
+}

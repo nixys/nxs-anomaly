@@ -260,3 +260,13 @@ Migrations run at startup. Watch the worker's `/ready` and the delivery metrics.
 Never roll the application back **past** a release whose migration has already
 run the contract phase and dropped the old columns. That is exactly the boundary
 the two-release rule protects.
+
+## Automated restore drill
+
+Run from the repository root on an isolated host with Go and Docker. Make sure `NXS_ANOMALY_TEST_DATABASE_URL` is unset. By default the script creates a disposable PostgreSQL container. It deletes test data to simulate a disaster. Never connect it to production.
+
+```bash
+NXS_ANOMALY_DRILL_REPORT=restore-drill.json bash tests/restore_drill.sh
+```
+
+Check the exit status and report. Compare `rto_seconds` with `rto_budget_seconds` and inspect `rollback_tested`. Recovery time includes import and startup through readiness. The drill also verifies a message binding and a pending edit. To validate an actual backup, separately restore it in an isolated environment with outbound delivery disabled.

@@ -16,6 +16,7 @@ import {
   SimpleGrid,
   Stack,
   Tabs,
+  TagsInput,
   Text,
   TextInput,
   Textarea,
@@ -183,6 +184,15 @@ function OverviewTab({ integration }: { integration: Integration }) {
                 onChange={(value) => {
                   if (value) setService({ ...service, criticality: value as typeof service.criticality });
                 }} />
+              <TagsInput
+                label={t('map.depends')}
+                description={t('map.dependencyHelp')}
+                disabled={!canEdit || Boolean(integration.provisioned_by)}
+                maxTags={32}
+                value={service.depends_on ?? []}
+                isDuplicate={(value, items) => items.includes(value.trim())}
+                onChange={(depends_on) => setService({ ...service, depends_on })}
+              />
               <TextInput label={t('group.coordRole')} placeholder="coordinator"
                 value={service.coordinator_role ?? ''}
                 onChange={(event) => setService({ ...service, coordinator_role: event.currentTarget.value })} />
@@ -840,6 +850,21 @@ function RouteComparison({ id, payload }: { id: string; payload: string }) {
         {result && (
           <>
             <Text size="sm">{[result.route_reason, result.route_id, result.chain_id].filter(Boolean).join(' · ')}</Text>
+            {!training && (['current', 'candidate'] as const).map((side) => {
+              const traces = result.samples.flatMap((sample) => sample[side] ? [sample[side]] : []);
+              if (!traces.length) return null;
+              const planned = traces.filter((events) => events.some((event) =>
+                ['channel_selected', 'policy_fallback'].includes(event.code))).length;
+              const gaps = traces.filter((events) => events.some((event) =>
+                ['unknown_user', 'channel_no_target', 'policy_step_no_target'].includes(event.code))).length;
+              return (
+                <Group key={side} gap="sm">
+                  <Text size="sm" fw={600}>{t(`simulation.${side}`)}</Text>
+                  <Text size="sm">{t('simulation.planned', { count: planned, total: traces.length })}</Text>
+                  {gaps > 0 && <Text size="sm" c="orange">{t('simulation.gaps', { count: gaps })}</Text>}
+                </Group>
+              );
+            })}
             <details><summary>{t('simulation.versions')}</summary><JsonBlock value={result.versions} /></details>
             {onlyChanges && (chain || failFirst) && !result.samples.some((s) => s.changed) && <Text>{t('simulation.same')}</Text>}
             {result.samples.filter((s) => !onlyChanges || !s.candidate || s.changed).map((sample) => (

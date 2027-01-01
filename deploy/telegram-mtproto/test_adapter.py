@@ -28,8 +28,8 @@ class AdapterTest(unittest.IsolatedAsyncioTestCase):
         action = {"method": "editMessageText", "chat_id": "-23", "message_id": 91,
                   "text": "new", "reply_markup": {"inline_keyboard": [
                       [{"text": "↩️ Undo acknowledge", "callback_data": "unack:grp"}],
-                      [{"text": "📋 Создать задачу", "callback_data": "issue:n1"},
-                       {"text": "🔍 Диагностика", "url": "https://git.example/Rule.md"}]]}}
+                      [{"text": "📋 Create issue", "callback_data": "issue:n1"},
+                       {"text": "🔍 Runbooks", "url": "https://git.example/Rule.md"}]]}}
         await deliver(client, data, {"answer": "Acknowledged", "action": action}, callback, "123/callback/1")
         callback.answer.assert_awaited_once_with("Acknowledged")
         client.edit_message.assert_awaited_once()
@@ -37,6 +37,8 @@ class AdapterTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(args.args, (-23, 91, "new"))
         rows = args.kwargs["buttons"]
         self.assertEqual(rows[0][0].type.data, b"unack:grp")
+        self.assertEqual(rows[1][0].text, "📋 Create issue")
+        self.assertEqual(rows[1][1].text, "🔍 Runbooks")
         self.assertEqual(rows[1][0].type.data, b"issue:n1")
         self.assertEqual(rows[1][1].type.url, "https://git.example/Rule.md")
 

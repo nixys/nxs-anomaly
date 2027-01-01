@@ -48,6 +48,7 @@ var chatGroupActions = map[string]chatGroupAction{
 	"resolve":   {command: "resolve", label: "🟢 Resolve"},
 	"unack":     {command: "unack", label: "↩️ Undo acknowledge"},
 	"unresolve": {command: "unresolve", label: "🔄 Reopen"},
+	"unsilence": {command: "unsilence", label: "🔔 Resume"},
 	"show":      {command: "show", label: "ℹ️ Details"},
 }
 
@@ -89,6 +90,8 @@ func telegramMessagePayload(chatID, text, groupID string) map[string]any {
 // telegramShiftOptions are the extras a shift-handover notice carries: it has no
 // alert group to act on, but it does have a schedule to answer questions about.
 type telegramShiftOptions struct {
+	posts                                                  chatPosts
+	status, original                                       string
 	dashboard, panel, runbook, issue, issueURL, issueTitle string
 	acknowledged                                           bool
 	recipient, episode, destination                        string
@@ -114,18 +117,22 @@ func telegramMessageWithActions(chatID, text, groupID string, shift telegramShif
 	if groupID == "" {
 		rows = telegramShiftRows(shift)
 	} else {
-		rows = telegramGroupRows(groupID, "")
+		target := ButtonTarget(groupID, shift.episode)
+		rows = telegramGroupRows(target, "")
 		if shift.acknowledged && len(rows) > 0 {
-			rows[0] = telegramActionRow(groupID, "unack", "resolve")
+			rows[0] = telegramActionRow(target, "unack", "resolve")
+		}
+		if shift.status == "silenced" && len(rows) > 1 {
+			rows[1] = telegramActionRow(target, "unsilence")
 		}
 		var extra []any
 		if shift.issueURL != "" {
 			extra = append(extra, map[string]any{"text": shift.issueTitle, "url": shift.issueURL})
 		} else if shift.issue != "" && len(shift.issue)+6 <= telegramCallbackDataLimit {
-			extra = append(extra, map[string]any{"text": strDefault(shift.issueTitle, "📋 Создать задачу"), "callback_data": "issue:" + shift.issue})
+			extra = append(extra, map[string]any{"text": strDefault(shift.issueTitle, "📋 Create issue"), "callback_data": "issue:" + shift.issue})
 		}
 		if shift.runbook != "" {
-			extra = append(extra, map[string]any{"text": "🔍 Диагностика", "url": shift.runbook})
+			extra = append(extra, map[string]any{"text": runbooksLabel, "url": shift.runbook})
 		}
 		if len(extra) > 0 {
 			rows = append(rows, extra)
@@ -244,48 +251,7 @@ func AlertGroupURL(publicURL, groupID string) string {
 // and a client that cannot render blocks will show, and losing it would mean an
 // alert that reads as empty on a phone lock screen.
 func SlackMessagePayload(text, groupID, publicURL string) map[string]any {
-	payload := map[string]any{"text": text}
-	if groupID == "" {
-		return payload
-	}
-	payload["blocks"] = []any{
-		map[string]any{"type": "section", "text": map[string]any{"type": "mrkdwn", "text": text}},
-		map[string]any{"type": "actions", "elements": slackActionElements(groupID, publicURL)},
-	}
-	return payload
-}
-
-// slackActionElements are the buttons on a Slack alert: the two verdicts, the
-// silence durations, and — when this deployment knows its own address — a link
-// out to the group's page. The link is a plain URL button, so tapping it never
-// reaches this service.
-func slackActionElements(groupID, publicURL string) []any {
-	var elements []any
-	for _, action := range []string{"ack", "resolve"} {
-		elements = append(elements, map[string]any{
-			"type":      "button",
-			"text":      map[string]any{"type": "plain_text", "text": chatGroupActions[action].label},
-			"action_id": action,
-			"value":     groupID,
-		})
-	}
-	for _, minutes := range silenceOptions {
-		elements = append(elements, map[string]any{
-			"type":      "button",
-			"text":      map[string]any{"type": "plain_text", "text": silenceLabel(minutes)},
-			"action_id": fmt.Sprintf("silence:%d", minutes),
-			"value":     groupID,
-		})
-	}
-	if url := AlertGroupURL(publicURL, groupID); url != "" {
-		elements = append(elements, map[string]any{
-			"type":      "button",
-			"text":      map[string]any{"type": "plain_text", "text": "🔗 Open in nxs-anomaly"},
-			"action_id": "open_ui",
-			"url":       url,
-		})
-	}
-	return elements
+	return chatCard("slack", text, groupID, "", "", "", "", publicURL, "")
 }
 
 // SlackSettledPayload rewrites an alert message once one of its buttons has
@@ -333,30 +299,7 @@ func settledText(originalText, verdict string) string {
 // callback with. Without either, the alert still goes out — plain. A button that
 // posts to a URL nobody answers is worse than no button.
 func MattermostMessagePayload(text, groupID, publicURL, actionSecret string) map[string]any {
-	payload := map[string]any{"text": text}
-	if groupID == "" || publicURL == "" || actionSecret == "" {
-		return payload
-	}
-	var actions []any
-	for _, action := range []string{"ack", "resolve"} {
-		actions = append(actions, mattermostAction(action, chatGroupActions[action].label, groupID, publicURL, actionSecret))
-	}
-	for _, minutes := range silenceOptions {
-		actions = append(actions,
-			mattermostAction(fmt.Sprintf("silence:%d", minutes), silenceLabel(minutes), groupID, publicURL, actionSecret))
-	}
-	// The attachment carries the buttons and nothing else. It used to repeat the
-	// alert text, which Mattermost renders in addition to the message rather
-	// than instead of it — so every actionable post showed the incident twice.
-	attachment := map[string]any{"actions": actions}
-	if url := AlertGroupURL(publicURL, groupID); url != "" {
-		// Mattermost has no URL button: a link in the attachment title is how a
-		// post sends someone to a page without a callback.
-		attachment["title"] = "🔗 Open in nxs-anomaly"
-		attachment["title_link"] = url
-	}
-	payload["attachments"] = []any{attachment}
-	return payload
+	return chatCard("mattermost", text, groupID, "", "", "", "", publicURL, actionSecret)
 }
 
 // mattermostAction builds one interactive button. The secret rides in the
@@ -508,10 +451,17 @@ func telegramReplyPayload(chatID, text string, result map[string]any, publicURL 
 	if response == nil {
 		return telegramMessagePayload(chatID, text, "")
 	}
+	if confirmation := utils.StrVal(response, "bulk_confirmation"); confirmation != "" && len(confirmation) <= telegramCallbackDataLimit {
+		payload := telegramMessagePayload(chatID, text, "")
+		payload["reply_markup"] = map[string]any{"inline_keyboard": []any{[]any{
+			map[string]any{"text": "Confirm", "callback_data": confirmation},
+		}}}
+		return payload
+	}
 	// A card is about one group, so it carries that group's own keyboard.
 	if card, ok := response["alert_group_card"].(map[string]any); ok {
 		return telegramMessageWithActions(chatID, text, utils.StrVal(card, "id"),
-			telegramShiftOptions{}, publicURL)
+			telegramShiftOptions{episode: utils.StrVal(card, "episode_id"), runbook: utils.StrVal(card, "runbook_url")}, publicURL)
 	}
 	rawItems, isListing := response["alerts_page"]
 	if !isListing {
@@ -553,7 +503,7 @@ func telegramListingRows(items []map[string]any, response map[string]any) []any 
 	for _, item := range items {
 		id := utils.StrVal(item, "id")
 		open := "show:" + id
-		ack := "ack:" + id
+		ack := "ack:" + ButtonTarget(id, utils.StrVal(item, "episode_id"))
 		if len(open) > telegramCallbackDataLimit || len(ack) > telegramCallbackDataLimit {
 			continue
 		}

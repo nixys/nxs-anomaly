@@ -27,6 +27,7 @@ type Metrics struct {
 	requestDuration          *prometheus.HistogramVec // labeled by handler category
 	requestsTotal            *prometheus.CounterVec   // labeled by handler category + status code
 	panicsRecovered          prometheus.Counter
+	ingestTransaction        *prometheus.HistogramVec
 	ingestDuration           *prometheus.HistogramVec // labeled by source (Item 5)
 	deliveryErrorsByProvider *prometheus.CounterVec   // labeled by provider/channel
 	deliveryDuration         *prometheus.HistogramVec // per-provider call latency, labeled by channel
@@ -203,6 +204,11 @@ func newMetrics() *Metrics {
 		Name: "nxs_anomaly_http_panics_recovered_total",
 		Help: "Total HTTP handler panics recovered by the recovery middleware.",
 	})
+	ingestTransaction := prometheus.NewHistogramVec(prometheus.HistogramOpts{
+		Name:    "nxs_anomaly_ingest_transaction_seconds",
+		Help:    "Latency of PostgreSQL transaction phases during HTTP ingest.",
+		Buckets: []float64{0.0005, 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10},
+	}, []string{"phase"})
 	ingestDuration := prometheus.NewHistogramVec(prometheus.HistogramOpts{
 		Name:    "nxs_anomaly_ingest_duration_seconds",
 		Help:    "Ingest handler latency in seconds by source.",
@@ -282,6 +288,7 @@ func newMetrics() *Metrics {
 		requestDuration,
 		requestsTotal,
 		panicsRecovered,
+		ingestTransaction,
 		ingestDuration,
 		deliveryErrorsByProvider,
 		deliveryDuration,
@@ -314,6 +321,7 @@ func newMetrics() *Metrics {
 		requestDuration:          requestDuration,
 		requestsTotal:            requestsTotal,
 		panicsRecovered:          panicsRecovered,
+		ingestTransaction:        ingestTransaction,
 		ingestDuration:           ingestDuration,
 		deliveryErrorsByProvider: deliveryErrorsByProvider,
 		deliveryDuration:         deliveryDuration,
@@ -508,4 +516,10 @@ func (m *Metrics) IncWorkerPanic(stage string) {
 }
 func (m *Metrics) incIngestError(source string) {
 	m.ingestErrors.WithLabelValues(source).Inc()
+}
+
+func (m *Metrics) observeIngestTransaction(pool, work, commit time.Duration) {
+	m.ingestTransaction.WithLabelValues("pool").Observe(pool.Seconds())
+	m.ingestTransaction.WithLabelValues("work").Observe(work.Seconds())
+	m.ingestTransaction.WithLabelValues("commit").Observe(commit.Seconds())
 }

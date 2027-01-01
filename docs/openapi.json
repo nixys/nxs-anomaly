@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "nxs-anomaly native API",
-    "version": "1.20.0",
+    "version": "1.21.0",
     "description": "The native /api/v1 contract for nxs-anomaly (API, worker, frontend). This is the authoritative contract; the former Grafana OnCall plugin compatibility API has been removed. The core payloads — user, team, schedule, escalation chain, integration, alert group, alert, notification, delivery attempt — are modelled field by field, with `required` reflecting exactly the keys the engine writes unconditionally; every one still allows additional properties because the underlying storage is JSONB. Remaining resources use the open `Entity` schema. Drift between this document and the router is gated by internal/server/openapi_contract_test.go, and the frontend compiles against types generated from this file (frontend/src/api/schema.d.ts).",
     "license": {
       "name": "Apache-2.0"
@@ -761,6 +761,120 @@
         "responses": {
           "200": {
             "$ref": "#/components/responses/ChatOpsMessageList"
+          }
+        }
+      }
+    },
+    "/api/v1/redmine/reviews": {
+      "get": {
+        "tags": [
+          "observability"
+        ],
+        "summary": "List uncertain Redmine operations (unscoped administrator)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Offset"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Pending operations, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items",
+                    "more"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "marker",
+                          "group_id",
+                          "episode",
+                          "project",
+                          "updated",
+                          "delivery"
+                        ],
+                        "properties": {
+                          "marker": {
+                            "type": "string"
+                          },
+                          "group_id": {
+                            "type": "string"
+                          },
+                          "episode": {
+                            "type": "string"
+                          },
+                          "project": {
+                            "type": "string"
+                          },
+                          "updated": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "delivery": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "more": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/v1/redmine/reviews/{id}": {
+      "post": {
+        "tags": [
+          "observability"
+        ],
+        "summary": "Queue a lookup by original marker without creating an issue (unscoped administrator)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Review queued",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "queued"
+                  ],
+                  "properties": {
+                    "queued": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
           }
         }
       }
@@ -1686,6 +1800,17 @@
           "readiness"
         ],
         "summary": "Can this installation actually page someone? (BETA-051)",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "diagnostics",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            },
+            "description": "Include replication and 24-hour channel diagnostics for unrestricted administrators."
+          }
+        ],
         "responses": {
           "200": {
             "$ref": "#/components/responses/Readiness"
@@ -3441,6 +3566,14 @@
             }
           },
           {
+            "name": "map",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Load service dependencies and correlations between active team incidents."
+          },
+          {
             "name": "pairs",
             "in": "query",
             "schema": {
@@ -3455,39 +3588,46 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "required": [
-                    "items"
-                  ],
-                  "properties": {
-                    "items": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/Incident"
-                      }
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ServiceMapResult"
                     },
-                    "reviews": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/IncidentReview"
+                    {
+                      "type": "object",
+                      "required": [
+                        "items"
+                      ],
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Incident"
+                          }
+                        },
+                        "reviews": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/IncidentReview"
+                          }
+                        },
+                        "reminders": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "pairs": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/IncidentPair"
+                          }
+                        },
+                        "pair_version": {
+                          "type": "string"
+                        }
                       }
-                    },
-                    "reminders": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      }
-                    },
-                    "pairs": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/IncidentPair"
-                      }
-                    },
-                    "pair_version": {
-                      "type": "string"
                     }
-                  }
+                  ]
                 }
               }
             }
@@ -3550,6 +3690,9 @@
                       "pair_accept",
                       "pair_reject",
                       "pair_undo",
+                      "correlation_accept",
+                      "correlation_reject",
+                      "correlation_unlink",
                       "step_done",
                       "step_retry"
                     ]
@@ -3633,6 +3776,13 @@
                       "complete",
                       "reopen"
                     ]
+                  },
+                  "related_id": {
+                    "type": "string"
+                  },
+                  "token": {
+                    "type": "string",
+                    "description": "Current correlation proposal version"
                   },
                   "pair_version": {
                     "type": "string"
@@ -5384,6 +5534,110 @@
           "ready": {
             "type": "boolean"
           },
+          "replication": {
+            "type": "object",
+            "required": [
+              "connected",
+              "streaming",
+              "synchronous",
+              "replay_bytes",
+              "flush_ms",
+              "sync_waiters",
+              "full_visibility"
+            ],
+            "properties": {
+              "connected": {
+                "type": "integer"
+              },
+              "streaming": {
+                "type": "integer"
+              },
+              "synchronous": {
+                "type": "integer"
+              },
+              "replay_bytes": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "flush_ms": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "sync_waiters": {
+                "type": "integer"
+              },
+              "full_visibility": {
+                "type": "boolean"
+              }
+            }
+          },
+          "attempts_available": {
+            "type": "boolean",
+            "description": "When false, ignore attempt counters. Transport configuration remains available."
+          },
+          "channel_diagnostics": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "channel",
+                "transport",
+                "delivered",
+                "failed",
+                "skipped",
+                "retries",
+                "denied",
+                "rate_limited",
+                "p95_ms"
+              ],
+              "properties": {
+                "channel": {
+                  "type": "string"
+                },
+                "transport": {
+                  "type": "string",
+                  "enum": [
+                    "configured",
+                    "blocked",
+                    "invalid_proxy",
+                    "missing",
+                    "per_target"
+                  ]
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "delivered": {
+                  "type": "integer"
+                },
+                "failed": {
+                  "type": "integer"
+                },
+                "skipped": {
+                  "type": "integer"
+                },
+                "retries": {
+                  "type": "integer"
+                },
+                "denied": {
+                  "type": "integer"
+                },
+                "rate_limited": {
+                  "type": "integer"
+                },
+                "p95_ms": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
           "on_call_contacts": {
             "type": "array",
             "items": {
@@ -6702,7 +6956,20 @@
             "type": "string"
           },
           "tracker_type": {
-            "type": "string"
+            "type": "string",
+            "description": "redmine (default), generic, jira, gitlab, yandex_tracker or youtrack"
+          },
+          "jira_issue_type": {
+            "type": "string",
+            "description": "Jira Cloud issue type name, defaults to Task"
+          },
+          "yandex_org_id": {
+            "type": "string",
+            "description": "Yandex 360 organization ID, mutually exclusive with yandex_cloud_org_id"
+          },
+          "yandex_cloud_org_id": {
+            "type": "string",
+            "description": "Yandex Identity Hub organization ID"
           },
           "url": {
             "type": "string"
@@ -7132,6 +7399,17 @@
                     "maximum": 1000
                   }
                 }
+              },
+              "depends_on": {
+                "type": "array",
+                "uniqueItems": true,
+                "maxItems": 32,
+                "items": {
+                  "type": "string",
+                  "maxLength": 200,
+                  "minLength": 1
+                },
+                "description": "Names of direct upstream services in this team, up to 200 UTF-8 bytes each"
               },
               "runbook_url_template": {
                 "type": "string",
@@ -8873,9 +9151,174 @@
           }
         }
       },
+      "ServiceMapResult": {
+        "type": "object",
+        "required": [
+          "nodes",
+          "edges",
+          "incidents",
+          "relations",
+          "clusters"
+        ],
+        "properties": {
+          "nodes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "name",
+                "incidents",
+                "integrations"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "incidents": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "integrations": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "edges": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "from",
+                "to",
+                "source"
+              ],
+              "properties": {
+                "from": {
+                  "type": "string"
+                },
+                "to": {
+                  "type": "string"
+                },
+                "source": {
+                  "type": "string",
+                  "enum": [
+                    "configured",
+                    "impact",
+                    "label"
+                  ]
+                }
+              }
+            }
+          },
+          "incidents": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "title",
+                "status",
+                "revision",
+                "services"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "revision": {
+                  "type": "integer"
+                },
+                "services": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "relations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "from",
+                "to",
+                "score",
+                "seconds",
+                "basis",
+                "status",
+                "token"
+              ],
+              "properties": {
+                "from": {
+                  "type": "string"
+                },
+                "to": {
+                  "type": "string"
+                },
+                "score": {
+                  "type": "integer"
+                },
+                "seconds": {
+                  "type": "integer"
+                },
+                "basis": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "suggested",
+                    "accepted",
+                    "rejected"
+                  ]
+                },
+                "token": {
+                  "type": "string"
+                },
+                "upstream": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "clusters": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
       "IncidentResult": {
         "type": "object",
         "properties": {
+          "ok": {
+            "type": "boolean"
+          },
           "incident": {
             "$ref": "#/components/schemas/Incident"
           },

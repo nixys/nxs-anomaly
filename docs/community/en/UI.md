@@ -4,6 +4,17 @@ The web panel calls the management API under `/api/v1` through the frontend
 reverse proxy. Configure the upstream API and authentication before exposing it;
 the frontend container does not replace server-side authorisation.
 
+## Service map
+
+1. Configure two integrations in one test team with technical services named `Payments` and `PostgreSQL`. Add PostgreSQL to the dependencies of Payments. Names are case-sensitive.
+2. Create two separate incidents and attach the current episode of each service to its incident. For this test, start the episodes within one minute of each other in the same environment.
+3. Open Service map from the menu or an incident. Find Payments and select its node. Check that PostgreSQL appears as a dependency. Pan and zoom to navigate large maps.
+4. Review the interval and evidence. A direct dependency and start times within one minute give 60 points before label matches. Use the score to prioritize investigation. Verify the cause using logs and metrics from both services.
+5. Choose Link incidents or Reject. Give a reason for rejection. Unlink and Undo rejection return the pair for reassessment. Read-only viewers cannot record decisions.
+
+Clusters can include unconfirmed suggestions. A rejection also prevents grouping the pair through a third service. Each incident keeps its own escalation. If a suggestion is missing, check the team, current episodes, start times and [correlation rules](API.md). Refresh before retrying if another operator changed the data.
+
+
 ## Home overview
 
 Home polls `/api/v1/overview` every 15 seconds. Open and acknowledged incident

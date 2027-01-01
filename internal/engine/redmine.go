@@ -161,9 +161,15 @@ func (e *Engine) dispatchRedmine(ctx context.Context, p map[string]any, token st
 	if e.redmine == nil || d.Marker != issueMarker(d.Group, d.Episode, redmineDestination(p)) {
 		return deliverySkipped, "invalid Redmine binding", ""
 	}
-	first, err := e.redmine.ClaimRedmine(ctx, d)
-	if err != nil {
-		return "failed", "Redmine reservation unavailable", ""
+	// A review must never reserve or create a ticket, even if a restore
+	// removed the original reservation while the notification was queued.
+	var first bool
+	var err error
+	if !utils.BoolVal(p, "reconcile_only", false) {
+		first, err = e.redmine.ClaimRedmine(ctx, d)
+		if err != nil {
+			return "failed", "Redmine reservation unavailable", ""
+		}
 	}
 	client := e.deliveryCfg.clientFor("issue")
 	var status string

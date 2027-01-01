@@ -1,6 +1,7 @@
 import { MantineProvider } from '@mantine/core';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NotificationsPage } from './NotificationsPage';
@@ -10,11 +11,16 @@ import { NotificationsPage } from './NotificationsPage';
 // failed; that distinction is worth nothing if the page renders them alike.
 
 const get = vi.fn();
+const post = vi.fn();
+let admin = false;
+vi.mock('../auth/AuthProvider', () => ({
+  useOptionalAuth: () => ({ identity: { permissions: { admin }, team_scoped: false } }),
+}));
 
 vi.mock('../api/client', () => ({
   api: {
     get: (...args: unknown[]) => get(...args),
-    post: vi.fn(),
+    post: (...args: unknown[]) => post(...args),
     put: vi.fn(),
     patch: vi.fn(),
     delete: vi.fn(),
@@ -44,6 +50,12 @@ function notification(id: string, overrides: Record<string, unknown> = {}) {
 
 function renderPage(items: ReturnType<typeof notification>[], entries: string[] = ['/notifications']) {
   get.mockImplementation((path: string) => {
+    if (path === '/api/v1/redmine/reviews') {
+      return Promise.resolve({ items: post.mock.calls.length ? [] : [{
+        marker: 'nxs-123', group_id: 'g1', episode: 'ep1', project: 'ops',
+        updated: '2027-01-02T10:00:00Z', delivery: 'failed',
+      }], more: false });
+    }
     if (path.startsWith('/api/v1/notifications')) {
       return Promise.resolve({ items, total: items.length });
     }
@@ -67,9 +79,25 @@ function renderPage(items: ReturnType<typeof notification>[], entries: string[] 
   );
 }
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => { admin = false; vi.clearAllMocks(); });
 
 describe('NotificationsPage', () => {
+  it('lets an administrator queue a lookup by marker and refreshes the list', async () => {
+    admin = true;
+    post.mockResolvedValue({ queued: true });
+    renderPage([]);
+    await userEvent.click(screen.getByText('Redmine reconciliation'));
+    expect(await screen.findByText('nxs-123')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Find matching issue' }));
+    expect(post).toHaveBeenCalledWith('/api/v1/redmine/reviews/nxs-123');
+    expect(await screen.findByText('No pending reviews on this page.')).toBeInTheDocument();
+  });
+
+  it('hides the global review queue for non-administrators', () => {
+    renderPage([]);
+    expect(screen.queryByText('Redmine reconciliation')).toBeNull();
+  });
+
   it('shows the channel and target a notification went to', async () => {
     renderPage([notification('n1')]);
 

@@ -15,6 +15,7 @@ import { AlertGroupDetailPage } from './pages/AlertGroupDetailPage';
 // were notified about. Everything below is configuration and review, reached by
 // a deliberate click on a laptop, so it is fetched when first opened — which
 // keeps the initial download to what a responder needs on a phone.
+const ServiceMapPage = lazy(() => import('./pages/ServiceMapPage'));
 const OperationsPage = lazy(() => import('./pages/OperationsPage'));
 const AlertsPage = lazy(() =>
   import('./pages/AlertsPage').then((m) => ({ default: m.AlertsPage })),
@@ -110,6 +111,7 @@ export function App() {
   return (
     <Routes>
       <Route element={<Shell />}>
+        <Route path="service-map" element={<Deferred><ServiceMapPage /></Deferred>} />
         <Route path="operations" element={<Deferred><OperationsPage /></Deferred>} />
         <Route index element={<HomePage />} />
         <Route path="alert-groups" element={<AlertGroupsPage />} />

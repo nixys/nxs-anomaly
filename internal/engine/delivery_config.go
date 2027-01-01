@@ -6,6 +6,7 @@ import (
 	"math"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -80,6 +81,7 @@ type DeliveryConfig struct {
 	// sign them, so the secret travelling in the button's context is the only
 	// credential the request carries.
 	MattermostActionSecret string
+	mattermostPostsURL     string
 	DeadLetterWebhookURL   string
 	// BlockPrivateWebhooks, when true, rejects outbound webhook/issue requests
 	// whose host resolves to a private, loopback, or link-local address (SSRF guard).
@@ -324,6 +326,7 @@ func DeliveryConfigFromEnv() DeliveryConfig {
 		HTTPClient:              newDeliveryHTTPClientWithPolicy(timeout, blockedIPPolicy(blockPrivate, exempt), channels),
 		NotifyOnResolve:         os.Getenv("NXS_ANOMALY_NOTIFY_ON_RESOLVE") == "true",
 		PublicURL:               strings.TrimSpace(os.Getenv("NXS_ANOMALY_PUBLIC_URL")),
+		mattermostPostsURL:      mattermostPostsURL(os.Getenv("NXS_ANOMALY_MATTERMOST_URL")),
 		MattermostActionSecret:  strings.TrimSpace(os.Getenv("NXS_ANOMALY_MATTERMOST_ACTION_SECRET")),
 		DeadLetterWebhookURL:    os.Getenv("NXS_ANOMALY_DEAD_LETTER_WEBHOOK_URL"),
 		BlockPrivateWebhooks:    blockPrivate,
@@ -446,4 +449,13 @@ func loadAsteriskInstances(dial func(network, addr string) (net.Conn, error)) []
 		instances[i].dial = dial
 	}
 	return instances
+}
+
+func mattermostPostsURL(raw string) string {
+	base, err := url.Parse(raw)
+	if err != nil || base.Scheme != "https" || base.Hostname() == "" || base.User != nil ||
+		base.RawQuery != "" || base.ForceQuery || base.Fragment != "" {
+		return ""
+	}
+	return base.JoinPath("api/v4/posts").String()
 }

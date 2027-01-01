@@ -123,11 +123,13 @@ var advisoryLock = map[string]int64{
 
 // Engine is the OnCall business logic engine.
 type Engine struct {
-	redmine    redmineLedger
-	sms        smsLedger
-	streams    mobileStreams
-	bootstrap  bootstrapStore
-	ingestWake struct {
+	redmine     redmineLedger
+	diagnostics diagnosticsStore
+	posts       chatPosts
+	sms         smsLedger
+	streams     mobileStreams
+	bootstrap   bootstrapStore
+	ingestWake  struct {
 		sync.Mutex
 		running, pending bool
 	}
@@ -244,6 +246,8 @@ func New(s store.PostgreSQLStore) *Engine {
 	cache := newRefCache()
 	bootstrap, _ := s.(bootstrapStore)
 	redmine, _ := s.(redmineLedger)
+	diagnostics, _ := s.(diagnosticsStore)
+	posts, _ := s.(chatPosts)
 	sms, _ := s.(smsLedger)
 	streams, _ := s.(mobileStreams)
 	impactDB, _ := s.(store.ImpactStore)
@@ -257,6 +261,7 @@ func New(s store.PostgreSQLStore) *Engine {
 	cfg.warnClaimTimeoutRisk()
 	cfg.proxies.logStartup()
 	return &Engine{
+		diagnostics: diagnostics, posts: posts,
 		redmine: redmine, sms: sms, streams: streams, bootstrap: bootstrap,
 		shadow:      shadowFromEnv(),
 		impactStore: impactDB,

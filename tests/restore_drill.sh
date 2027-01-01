@@ -101,7 +101,8 @@ if [ -z "${NXS_ANOMALY_TEST_DATABASE_URL:-}" ]; then
 fi
 
 echo "== 1/6 seed a complete alert flow (migrations run on store open) =="
-go test -tags restoredrill -count=1 -run TestRestoreDrillSeed ./tests/ -v 2>&1 | grep -E "seeded|PASS|FAIL|ok" || true
+go test -tags restoredrill -count=1 -run '^TestRestoreDrillSeed$' ./tests/ -v | tee "${WORK_DIR}/seed.log"
+grep -q '^--- PASS: TestRestoreDrillSeed ' "${WORK_DIR}/seed.log"
 
 echo "== 2/6 backup (pg_dump) — this timestamp is the recovery point (RPO) =="
 RPO_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -117,7 +118,8 @@ IMPORT_DONE=$(date +%s)
 echo "   database import finished in $((IMPORT_DONE - RESTORE_START))s (NOT the RTO — the service is still down)"
 
 echo "== 4/6 verify survived data + working alert flow on the restored database =="
-if ! go test -tags restoredrill -count=1 -run TestRestoreDrillVerify ./tests/ -v 2>&1 | grep -E "restore verified|PASS|FAIL|ok"; then
+go test -tags restoredrill -count=1 -run '^TestRestoreDrillVerify$' ./tests/ -v | tee "${WORK_DIR}/verify.log"
+if ! grep -q '^--- PASS: TestRestoreDrillVerify ' "${WORK_DIR}/verify.log"; then
   echo "DRILL FAILED: verification did not pass"
   exit 1
 fi

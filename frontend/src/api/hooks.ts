@@ -518,10 +518,10 @@ export function useHealth() {
  * cached hard: the setup wizard is watched while things are being configured,
  * and a stale "not ready" is the one answer that makes people stop trusting it.
  */
-export function useReadiness() {
+export function useReadiness(diagnostics = false) {
   return useQuery<Readiness>({
-    queryKey: ['readiness'],
-    queryFn: ({ signal }) => api.get<Readiness>('/api/v1/readiness', undefined, signal),
+    queryKey: ['readiness', diagnostics],
+    queryFn: ({ signal }) => api.get<Readiness>('/api/v1/readiness', diagnostics ? { diagnostics } : undefined, signal),
     refetchInterval: 30_000,
   });
 }

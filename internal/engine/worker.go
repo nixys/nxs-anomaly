@@ -155,6 +155,9 @@ func (e *Engine) RunWorkerCycle(ctx context.Context) (map[string]any, error) {
 		return nil, err
 	}
 	stage("deliveries", s)
+	s = time.Now()
+	e.syncChatPosts(ctx)
+	stage("chat_edits", s)
 
 	s = time.Now()
 	retried, err := e.ProcessNotificationRetries(ctx)

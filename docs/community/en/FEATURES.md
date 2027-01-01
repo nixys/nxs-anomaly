@@ -4,6 +4,16 @@
 
 Check the edition and available capabilities with `GET /api/v1/capabilities`. The user’s role and team membership also determine access. Use the documentation from the tag matching your image. Unreleased entries in the changelog describe the development branch.
 
+## Investigation and on-call readiness
+
+| Task | Where to verify the result |
+|---|---|
+| Find a shared dependency | Select a node on the [service map](UI.md) and review the [correlation evidence](API.md). |
+| Create a ticket | Use [Create issue in chat](GUIDE_DIAGNOSTICS.md) for Redmine or an [escalation step](GUIDE_ISSUES.md) for your tracker. |
+| Verify a route | Compare delivery plans in the integration. Check for gaps in recipient coverage and send a test alert to a test team. |
+| Prepare for a shift | Check [delivery quality and replication](GUIDE_PAGING.md), then review the [restore drill](BACKUP_RESTORE.md) report. |
+
+
 ## From installation to the first notification
 
 | Task | Steps and verification |

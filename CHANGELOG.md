@@ -4,6 +4,25 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/), and the project follows
 [semantic versioning](https://semver.org/) since 1.0.0.
 
+## [1.21.0] — 2027-01-02
+
+### Added
+
+- Community and Enterprise now include an interactive service map. Configure named dependencies on integrations and review incident clusters based on topology, episode timing and labels. Operators can link incidents, reject suggestions and undo decisions with an audit trail.
+- Responders can create Redmine issues from MAX, Slack and Mattermost as well as Telegram. Administrators can reconcile uncertain deliveries in Notifications. Escalation chains now support Jira Cloud, GitLab Issues, Yandex Tracker and YouTrack.
+- Readiness shows channel delivery quality and PostgreSQL replication health. Prometheus exposes ingestion transaction timings. Routing previews summarize planned notifications and missing recipients.
+- Scheduled GitLab pipelines now run the restore drill. Recovery checks include pending chat edits.
+
+### Changed
+
+- All four bots use English buttons including Runbooks. Actions check the current episode. Workers can update delivered messages across channels when provider receipts are available.
+
+### Upgrade from 1.20.0
+
+- Back up PostgreSQL and apply migrations 0071 and 0072. Include original chat text and correlation decisions in backup access controls.
+- Use fresh messages after reopening an alert. Configure bot credentials and room mappings for Slack and Mattermost edits. Existing unmapped webhooks continue delivering notifications.
+- Test the service map with two incidents in one team. Correlation leaves alert status, escalation and paging unchanged.
+
 ## [1.20.0] — 2026-12-31
 
 ### Added

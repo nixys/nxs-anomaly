@@ -69,6 +69,8 @@ The Telethon adapter connects out through a FakeTLS MTProxy. It receives message
 
 After acknowledgement use ↩️ Undo acknowledge. After resolution use 🔄 Reopen. The group link requires a public URL.
 
-📋 Создать задачу · 🔍 Диагностика · 📈 Panel · 📊 Dashboard
+📋 Create issue · 🔍 Runbooks · 📈 Panel · 📊 Dashboard
+
+In /alerts, **Acknowledge all open** and **Silence all 1h** first show how many groups you can act on across all pages. Tap **Confirm** within two minutes. If the set of groups, their episodes or their statuses change, open /alerts again. Typed bulk commands run immediately.
 
 [Diagnostics and manual Redmine tickets](GUIDE_DIAGNOSTICS.md)

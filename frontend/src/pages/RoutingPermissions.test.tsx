@@ -86,6 +86,18 @@ describe('routing permissions match the administrative API', () => {
   });
 });
 
+it('saves direct dependencies in the integration service card', async () => {
+  role = 'editor';
+  put.mockResolvedValue(integration);
+  renderPage('/integrations/i1');
+  await userEvent.click(await screen.findByRole('checkbox', { name: 'Technical service' }));
+  await userEvent.type(screen.getByRole('combobox', { name: 'Depends on' }), 'PostgreSQL{Enter}Redis{Enter}');
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(put).toHaveBeenCalledWith('/api/v1/integrations/i1', expect.objectContaining({
+    technical_service: expect.objectContaining({ depends_on: ['PostgreSQL', 'Redis'] }),
+  })));
+});
+
 describe('handover ownership', () => {
   it('lets an editor assign a team to an existing integration', async () => {
     role = 'editor';
@@ -135,6 +147,8 @@ describe('saved route comparison', () => {
     await userEvent.click(fail);
     await userEvent.click(screen.getByRole('button', { name: 'Compare' }));
     expect(await screen.findByText(/simulated_failure/)).toBeInTheDocument();
+    expect(screen.getByText('Samples with planned notifications · 1 / 1')).toBeInTheDocument();
+    expect(screen.getByText('Samples with planned notifications · 0 / 1')).toBeInTheDocument();
     expect(post).toHaveBeenCalledWith('/api/v1/routes/simulate/i1', expect.objectContaining({ fail_first: true }));
     await userEvent.click(fail);
     expect(screen.queryByText(/simulated_failure/)).toBeNull();
