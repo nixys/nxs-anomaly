@@ -1,0 +1,73 @@
+.nxs-map {
+  --map-up: #147c80;
+  --map-down: #b06009;
+  --map-cycle: #8154c8;
+  --map-incident: #bc304b;
+  --map-base: #8092a7;
+  min-width: 0;
+  background: var(--nxs-surface);
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-md);
+}
+[data-mantine-color-scheme='dark'] .nxs-map {
+  --map-up: #71d5cc;
+  --map-down: #ffba68;
+  --map-cycle: #be9dfc;
+  --map-incident: #ff8394;
+  --map-base: #8398ac;
+}
+.nxs-map-view {
+  display: flex;
+  height: clamp(350px, 52vh, 640px);
+  overflow: auto;
+  border-block: 1px solid var(--mantine-color-default-border);
+  background: radial-gradient(circle, color-mix(in srgb, var(--map-base) 28%, transparent) 1px, transparent 1px) var(--nxs-canvas);
+  background-size: 18px 18px;
+  cursor: grab;
+  user-select: none;
+}
+.nxs-map-view:active { cursor: grabbing; }
+.nxs-map-node {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 7px;
+  position: absolute;
+  padding-inline: 12px;
+  border: 1px solid var(--map-border, var(--mantine-color-default-border));
+  border-radius: 10px;
+  background: var(--nxs-surface);
+  color: var(--mantine-color-text);
+  font: inherit;
+  text-align: left;
+  box-shadow: 0 2px 6px #1018280d;
+  cursor: pointer;
+}
+.nxs-map-node[data-tone='up'] { --map-border: var(--map-up); }
+.nxs-map-node[data-tone='down'] { --map-border: var(--map-down); }
+.nxs-map-node[data-tone='cycle'] { --map-border: var(--map-cycle); }
+.nxs-map-node[data-tone='other'] { color: var(--mantine-color-dimmed); border-style: dashed; }
+.nxs-map-node:hover, .nxs-map-node:focus-visible { --map-border: var(--mantine-color-anchor); }
+.nxs-map-node[data-tone='selected'] {
+  --map-border: var(--map-up);
+  background: color-mix(in srgb, var(--map-up) 12%, var(--nxs-surface));
+  box-shadow: 0 0 0 1px var(--map-up), 0 0 0 5px color-mix(in srgb, var(--map-up) 12%, transparent);
+}
+.nxs-map-node strong { width: 100%; font-size: 14px; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.nxs-map-node span, .nxs-map-node b, .nxs-map-key span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--mantine-color-dimmed);
+  font-variant-numeric: tabular-nums;
+}
+.nxs-map-node span { width: 100%; }
+.nxs-map-node b {
+  margin-left: auto;
+  border-radius: 5px;
+  padding: 1px 5px;
+  color: var(--map-incident);
+  background-color: color-mix(in srgb, var(--map-incident) 12%, transparent);
+}
+.nxs-map-key i { width: 9px; height: 9px; border-radius: 50%; }

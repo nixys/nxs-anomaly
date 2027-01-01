@@ -42,7 +42,7 @@ func (srv *Server) routeAPI(w http.ResponseWriter, r *http.Request) {
 	case path == "/api/v1/incidents" && (method == "GET" || method == "POST"):
 		w.Header().Set("Cache-Control", "private, no-store")
 		q := r.URL.Query()
-		p := map[string]any{"team_id": q.Get("team_id"), "id": q.Get("id"), "pairs": q.Get("pairs"), "reviews": q.Get("reviews"), "review_revision": parseIntParam(q.Get("review_revision"), 0), "offset": parseIntParam(q.Get("offset"), 0)}
+		p := map[string]any{"team_id": q.Get("team_id"), "id": q.Get("id"), "map": q.Get("map"), "pairs": q.Get("pairs"), "reviews": q.Get("reviews"), "review_revision": parseIntParam(q.Get("review_revision"), 0), "offset": parseIntParam(q.Get("offset"), 0)}
 		if method == "POST" {
 			var ok bool
 			p, ok = readJSON(w, r)
@@ -568,6 +568,13 @@ func (srv *Server) routeAPI(w http.ResponseWriter, r *http.Request) {
 		v, err := eng.SilenceGroup(ctx, segment(path, 3), durationMin)
 		writeResult(w, http.StatusOK, v, err)
 
+	case method == http.MethodGet && path == "/api/v1/redmine/reviews":
+		v, err := eng.RedmineReviews(ctx, pageParams(r))
+		writeResult(w, http.StatusOK, v, err)
+	case method == http.MethodPost && strings.HasPrefix(path, "/api/v1/redmine/reviews/") && pathDepth(path, "/api/v1/redmine/reviews/") == 1:
+		err := eng.QueueRedmineReview(ctx, lastSegment(path))
+		writeResult(w, http.StatusAccepted, map[string]any{"queued": true}, err)
+
 	// Alerts, notifications, history
 	case method == http.MethodGet && path == "/api/v1/alerts":
 		v, err := eng.ListCollectionPage(ctx, "alerts", pageParams(r))
@@ -657,7 +664,11 @@ func (srv *Server) routeAPI(w http.ResponseWriter, r *http.Request) {
 
 	// Setup readiness (BETA-051)
 	case method == http.MethodGet && path == "/api/v1/readiness":
-		v, err := eng.Readiness(ctx)
+		read := eng.Readiness
+		if r.URL.Query().Get("diagnostics") == "true" {
+			read = eng.ReadinessDiagnostics
+		}
+		v, err := read(ctx)
 		writeResult(w, http.StatusOK, v, err)
 	case method == http.MethodPost && path == "/api/v1/readiness/acknowledge":
 		body, ok := readJSON(w, r)

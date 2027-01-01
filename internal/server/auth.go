@@ -278,7 +278,7 @@ func fnv1a(s string) uint32 {
 func requiredAction(method, path string) authz.Action {
 	switch {
 	// The audit trail names who did what; reading it is an administrative act.
-	case hasPrefixPath(path, "/api/v1/audit"):
+	case hasPrefixPath(path, "/api/v1/audit"), hasPrefixPath(path, "/api/v1/redmine/reviews"):
 		return authz.ActionAdmin
 	case (path == "/api/v1/operations" || path == "/api/v1/handovers" || path == "/api/v1/incidents") && method == http.MethodPost:
 		return authz.ActionRespond

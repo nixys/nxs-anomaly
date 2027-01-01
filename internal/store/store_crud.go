@@ -163,6 +163,9 @@ func (s *pgStore) updateCollections(ctx context.Context, loads []LoadSpec, saveC
 	}
 	committing := time.Now()
 	err = tx.Commit(ctx)
+	if observe, ok := ctx.Value(ingestTimingKey{}).(func(time.Duration, time.Duration, time.Duration)); ok {
+		observe(acquired.Sub(started), committing.Sub(acquired), time.Since(committing))
+	}
 	if elapsed := time.Since(started); elapsed >= 100*time.Millisecond && ctx.Value(ingestGroupKey{}) != nil {
 		slog.Info("slow_ingest_transaction", "pool_ms", acquired.Sub(started).Milliseconds(), "work_ms", committing.Sub(acquired).Milliseconds(), "commit_ms", time.Since(committing).Milliseconds(), "ok", err == nil)
 	}
@@ -191,6 +194,14 @@ func lockedRows(saveCollections []string) map[string]bool {
 		locked[col] = true
 	}
 	return locked
+}
+
+type ingestTimingKey struct{}
+
+// WithIngestTiming observes pool acquisition, work and commit separately on
+// ingest transactions, including those below the slow transaction log threshold.
+func WithIngestTiming(ctx context.Context, observe func(time.Duration, time.Duration, time.Duration)) context.Context {
+	return context.WithValue(ctx, ingestTimingKey{}, observe)
 }
 
 type ingestGroupKey struct{}

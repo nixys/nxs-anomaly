@@ -31,7 +31,7 @@
 | [Звонки через Asterisk AMI](GUIDE_ASTERISK.md) | Настройте Asterisk AMI и dialplan. Канал `call` инициирует звонок на номер получателя. |
 | [Мобильный клиент и push-шлюз](GUIDE_MOBILE.md) | Привяжите устройство для получения событий через SSE. Для push-уведомлений задайте адрес своего шлюза в `NXS_ANOMALY_MOBILE_PUSH_URL`. [Мобильный клиент](UI.md). |
 | [Исходящий HTTP webhook](GUIDE_OUTBOUND.md) | Шаг `TRIGGER_WEBHOOK` отправляет POST в формате Alertmanager. При необходимости задайте заголовки авторизации. [Шаги эскалации](CONFIGURATION.md#все-типы-шагов). |
-| [Создание задач в Redmine](GUIDE_REDMINE.md) · [Универсальный HTTP-приёмник задач](GUIDE_ISSUES.md) | Шаг `CREATE_ISSUE` создаёт задачу в проекте Redmine. Универсальный обработчик отправляет JSON с полями `subject` и `body` на указанный URL. Для трекера с другой схемой понадобится адаптер. |
+| [Redmine](GUIDE_REDMINE.md) · [Jira Cloud, GitLab Issues, Yandex Tracker, YouTrack, Generic HTTP](GUIDE_ISSUES.md) | Шаг `CREATE_ISSUE` создаёт задачу через API трекера или передаёт поля `subject` и `body` HTTP-адаптеру. |
 | [Оповещение об окончательных сбоях доставки](GUIDE_DEAD_LETTER.md) | Отдельный webhook получает событие после исчерпания попыток доставки. |
 
 Для проверки отправьте тестовый алерт и откройте историю попыток доставки. Там видны выбранная цепочка, канал и ответ провайдера. [Проверка доставки](CONFIGURATION.md#тестовый-алерт-и-попытка-доставки).

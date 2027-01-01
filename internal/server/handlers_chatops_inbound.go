@@ -171,7 +171,11 @@ func (srv *Server) handleSlackInteractive(w http.ResponseWriter, r *http.Request
 		return
 	}
 	action := interaction.Actions[0]
-	command, ok := engine.ChatActionCommand(action.ActionID, action.Value)
+	if action.ActionID == "runbooks" || action.ActionID == "open_ui" {
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+	ctx, command, ok := srv.eng.ChatButton(r.Context(), action.ActionID, action.Value)
 	if !ok {
 		slog.Warn("chatops_action_unknown", "platform", "slack", "action", action.ActionID)
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -180,9 +184,9 @@ func (srv *Server) handleSlackInteractive(w http.ResponseWriter, r *http.Request
 		})
 		return
 	}
-	out := srv.runChatopsCommand(r.Context(), "slack", interaction.Channel.ID, interaction.User.Name,
+	out := srv.runChatopsCommand(ctx, "slack", interaction.Channel.ID, interaction.User.Name,
 		interaction.User.ID, command, slackSharedChat(interaction.Channel.Name))
-	if out.err != nil {
+	if out.err != nil || out.status != http.StatusOK || action.ActionID == "issue" {
 		// A refusal changes nothing, so the message keeps its buttons and only
 		// the person who tapped is told why.
 		writeJSON(w, http.StatusOK, map[string]any{"replace_original": false, "text": out.text})
@@ -232,13 +236,17 @@ func (srv *Server) handleMattermostAction(w http.ResponseWriter, r *http.Request
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "action token mismatch"})
 		return
 	}
-	command, ok := engine.ChatActionCommand(action.Context.Action, action.Context.GroupID)
+	verb := action.Context.Action
+	if verb == "runbooks" {
+		verb = "show"
+	}
+	ctx, command, ok := srv.eng.ChatButton(r.Context(), verb, action.Context.GroupID)
 	if !ok {
 		slog.Warn("chatops_action_unknown", "platform", "mattermost", "action", action.Context.Action)
 		writeJSON(w, http.StatusOK, map[string]any{"ephemeral_text": "This button is no longer supported"})
 		return
 	}
-	out := srv.runChatopsCommand(r.Context(), "mattermost", action.ChannelID, action.UserName,
+	out := srv.runChatopsCommand(ctx, "mattermost", action.ChannelID, action.UserName,
 		action.UserID, command, true)
 	// A refusal is not only an error from the engine: a command that was
 	// declined — an unbound channel, a missing role — comes back with a status
@@ -247,6 +255,20 @@ func (srv *Server) handleMattermostAction(w http.ResponseWriter, r *http.Request
 	if out.err != nil || out.status != http.StatusOK {
 		// A refusal changes nothing, so the post keeps its buttons and only the
 		// person who tapped is told why.
+		writeJSON(w, http.StatusOK, map[string]any{"ephemeral_text": out.text})
+		return
+	}
+	if action.Context.Action == "runbooks" {
+		response, _ := out.result["response"].(map[string]any)
+		card, _ := response["alert_group_card"].(map[string]any)
+		link := utils.StrVal(card, "runbook_url")
+		if link == "" {
+			link = "Runbook unavailable"
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ephemeral_text": link})
+		return
+	}
+	if verb == "issue" {
 		writeJSON(w, http.StatusOK, map[string]any{"ephemeral_text": out.text})
 		return
 	}
@@ -509,7 +531,7 @@ func telegramUndoMarkup(command string, response map[string]any) map[string]any 
 	undo := engine.UndoActionFor(command)
 	groupID := ""
 	if g, ok := response["alert_group"].(map[string]any); ok {
-		groupID = utils.StrVal(g, "id")
+		groupID = engine.ButtonTarget(utils.StrVal(g, "id"), utils.StrVal(g, "episode_id"))
 	}
 	if row := engine.TelegramUndoRow(undo, groupID); row != nil {
 		return map[string]any{"inline_keyboard": []any{row}}
@@ -544,7 +566,7 @@ func telegramCardReply(cb telegramCallback, out chatopsOutcome, publicURL string
 		return nil
 	}
 	response, _ := out.result["response"].(map[string]any)
-	if response == nil || response["alert_group_card"] == nil {
+	if response == nil || (response["alert_group_card"] == nil && response["bulk_confirmation"] == nil) {
 		return nil
 	}
 	reply := engine.TelegramReplyPayload(cb.chatID, out.text, out.result, publicURL)

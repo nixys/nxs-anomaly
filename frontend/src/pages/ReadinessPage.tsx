@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
+import { ReadinessDiagnostics } from '../components/ReadinessDiagnostics';
 import { ReadinessDetail } from '../components/ReadinessDetail';
 import {
   Alert,
@@ -173,7 +174,7 @@ function AcknowledgeBlockers({ readiness }: { readiness: Readiness }) {
 }
 
 export function ReadinessPage() {
-  const readiness = useReadiness();
+  const readiness = useReadiness(true);
   const { t, fmt } = useI18n();
 
   return (
@@ -218,6 +219,7 @@ export function ReadinessPage() {
                 />
               </SimpleGrid>
 
+              {data.channel_diagnostics && <ReadinessDiagnostics report={data} />}
               {data.on_call_contacts && data.on_call_contacts.length > 0 && (
                 <Card withBorder>
                   <Text fw={600}>{t('readiness.contacts')}</Text>

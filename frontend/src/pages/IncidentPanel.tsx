@@ -3,6 +3,7 @@ import { useOptionalAuth } from '../auth/AuthProvider';
 import { useState } from 'react';
 import { Alert, Anchor, Button, Checkbox, Group, Paper, Select, Stack, Text, TextInput } from '@mantine/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { IconTopologyStar3 } from '@tabler/icons-react';
 import { Link } from 'react-router';
 import { api } from '../api/client';
 import type { components } from '../api/schema';
@@ -16,14 +17,14 @@ type Pair = components['schemas']['IncidentPair'];
 type Episode = { group_id: string; episode_id: string };
 const url = '/api/v1/incidents';
 
-export function IncidentPanel({ team: source, episode }: { team: string; episode?: Episode }) {
+export function IncidentPanel({ team: source, episode, focus }: { team: string; episode?: Episode; focus?: string }) {
   const { t, locale } = useI18n();
   const [owner, setOwner] = useState<string | null>(null);
   const team = owner || source;
   const canEdit = useTeamPermission('respond').forTeam(team);
   const client = useQueryClient();
   const [offset, setOffset] = useState(0);
-  const [selected, select] = useState<string | null>(null);
+  const [selected, select] = useState<string | null>(focus ?? null);
   const [title, setTitle] = useState('');
   const [comment, setComment] = useState('');
   const [user, setUser] = useState<string | null>(null);
@@ -33,8 +34,8 @@ export function IncidentPanel({ team: source, episode }: { team: string; episode
   const list = useQuery({
     gcTime: 0,
     refetchOnWindowFocus: false,
-    queryKey: ['incidents', team, offset, viewer],
-    queryFn: () => api.get<{ items: Incident[]; reviews?: Review[]; reminders?: string[] }>(url, { team_id: team, offset, reviews: true }),
+    queryKey: ['incidents', team, offset, viewer, focus],
+    queryFn: () => api.get<{ items: Incident[]; reviews?: Review[]; reminders?: string[] }>(url, { team_id: team, offset, reviews: true, ...(focus ? { id: focus } : {}) }),
   });
   const items = list.data?.items ?? [];
   const reviews = list.data?.reviews ?? [];
@@ -62,6 +63,7 @@ export function IncidentPanel({ team: source, episode }: { team: string; episode
       setComment('');
       setOffset(0);
       await client.invalidateQueries({ queryKey: ['incidents', team] });
+      void client.invalidateQueries({ queryKey: ['service-map', team] });
     },
   });
   const send = (action: string, extra = {}) =>
@@ -99,6 +101,9 @@ export function IncidentPanel({ team: source, episode }: { team: string; episode
     comment: t('inc.comment'),
     split: t('inc.split'),
     split_from: t('inc.splitFrom'),
+    correlation_accept: t('map.accepted'),
+    correlation_reject: t('map.rejected'),
+    correlation_unlink: t('map.unlink'),
     pair_accept: t('pair.accept'),
     pair_reject: t('pair.reject'),
     pair_undo: t('pair.undo'),
@@ -130,7 +135,15 @@ export function IncidentPanel({ team: source, episode }: { team: string; episode
           />
         )}
         {team !== source && <Alert color="orange">{t('inc.crossTeam')}</Alert>}
-        {!episode && <>
+        {!focus && (
+          <Group>
+            <Button component={Link} variant="light" leftSection={<IconTopologyStar3 size={18} />}
+              to={'/service-map?' + new URLSearchParams({ team_id: team, ...(current ? { incident_id: current.id } : {}) })}>
+              {t('nav.serviceMap')}
+            </Button>
+          </Group>
+        )}
+        {!focus && !episode && <>
           <TextInput label={t('pm.service')} value={service} onChange={(e) => setService(e.currentTarget.value)} />
           <Text fw={600}>{t('pm.overdue')}</Text>
           {filtered.map((row) => {
@@ -149,7 +162,7 @@ export function IncidentPanel({ team: source, episode }: { team: string; episode
             </Button>;
           })}
         </>}
-        <Select
+        {!focus && <Select
           searchable
           clearable
           label={t('inc.list')}
@@ -160,7 +173,9 @@ export function IncidentPanel({ team: source, episode }: { team: string; episode
             value: row.id,
             label: [row.title, labels[row.status], row.id].join(' · '),
           }))}
-        />
+        />}
+        {focus && list.isPending && <Text>{t('common.loading')}</Text>}
+        {focus && list.isSuccess && !current && <Text>{t('common.noData')}</Text>}
         {(offset > 0 || items.length === 50) && (
           <Group>
             {[-50, 50].map((delta) => (
@@ -184,7 +199,7 @@ export function IncidentPanel({ team: source, episode }: { team: string; episode
             <Button
               variant="subtle"
               onClick={() => {
-                reset(null);
+                reset(focus ?? null);
                 void list.refetch();
               }}
             >

@@ -888,6 +888,24 @@ Shadow comparison is experimental. Set Helm `config.ROUTE_SHADOW_INTEGRATION_ID`
 | P2, missing email | channel_no_target, log if no other target |
 | P2, training | First ACK, then reserve at +5 minutes unless stopped or both ready |
 
+### Service map and incident correlation
+
+Open Service map from the menu or an incident. Select a team, find a service and select its node to see its dependencies and consumers. The map refreshes every 30 seconds while the tab is visible.
+
+Set the technical service and its case-sensitive dependency names in the integration settings. For example, if Payments uses PostgreSQL, send `"technical_service":{"name":"Payments","criticality":"P1","depends_on":["PostgreSQL"]}`. The list accepts up to 32 names. An empty array clears it. The map also uses the episode label `depends_on`.
+
+`GET /api/v1/incidents?team_id=TEAM&map=true` returns nodes, edges, incidents, relations and clusters. It includes current episodes of non-closed incidents scoped to one team. The request fails if any limit is exceeded (500 nodes, 2000 edges, 2000 integrations, 300 incidents, 1000 episodes).
+
+Episodes must start within five minutes of each other and belong to different services. Conflicting nonempty values of `project`, `environment` (or `env`) or `correlation_id` exclude a pair. A dependency or matching `correlation_id` is required. The suggestion threshold is 40 out of 100 points.
+
+- Matching `correlation_id` adds 50 points.
+- A direct dependency adds 40, one intermediate service adds 25, a shared dependency adds 20. Only one applies.
+- Start times within one minute add 20 points, otherwise 10. Matching cluster adds 10, matching namespace, project and environment add 5 each.
+
+Use the score to prioritize investigation. Check logs to verify whether the upstream service caused the failure. Reject the pair if the causes are independent. Clusters include both suggested and accepted relations. Decisions leave ACK, SLA and notifications unchanged.
+
+Send `team_id`, `id` (from `from`), `related_id` (from `to`), the relation's `token` and `action` to `POST /api/v1/incidents`. Actions are `correlation_accept`, `correlation_reject` and `correlation_unlink` (undo a decision). Include a reason in `comment` for rejection and undo. Suggestions can reappear after undo. On HTTP 409 refresh the map and review the pair again.
+
 ### Compare episodes
 
 Select Compare episodes on an active incident. `GET /api/v1/incidents?team_id=TEAM&id=ID&pairs=true` returns up to 30 matching current episodes from the team within five minutes of the first group's creation. Rule `pair-v1` uses labels `correlation_id`, `service`, `depends_on` (one service name), `alertname` and `instance`. A shared key, dependency or matching service, rule and instance suggests 2 → 1. Conflicting keys or a shared service and rule alone keep 2 → 2. Delivery and ACK are unchanged.

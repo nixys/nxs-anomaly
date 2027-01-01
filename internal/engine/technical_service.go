@@ -80,6 +80,29 @@ func parseTechnicalService(integration, payload map[string]any) error {
 		return err
 	}
 	previous, _ := integration["technical_service"].(map[string]any)
+	deps, present := data["depends_on"]
+	if !present {
+		deps = previous["depends_on"]
+	}
+	if deps != nil {
+		var names []string
+		encoded, err := json.Marshal(deps)
+		if err != nil || json.Unmarshal(encoded, &names) != nil || len(names) > 32 {
+			return errValidation("depends_on must list at most 32 service names")
+		}
+		seen := map[string]bool{name: true}
+		for i, item := range names {
+			item = strings.TrimSpace(item)
+			if item == "" || len(item) > 200 || strings.IndexFunc(item, unicode.IsControl) >= 0 || seen[item] {
+				return errValidation("invalid, duplicate or self-referencing service dependency")
+			}
+			names[i] = item
+			seen[item] = true
+		}
+		if len(names) != 0 {
+			svc["depends_on"] = names
+		}
+	}
 	rawRule, present := data["incident_rule"]
 	if utils.StrVal(data, "restore_rule_version") != "" {
 		rawRule = map[string]any{}

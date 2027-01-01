@@ -10,6 +10,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/nixys/nxs-anomaly/internal/store"
 	"github.com/nixys/nxs-anomaly/internal/utils"
 )
 
@@ -44,8 +45,21 @@ func TestRestoreDrillSeed(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create integration: %v", err)
 	}
-	if _, err := eng.IngestAlert(ctx, utils.StrVal(integ, "key"), map[string]any{"title": "pre-backup alert"}); err != nil {
+	result, err := eng.IngestAlert(ctx, utils.StrVal(integ, "key"), map[string]any{"title": "pre-backup alert"})
+	if err != nil {
 		t.Fatalf("ingest: %v", err)
+	}
+	g := result["group"].(map[string]any)
+	db := st.(interface {
+		BindTelegram(context.Context, store.TelegramAction) error
+		SaveChatPost(context.Context, store.ChatPost, string) error
+	})
+	if err := db.BindTelegram(ctx, store.TelegramAction{Chat: drillCanary, Message: 1, Group: utils.StrVal(g, "id"), Episode: utils.StrVal(g, "episode_id")}); err != nil {
+		t.Fatal(err)
+	}
+	post := store.ChatPost{Group: utils.StrVal(g, "id"), Episode: utils.StrVal(g, "episode_id"), Platform: "telegram", Room: drillCanary, Message: "1"}
+	if err := db.SaveChatPost(ctx, post, "pending"); err != nil {
+		t.Fatal(err)
 	}
 	t.Logf("seeded canary integration %s with one alert group", utils.StrVal(integ, "id"))
 }
@@ -80,6 +94,28 @@ func TestRestoreDrillVerify(t *testing.T) {
 	}
 	if len(before) < 1 {
 		t.Fatalf("restore lost the pre-backup alert group (have %d)", len(before))
+	}
+
+	db := st.(interface {
+		TelegramBinding(context.Context, string, int64) (store.TelegramAction, error)
+		ClaimChatPost(context.Context) (store.ChatPost, error)
+		FinishChatPost(context.Context, store.ChatPost, bool, bool) error
+	})
+	a, err := db.TelegramBinding(ctx, drillCanary, 1)
+	if err != nil || a.Episode == "" {
+		t.Fatalf("missing restored chat receipt: %v", err)
+	}
+	group, err := st.GetItem(ctx, "alert_groups", a.Group)
+	if err != nil || utils.StrVal(group, "episode_id") != a.Episode || group["integration_id"] != canary["id"] {
+		t.Fatal("wrong restored chat binding")
+	}
+
+	post, err := db.ClaimChatPost(ctx)
+	if err != nil || post.Group != a.Group || post.Episode != a.Episode || post.Room != drillCanary {
+		t.Fatalf("missing restored chat edit: %v", err)
+	}
+	if err = db.FinishChatPost(ctx, post, true, true); err != nil {
+		t.Fatal(err)
 	}
 
 	// (2) the flow still works: a fresh ingest on the restored DB creates a group.

@@ -1,3 +1,5 @@
+import { useOptionalAuth } from '../auth/AuthProvider';
+import { RedmineReviews } from './RedmineReviews';
 import { useReferences, referenceIds } from '../api/hooks';
 import { ReferenceSelect } from '../components/ReferenceSelect';
 import { useState } from 'react';
@@ -47,6 +49,7 @@ const STATUSES = [
 ];
 
 export function NotificationsPage() {
+  const identity = useOptionalAuth()?.identity;
   const { t, plural } = useI18n();
   const statusLabel = useStatusLabel();
   const channelLabel = useChannelLabel();
@@ -120,6 +123,7 @@ export function NotificationsPage() {
         }
       />
 
+      {identity?.permissions.admin && !identity.team_scoped && <RedmineReviews />}
       <Paper withBorder p="md" mb="md" className="nxs-notifications-panel">
         <div className="nxs-notification-filters">
           <Select

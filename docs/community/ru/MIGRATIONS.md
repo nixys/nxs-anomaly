@@ -130,6 +130,8 @@ CREATE TABLE IF NOT EXISTS nxs_anomaly_schema_migrations (
 | `0068_sms` | Заказы SMS, подтверждения и расходы в nxs_sms_dispatch, отчёт nxs_sms_monthly по месяцам UTC. |
 | `0069_mobile_presence` | Время последней активности потока пользователя в nxs_mobile_presence. |
 | `0070_redmine` | Операции Redmine и привязки Telegram к сообщениям и эпизодам. Сохраните обе таблицы при откате. |
+| `0071_chat_messages` | Привязки сообщений ботов к эпизодам и очередь правок. При откате сохраните таблицу. |
+| `0072_incident_correlations` | Решения о связях инцидентов команды, их версии и основания. При откате сохраните таблицу. |
 
 ## Связь с кодом store
 

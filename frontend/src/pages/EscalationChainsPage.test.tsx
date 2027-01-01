@@ -82,6 +82,19 @@ function renderPage(items: ReturnType<typeof chain>[]) {
 beforeEach(() => vi.clearAllMocks());
 
 describe('EscalationChainsPage', () => {
+  it('configures native tracker credentials and the Yandex organization', async () => {
+    const user = userEvent.setup();
+    renderPage([chain('a', [{ kind: 'CREATE_ISSUE', tracker_type: 'jira' }])]);
+    await user.click(await screen.findByRole('button', { name: 'Edit steps' }));
+    expect(await screen.findByLabelText('Jira issue type')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Token')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('combobox', { name: 'Tracker type' }));
+    await user.click(await screen.findByRole('option', { name: 'Yandex Tracker' }));
+    await user.type(await screen.findByLabelText(/Yandex 360 organization ID/), '42');
+    expect(screen.getByLabelText(/Yandex Identity Hub organization ID/)).toBeDisabled();
+    expect(screen.queryByLabelText('Jira issue type')).not.toBeInTheDocument();
+  });
+
   it('lists chains with how many steps each has', async () => {
     renderPage([
       chain('a', [{ id: 's1', kind: 'NOTIFY_SCHEDULE' }, { id: 's2', kind: 'WAIT' }]),

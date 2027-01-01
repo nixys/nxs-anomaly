@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"sort"
 	"strconv"
@@ -325,7 +326,11 @@ func (e *Engine) postChatopsCommand(ctx context.Context, payload map[string]any,
 					return nil, errForbidden("stale callback")
 				}
 			}
-			if expected := utils.StrVal(payload, "expected_episode"); expected != "" {
+			expected, button := ctx.Value(buttonEpisodeKey{}).(string)
+			if !button {
+				expected = utils.StrVal(payload, "expected_episode")
+			}
+			if button || expected != "" {
 				if len(cmdParts) < 2 {
 					return nil, errValidation("missing group")
 				}
@@ -663,7 +668,8 @@ const statusListLimit = 50
 // recognise it and act on it by id, never the record with its logs.
 func chatopsGroupBrief(g model.AlertGroup) map[string]any {
 	return map[string]any{
-		"id":       g.ID(),
+		"id": g.ID(),
+
 		"title":    g.Title(),
 		"severity": g.Severity(),
 		"status":   g.Status(),
@@ -721,7 +727,9 @@ func alertsPageReply(pageGroups []model.AlertGroup, total, page int) map[string]
 	}
 	items := make([]map[string]any, 0, len(pageGroups))
 	for _, g := range pageGroups {
-		items = append(items, chatopsGroupBrief(g))
+		brief := chatopsGroupBrief(g)
+		brief["episode_id"] = g.EpisodeID()
+		items = append(items, brief)
 	}
 	text := fmt.Sprintf("Open alert groups: %d", total)
 	if total == 0 {
@@ -1097,7 +1105,7 @@ func (e *Engine) executeChatopsCommand(ctx context.Context, state *store.State, 
 		return map[string]any{"text": "Reopened " + groupLabel(g), "alert_group": g.Raw()}, nil
 
 	case "bulk", "/bulk":
-		return e.chatopsBulk(state, channel, principal, chatHandle, args)
+		return e.chatopsBulk(ctx, state, channel, principal, chatHandle, args)
 
 	case "start", "/start":
 		// First contact with the bot. It used to answer "unsupported chatops
@@ -1191,12 +1199,14 @@ func startText(principal authz.Actor) string {
 		"to add your chat account id to your profile. Type help for every command."
 }
 
+type telegramBulkKey struct{}
+
 // chatopsBulk applies one verb to every open group the caller can act on.
 //
 // The storm case: forty groups from one cluster failure, and a keyboard that can
 // only act on them one at a time. Scoped to what this principal may already
 // reach, so it is a shortcut for repetition, not a way around the boundary.
-func (e *Engine) chatopsBulk(state *store.State, channel map[string]any, principal authz.Actor, chatHandle string, args []string) (map[string]any, error) {
+func (e *Engine) chatopsBulk(ctx context.Context, state *store.State, channel map[string]any, principal authz.Actor, chatHandle string, args []string) (map[string]any, error) {
 	if len(args) == 0 || !bulkChatActions[strings.ToLower(args[0])] {
 		return nil, errValidation("bulk command requires ack, silence or resolve")
 	}
@@ -1234,6 +1244,41 @@ func (e *Engine) chatopsBulk(state *store.State, channel map[string]any, princip
 		ids = append(ids, id)
 	}
 	sort.Strings(ids)
+
+	// A listing can be days old. Its first tap only previews the current
+	// scope. Check it again under the same row locks as the eventual writes.
+	if data, button := ctx.Value(telegramBulkKey{}).(string); button {
+		action, token, confirming := strings.Cut(data, "~")
+		expires := now.Add(2 * time.Minute).Unix()
+		if confirming {
+			stamp, _, _ := strings.Cut(token, ".")
+			expiry, err := strconv.ParseInt(stamp, 10, 64)
+			if err != nil || expiry <= now.Unix() || expiry > expires {
+				return nil, errForbidden("Confirmation expired. Refresh /alerts.")
+			}
+			expires = expiry
+		}
+		h := sha256.New()
+		_, _ = fmt.Fprintf(h, "%s\x00%s\x00%s\x00%d", action, principal.ID, utils.StrVal(channel, "id"), expires)
+		for _, id := range ids {
+			g, _ := groupAG(state.AlertGroups[id])
+			_, _ = fmt.Fprintf(h, "\x00%s\x00%s\x00%s", id, g.EpisodeID(), g.Status())
+		}
+		confirmation := fmt.Sprintf("%s~%d.%x", action, expires, h.Sum(nil)[:16])
+		if !confirming {
+			label := "Acknowledge"
+			if verb == "silence" {
+				label = "Silence for 1 hour"
+			}
+			return map[string]any{
+				"text":              fmt.Sprintf("%s · %d open group(s) across all pages. Confirm within 2 minutes.", label, len(ids)),
+				"bulk_confirmation": confirmation,
+			}, nil
+		}
+		if data != confirmation {
+			return nil, errForbidden("Open alerts changed. Refresh /alerts.")
+		}
+	}
 
 	var changed int
 	var resolved []model.AlertGroup

@@ -80,8 +80,8 @@ func TestIssueDestinationDNSFailureIsRetryable(t *testing.T) {
 	answer(nil, &net.DNSError{Err: "i/o timeout", Name: "tracker.example.com", IsTimeout: true})
 	e := honestyEngine(newMemStore(), DeliveryConfig{BlockPrivateWebhooks: true})
 
-	status, errMsg, _ := e.deliverIssue(context.Background(), map[string]any{"url": "https://tracker.example.com/issues.json"})
-	if status != "failed" {
-		t.Errorf("status = %q (%s), want failed (retryable)", status, errMsg)
+	out := e.deliverIssue(context.Background(), map[string]any{"url": "https://tracker.example.com/issues.json"})
+	if out.Status != "failed" {
+		t.Errorf("status = %q (%s), want failed (retryable)", out.Status, out.Err)
 	}
 }

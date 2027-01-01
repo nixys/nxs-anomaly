@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/nixys/nxs-anomaly/internal/engine"
+	"github.com/nixys/nxs-anomaly/internal/store"
 )
 
 // All webhook ingestion handlers share the same skeleton: per-source latency
@@ -20,10 +21,11 @@ import (
 // to answer 503 + Retry-After instead of having its answer cut off. Without a
 // write timeout nothing is due, and the engine's own bound applies.
 func (srv *Server) ingestContext(r *http.Request, start time.Time) context.Context {
+	ctx := store.WithIngestTiming(r.Context(), srv.metrics.observeIngestTransaction)
 	if srv.cfg.WriteTimeout <= 0 {
-		return r.Context()
+		return ctx
 	}
-	return engine.WithAnswerBy(r.Context(), start.Add(srv.cfg.WriteTimeout))
+	return engine.WithAnswerBy(ctx, start.Add(srv.cfg.WriteTimeout))
 }
 
 func (srv *Server) handleWebhook(w http.ResponseWriter, r *http.Request) {

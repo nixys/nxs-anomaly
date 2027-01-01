@@ -60,9 +60,10 @@ func (srv *Server) handleMax(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(400)
 		return
 	}
-	command := parts[0] + " " + parts[1]
-	switch parts[0] {
-	case "ack", "resolve", "unsilence":
+	verb, destination, _ := strings.Cut(parts[0], "~")
+	command := verb + " " + parts[1]
+	switch verb {
+	case "issue", "ack", "unack", "resolve", "unsilence":
 	case "silence":
 		command += " 30"
 	default:
@@ -92,6 +93,13 @@ func (srv *Server) handleMax(w http.ResponseWriter, r *http.Request) {
 	// The existing command journal commits the event and state change together.
 	event := &store.TelegramEvent{Key: "max:" + cb.ID}
 	ctx = store.WithTelegramEvent(authz.NewContext(ctx, principal), event)
+	if verb == "issue" {
+		ctx, command, ok = srv.eng.ChatButton(ctx, verb, engine.ButtonTarget(parts[1], parts[2])+"~"+destination)
+		if !ok {
+			w.WriteHeader(403)
+			return
+		}
+	}
 	_, err = srv.eng.PostChatopsDirectCommand(ctx, map[string]any{"actor": principal.DisplayName, "command": command, "expected_episode": parts[2]})
 	if err != nil {
 		if errors.Is(err, engine.ErrForbidden) || errors.Is(err, engine.ErrNotFound) {

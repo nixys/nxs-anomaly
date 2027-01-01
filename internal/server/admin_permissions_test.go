@@ -21,6 +21,8 @@ func TestAdministrativeControlsRejectNonAdmins(t *testing.T) {
 			{http.MethodPost, "/api/v1/routes/debug/key_test"},
 			{http.MethodPost, "/api/v1/routes/simulate/i1"},
 			{http.MethodGet, "/api/v1/audit"},
+			{http.MethodGet, "/api/v1/redmine/reviews"},
+			{http.MethodPost, "/api/v1/redmine/reviews/nxs-test"},
 		} {
 			t.Run(string(role)+endpoint.method+endpoint.path, func(t *testing.T) {
 				// No store: forbidden requests must stop before reaching handlers.

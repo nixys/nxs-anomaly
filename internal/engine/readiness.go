@@ -397,10 +397,10 @@ func userUnreachableReason(user map[string]any, cfg DeliveryConfig) string {
 	var configured, unconfigured []string
 
 	consider := func(channel, target string) {
-		if channel == "" || target == "" {
+		if channel == "" {
 			return
 		}
-		if gap := channelTransportGap(channel, cfg); gap != "" {
+		if gap := contactGap(user, channel, target, cfg); gap != "" {
 			unconfigured = append(unconfigured, channel+" ("+gap+")")
 			return
 		}

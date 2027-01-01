@@ -902,6 +902,99 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/redmine/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List uncertain Redmine operations (unscoped administrator) */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: components["parameters"]["Limit"];
+                    offset?: components["parameters"]["Offset"];
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Pending operations, newest first */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: {
+                                marker: string;
+                                group_id: string;
+                                episode: string;
+                                project: string;
+                                /** Format: date-time */
+                                updated: string;
+                                delivery: string;
+                            }[];
+                            more: boolean;
+                        };
+                    };
+                };
+                403: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/redmine/reviews/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Queue a lookup by original marker without creating an issue (unscoped administrator) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["Id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Review queued */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            queued: boolean;
+                        };
+                    };
+                };
+                403: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/delivery-attempts": {
         parameters: {
             query?: never;
@@ -1899,7 +1992,10 @@ export interface paths {
         /** Can this installation actually page someone? (BETA-051) */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description Include replication and 24-hour channel diagnostics for unrestricted administrators. */
+                    diagnostics?: boolean;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -3580,6 +3676,8 @@ export interface paths {
                     offset?: number;
                     reviews?: boolean;
                     review_revision?: number;
+                    /** @description Load service dependencies and correlations between active team incidents. */
+                    map?: boolean;
                     /** @description Compare current team episodes for the selected incident without affecting delivery. */
                     pairs?: boolean;
                 };
@@ -3595,7 +3693,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": {
+                        "application/json": components["schemas"]["ServiceMapResult"] | {
                             items: components["schemas"]["Incident"][];
                             reviews?: components["schemas"]["IncidentReview"][];
                             reminders?: string[];
@@ -3624,7 +3722,7 @@ export interface paths {
                         step_id?: string;
                         cross_team?: boolean;
                         /** @enum {string} */
-                        action: "create" | "attach" | "declare" | "mitigate" | "restore" | "close" | "comment" | "join" | "assign" | "preview_split" | "split" | "review_draft" | "review_submit" | "review_sign" | "review_approve" | "review_skip" | "review_task" | "pair_accept" | "pair_reject" | "pair_undo" | "step_done" | "step_retry";
+                        action: "create" | "attach" | "declare" | "mitigate" | "restore" | "close" | "comment" | "join" | "assign" | "preview_split" | "split" | "review_draft" | "review_submit" | "review_sign" | "review_approve" | "review_skip" | "review_task" | "pair_accept" | "pair_reject" | "pair_undo" | "correlation_accept" | "correlation_reject" | "correlation_unlink" | "step_done" | "step_retry";
                         id?: string;
                         team_id: string;
                         revision?: number;
@@ -3651,6 +3749,9 @@ export interface paths {
                         assign_by?: string;
                         /** @enum {string} */
                         task_action?: "assign" | "complete" | "reopen";
+                        related_id?: string;
+                        /** @description Current correlation proposal version */
+                        token?: string;
                         pair_version?: string;
                         coordinator?: string;
                     };
@@ -4293,6 +4394,30 @@ export interface components {
             blockers: number;
             warnings: number;
             ready: boolean;
+            replication?: {
+                connected: number;
+                streaming: number;
+                synchronous: number;
+                replay_bytes: number | null;
+                flush_ms: number | null;
+                sync_waiters: number;
+                full_visibility: boolean;
+            };
+            /** @description When false, ignore attempt counters. Transport configuration remains available. */
+            attempts_available?: boolean;
+            channel_diagnostics?: {
+                channel: string;
+                /** @enum {string} */
+                transport: "configured" | "blocked" | "invalid_proxy" | "missing" | "per_target";
+                reason?: string;
+                delivered: number;
+                failed: number;
+                skipped: number;
+                retries: number;
+                denied: number;
+                rate_limited: number;
+                p95_ms: number | null;
+            }[];
             on_call_contacts?: {
                 user_id: string;
                 name: string;
@@ -4652,7 +4777,14 @@ export interface components {
                 [key: string]: string;
             } | null;
             notify_policy?: string;
+            /** @description redmine (default), generic, jira, gitlab, yandex_tracker or youtrack */
             tracker_type?: string;
+            /** @description Jira Cloud issue type name, defaults to Task */
+            jira_issue_type?: string;
+            /** @description Yandex 360 organization ID, mutually exclusive with yandex_cloud_org_id */
+            yandex_org_id?: string;
+            /** @description Yandex Identity Hub organization ID */
+            yandex_cloud_org_id?: string;
             url?: string;
             token?: string;
             token_env?: string;
@@ -4765,6 +4897,8 @@ export interface components {
                     after_seconds?: number;
                     step?: number;
                 } | null;
+                /** @description Names of direct upstream services in this team, up to 200 UTF-8 bytes each */
+                depends_on?: string[];
                 runbook_url_template?: string;
                 redmine_profile?: string;
                 runbook_url?: string;
@@ -5250,7 +5384,41 @@ export interface components {
                 anchor_episode?: string;
             }[];
         };
+        ServiceMapResult: {
+            nodes: {
+                id: string;
+                name: string;
+                incidents: string[];
+                integrations: string[];
+            }[];
+            edges: {
+                from: string;
+                to: string;
+                /** @enum {string} */
+                source: "configured" | "impact" | "label";
+            }[];
+            incidents: {
+                id: string;
+                title: string;
+                status: string;
+                revision: number;
+                services: string[];
+            }[];
+            relations: {
+                from: string;
+                to: string;
+                score: number;
+                seconds: number;
+                basis: string[];
+                /** @enum {string} */
+                status: "suggested" | "accepted" | "rejected";
+                token: string;
+                upstream?: string;
+            }[];
+            clusters: string[][];
+        };
         IncidentResult: {
+            ok?: boolean;
             incident?: components["schemas"]["Incident"];
             child?: components["schemas"]["Incident"] | null;
             revision?: number;

@@ -250,7 +250,7 @@ the fallback path, that placeholder stays in the text as written, and
 
 ### Notification template links
 
-Use `{{ .panel_url }}`, `{{ .dashboard_url }}` and `{{ .runbook_url }}`. Missing values are empty. Telegram shows the runbook as a 🔍 Диагностика URL button and preserves explicit template content. Text notifications append links omitted by the template.
+Use `{{ .panel_url }}`, `{{ .dashboard_url }}` and `{{ .runbook_url }}`. Missing values are empty. Telegram shows the runbook as a 🔍 Runbooks URL button and preserves explicit template content. Text notifications append links omitted by the template.
 
 | Channel | Format |
 | --- | --- |
@@ -491,7 +491,7 @@ The statuses:
 | `call` | Asterisk AMI | `skipped` if no instance is configured |
 | `mobile` | the operator's push relay (`NXS_ANOMALY_MOBILE_PUSH_URL`), ACK = 2xx; `POST /api/v1/users/{id}/test-push` checks it live | `skipped` |
 | `chatops` | Slack or Mattermost incoming webhook. Telegram chats use the `telegram` channel | `skipped` |
-| `issue` | Redmine or a generic HTTP tracker | `CREATE_ISSUE` requires a `url` |
+| `issue` | [Issue trackers](GUIDE_ISSUES.md), Redmine and generic HTTP endpoints | `CREATE_ISSUE` requires a `url` |
 
 ### The push-relay contract
 

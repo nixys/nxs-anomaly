@@ -40,6 +40,9 @@ func (e *Engine) Incidents(ctx context.Context, p map[string]any, write bool) (m
 	if err != nil {
 		return nil, err
 	}
+	if (!write && utils.StrVal(p, "map") == "true") || (write && strings.HasPrefix(utils.StrVal(p, "action"), "correlation_")) {
+		return e.serviceMap(ctx, team, p, write)
+	}
 	if !write {
 		rows, err := e.incidents.Incidents(ctx, team, id, max(0, utils.IntVal(p, "offset")))
 		if err != nil {

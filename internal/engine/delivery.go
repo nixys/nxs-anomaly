@@ -392,7 +392,7 @@ func (e *Engine) applyOutcome(n model.Notification, res deliveryOutcome, ts stri
 			"notification_id", n.ID(), "channel", n.Channel(),
 			"reason", res.ProviderStatus, "detail", res.Err)
 	default:
-		if res.ProviderStatus == amiUnconfirmed {
+		if res.ProviderStatus == amiUnconfirmed || res.ProviderStatus == trackerReview {
 			n.FailWithoutRetry(ts, res.ProviderStatus, res.Err)
 			return
 		}
