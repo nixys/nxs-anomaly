@@ -4,6 +4,17 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/), and the project follows
 [semantic versioning](https://semver.org/) since 1.0.0.
 
+## [1.21.1] — 2027-01-02
+
+### Added
+
+- The service map shows open and acknowledged alert groups even before an incident exists. Select a service to group alerts by cluster, namespace, service or job and open the affected group.
+
+### Fixed
+
+- Two-column service maps without cycles fit a 390 px phone screen. Correlation hints now explain how episode start times affect suggestions in English and Russian.
+- Documented manual and automatic incident declaration, verification and rollback for both editions.
+
 ## [1.21.0] — 2027-01-02
 
 ### Added

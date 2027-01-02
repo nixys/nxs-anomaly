@@ -90,3 +90,46 @@ func TestServiceMapPostgres(t *testing.T) {
 		t.Fatalf("expected limit, got %v", err)
 	}
 }
+
+func TestServiceMapActiveGroups(t *testing.T) {
+	s := newRateLimitTestStore(t)
+	team := utils.MakeID("map")
+	ctx := authz.NewContext(t.Context(), authz.Actor{Kind: authz.KindUser, TeamScoped: true, TeamIDs: []string{team}})
+	exec := func(query string) {
+		t.Helper()
+		if _, err := s.pool.Exec(ctx, query, team); err != nil {
+			t.Fatal(err)
+		}
+	}
+	defer func() {
+		exec("DELETE FROM nxs_anomaly_alert_groups WHERE starts_with(id,$1)")
+		exec("DELETE FROM nxs_anomaly_integrations WHERE starts_with(id,$1)")
+	}()
+	exec(`INSERT INTO nxs_anomaly_integrations(id,team_id,data,deleted_at)
+	 SELECT $1||n,CASE WHEN n=3 THEN $1||'other' ELSE $1 END,
+	 '{"technical_service":{"name":"pool"}}',CASE WHEN n=4 THEN now() END FROM generate_series(1,4) n`)
+	exec(`INSERT INTO nxs_anomaly_alert_groups(id,integration_id,status,severity,data)
+	 SELECT $1||n,$1||n,CASE n WHEN 1 THEN 'acknowledged' ELSE 'open' END,
+	 CASE WHEN n=2 THEN 'warning' ELSE 'critical' END,
+	 '{"labels":{"alertname":"Probe","cluster":"prod","namespace":"ops","service":"web","job":"http"}}'
+	 FROM generate_series(1,4) n`)
+	exec(`INSERT INTO nxs_anomaly_alert_groups(id,integration_id,status,severity,data)
+	 SELECT $1||n,$1||'2',CASE WHEN n=5 THEN 'resolved' ELSE 'open' END,'info','{}' FROM generate_series(5,55) n`)
+	nodes, edges, signals, err := s.ServiceMap(ctx, team)
+	if err != nil || len(nodes) != 1 || len(edges)+len(signals) != 0 {
+		t.Fatalf("standalone service: %+v %v", nodes, err)
+	}
+	a := nodes[0].Active
+	want := ServiceAlertGroup{
+		ID: team + "1", Title: "Probe", Status: "acknowledged", Severity: "critical",
+		Cluster: "prod", Namespace: "ops", Service: "web", Job: "http",
+	}
+	if a == nil || a.Count != 52 || len(a.Groups) != 50 || a.Groups[0] != want || a.Groups[1].ID != team+"2" {
+		t.Fatalf("active groups: %+v", a)
+	}
+	exec("UPDATE nxs_anomaly_alert_groups SET status='resolved' WHERE starts_with(id,$1)")
+	nodes, _, _, err = s.ServiceMap(ctx, team)
+	if err != nil || len(nodes) != 1 || nodes[0].Active == nil || nodes[0].Active.Count != 0 || nodes[0].Active.Groups == nil {
+		t.Fatalf("resolved service: %+v %v", nodes, err)
+	}
+}

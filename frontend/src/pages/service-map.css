@@ -70,4 +70,5 @@
   color: var(--map-incident);
   background-color: color-mix(in srgb, var(--map-incident) 12%, transparent);
 }
-.nxs-map-key i { width: 9px; height: 9px; border-radius: 50%; }
+.nxs-map-node .nxs-map-alerts strong { font-size: 12px; color: var(--mantine-color-text); }
+.nxs-map-alerts i, .nxs-map-key i { flex: none; width: 9px; height: 9px; border-radius: 50%; }

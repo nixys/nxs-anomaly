@@ -5388,6 +5388,20 @@ export interface components {
             nodes: {
                 id: string;
                 name: string;
+                /** @description Open and acknowledged groups for this configured service. Count includes all groups. Details include up to 50, highest severity first, then most recently received. */
+                active?: {
+                    count: number;
+                    groups: {
+                        id: string;
+                        title: string;
+                        status: string;
+                        severity: string;
+                        cluster: string;
+                        namespace: string;
+                        service: string;
+                        job: string;
+                    }[];
+                };
                 incidents: string[];
                 integrations: string[];
             }[];

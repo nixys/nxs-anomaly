@@ -14,11 +14,28 @@ import (
 	"github.com/nixys/nxs-anomaly/internal/authz"
 )
 
+type ServiceAlertGroup struct {
+	ID        string `json:"id"`
+	Title     string `json:"title"`
+	Status    string `json:"status"`
+	Severity  string `json:"severity"`
+	Cluster   string `json:"cluster"`
+	Namespace string `json:"namespace"`
+	Service   string `json:"service"`
+	Job       string `json:"job"`
+}
+
+type ServiceAlerts struct {
+	Count  int                 `json:"count"`
+	Groups []ServiceAlertGroup `json:"groups"`
+}
+
 type ServiceNode struct {
-	ID           string   `json:"id"`
-	Name         string   `json:"name"`
-	Incidents    []string `json:"incidents"`
-	Integrations []string `json:"integrations"`
+	Active       *ServiceAlerts `json:"active,omitempty"`
+	ID           string         `json:"id"`
+	Name         string         `json:"name"`
+	Incidents    []string       `json:"incidents"`
+	Integrations []string       `json:"integrations"`
 }
 
 type ServiceEdge struct {
@@ -64,6 +81,27 @@ SELECT id,data#>>'{technical_service,name}',data#>'{technical_service,depends_on
 FROM nxs_anomaly_integrations
 WHERE team_id=$1 AND deleted_at IS NULL AND nullif(data#>>'{technical_service,name}','') IS NOT NULL
 LIMIT 2001`
+
+// Use only integrations from the team's catalog. Rank across integrations
+// sharing a service and count all groups before limiting the detail payload.
+var serviceAlertsSQL = `
+WITH ranked AS (
+ SELECT c.service, g.id, g.status, g.severity,
+ count(*) OVER (PARTITION BY c.service) AS total,
+ row_number() OVER (PARTITION BY c.service ORDER BY ` + severityRankSQL() + ` DESC,
+  g.last_received_at DESC NULLS LAST, g.id) AS pos
+ FROM unnest($1::text[], $2::text[]) AS c(integration_id,service)
+ JOIN nxs_anomaly_alert_groups g ON g.integration_id=c.integration_id
+ WHERE g.status IN ('open','acknowledged')
+)
+SELECT r.service,r.total,r.id,r.status,coalesce(r.severity,''),
+ left(coalesce(nullif(g.data#>>'{labels,alertname}',''),nullif(g.data->>'title',''),r.id),200),
+ left(coalesce(g.data#>>'{labels,cluster}',''),128),
+ left(coalesce(g.data#>>'{labels,namespace}',''),128),
+ left(coalesce(g.data#>>'{labels,service}',''),128),
+ left(coalesce(g.data#>>'{labels,job}',''),128)
+FROM ranked r JOIN nxs_anomaly_alert_groups g ON g.id=r.id
+WHERE r.pos<=50 ORDER BY r.service,r.pos`
 
 // Only project a business dependency if both names already occur on the
 // technical map. Never expose the private financial catalog or customer data.
@@ -117,6 +155,7 @@ func (s *pgStore) ServiceMap(ctx context.Context, team string) ([]ServiceNode, [
 			return err
 		}
 		var integration, name string
+		var catalogIDs, serviceNames []string
 		var deps []string
 		count := 0
 		_, err = pgx.ForEachRow(rows, []any{&integration, &name, &deps}, func() error {
@@ -129,6 +168,9 @@ func (s *pgStore) ServiceMap(ctx context.Context, team string) ([]ServiceNode, [
 				return nil
 			}
 			n := node(id)
+			catalogIDs = append(catalogIDs, integration)
+			serviceNames = append(serviceNames, id)
+			n.Active = &ServiceAlerts{Groups: []ServiceAlertGroup{}}
 			n.Integrations = append(n.Integrations, integration)
 			for _, d := range deps {
 				addEdge(id, serviceMapName(d), "configured")
@@ -140,6 +182,27 @@ func (s *pgStore) ServiceMap(ctx context.Context, team string) ([]ServiceNode, [
 		})
 		if err != nil {
 			return err
+		}
+
+		if len(catalogIDs) > 0 {
+			rows, err = tx.Query(ctx, serviceAlertsSQL, catalogIDs, serviceNames)
+			if err != nil {
+				return err
+			}
+			var group ServiceAlertGroup
+			var total int
+			_, err = pgx.ForEachRow(rows, []any{
+				&name, &total, &group.ID, &group.Status, &group.Severity, &group.Title,
+				&group.Cluster, &group.Namespace, &group.Service, &group.Job,
+			}, func() error {
+				active := nodes[name].Active
+				active.Count = total
+				active.Groups = append(active.Groups, group)
+				return nil
+			})
+			if err != nil {
+				return err
+			}
 		}
 
 		rows, err = tx.Query(ctx, serviceSignalsSQL, team)

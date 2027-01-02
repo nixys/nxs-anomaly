@@ -2,9 +2,12 @@ import { ActionIcon, Group, Select, Text } from '@mantine/core';
 import { useElementSize, useMergedRef } from '@mantine/hooks';
 import { IconAlertTriangle, IconArrowsMaximize, IconArrowRight, IconBox, IconMinus, IconPlus, IconSearch } from '@tabler/icons-react';
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { components } from '../api/schema';
+import { severityLevel, SEVERITY_COLOR } from '../domain/severity';
+import { useSeverityLabel } from '../i18n/domain';
 import './service-map.css';
 
-type Service = { id: string; name: string; incidents: string[]; integrations: string[] };
+type Service = components['schemas']['ServiceMapResult']['nodes'][number];
 type Edge = { from: string; to: string; source: string };
 type Point = { x: number; y: number };
 type Props = {
@@ -15,7 +18,7 @@ type Props = {
   locale: string;
 };
 
-const cardWidth = 176, cardHeight = 72, column = 248, row = 116, margin = 36;
+const cardWidth = 176, cardHeight = 88, column = 248, row = 116, margin = 36;
 
 function reachable(start: string, links: Map<string, string[]>) {
   const found = new Set([start]);
@@ -64,11 +67,13 @@ function layout(nodes: Service[], edges: Edge[]) {
   // Keep disconnected systems separate. Place standalone services in a grid.
   const positions = new Map<string, Point>();
   const standalone: string[] = [];
+  // Only cycles need room for links around the sides of a column.
+  const side = links.some(({ from, to }) => levels.get(from) === levels.get(to)) ? margin : 8;
   let top = margin, width = 0;
   function place(id: string, rank: number, y: number) {
-    const x = margin + column * rank;
+    const x = side + column * rank;
     positions.set(id, { x, y });
-    width = Math.max(width, x + cardWidth + margin);
+    width = Math.max(width, x + cardWidth + side);
   }
   for (const start of ids) {
     if (positions.has(start)) continue;
@@ -117,6 +122,7 @@ function route(a: Point, b: Point, index: number) {
 }
 
 export function ServiceMap({ nodes, edges, selected, onSelect, locale }: Props) {
+  const severityLabel = useSeverityLabel();
   const ru = locale.startsWith('ru');
   const graph = useMemo(() => layout(nodes, edges), [nodes, edges]);
   const active = selected ? graph.positions.get(selected) : undefined;
@@ -226,6 +232,9 @@ export function ServiceMap({ nodes, edges, selected, onSelect, locale }: Props) 
               const up = dependencies.has(key), down = consumers.has(key);
               const tone = !active ? 'base' : key === selected ? 'selected' : up && down ? 'cycle' : up ? 'up' : down ? 'down' : 'other';
               const list = (links: Map<string, string[]>) => links.get(key)!.map((n) => graph.services.get(n)!.name).join(', ') || '—';
+              const highest = node.active?.groups[0]?.severity;
+              const level = severityLevel(highest);
+              const color = level ? SEVERITY_COLOR[level] : node.active?.count ? 'gray' : 'teal';
               const details = `${node.name}\n${upstream} · ${list(graph.outgoing)}\n${downstream} · ${list(graph.incoming)}`;
               return (
                 <button key={key} type="button" className="nxs-map-node" data-tone={tone}
@@ -234,9 +243,17 @@ export function ServiceMap({ nodes, edges, selected, onSelect, locale }: Props) 
                   onClick={() => choose(key === selected && scale >= 0.8 ? null : key)}>
                   <strong>{node.name}</strong>
                   <span>
-                    <IconBox size={14} />{ru ? 'Интеграции' : 'Integrations'} {node.integrations.length}
+                    <IconBox size={14} />{ru ? 'Интеграции' : 'Integrations'} · {node.integrations.length}
                     {node.incidents.length > 0 && <b aria-label={incident + ' ' + node.incidents.length}><IconAlertTriangle size={14} />{node.incidents.length}</b>}
                   </span>
+                  {node.active && (
+                    <span className="nxs-map-alerts">
+                      <i style={{ background: `var(--mantine-color-${color}-6)` }} />
+                      {node.active.count ? <strong>
+                        {ru ? 'Группы' : 'Groups'} · {node.active.count} · {severityLabel(level || highest) || '—'}
+                      </strong> : (ru ? 'Нет активных групп' : 'No active groups')}
+                    </span>
+                  )}
                 </button>
               );
             })}

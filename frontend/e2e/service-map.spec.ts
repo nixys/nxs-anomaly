@@ -54,3 +54,50 @@ test('service map links two cases without changing either alert', async ({ page 
     expect((await signal.json()).status).toBe('open');
   }
 });
+
+test('a two-column service map fits a phone without panning', async ({ page }) => {
+  await signIn(page);
+  const suffix = uniqueSuffix();
+  const response = await page.request.post('/api/v1/teams', { data: { name: 'Map-' + suffix } });
+  expect(response.ok()).toBeTruthy();
+  const team = await response.json();
+  for (const name of ['api', 'db', 'staging']) {
+    const source = await page.request.post('/api/v1/integrations', {
+      data: {
+        name: name + '-' + suffix, team_id: team.id,
+        technical_service: { name, criticality: 'P1', depends_on: name === 'db' ? [] : ['db'] },
+      },
+    });
+    expect(source.ok(), await source.text()).toBeTruthy();
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/service-map?team_id=' + team.id);
+  const map = page.locator('.nxs-map-view');
+  await expect(map.locator('.nxs-map-node')).toHaveCount(3);
+  await expect.poll(() => map.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
+});
+
+test('a configured service links to its active alert group without an incident', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('nxs-anomaly.locale', 'en-US'));
+  await signIn(page);
+  const suffix = uniqueSuffix();
+  const team = await (await page.request.post('/api/v1/teams', { data: { name: 'Team-' + suffix } })).json();
+  const source = await (await page.request.post('/api/v1/integrations', { data: {
+    name: 'Pool-' + suffix, team_id: team.id, technical_service: { name: 'Pool', criticality: 'P2' },
+  } })).json();
+  const api = await adminApi();
+  try {
+    const response = await api.post('/integrations/v1/webhook/' + source.key, { data: {
+      title: 'Probe failed', severity: 'critical', labels: { alertname: 'ProbeFailed', cluster: 'prod', job: 'http' },
+    } });
+    expect(response.ok(), await response.text()).toBeTruthy();
+    const { group } = await response.json();
+    await page.goto('/service-map?team_id=' + team.id);
+    await page.getByRole('button', { name: /^Pool.*Groups · 1 · critical/ }).click();
+    await expect(page.getByText('prod · 1')).toBeVisible();
+    await page.getByRole('link', { name: 'ProbeFailed' }).click();
+    await expect(page).toHaveURL('/alert-groups/' + group.id);
+  } finally {
+    await api.dispose();
+  }
+});

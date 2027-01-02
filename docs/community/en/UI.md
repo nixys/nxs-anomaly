@@ -4,7 +4,16 @@ The web panel calls the management API under `/api/v1` through the frontend
 reverse proxy. Configure the upstream API and authentication before exposing it;
 the frontend container does not replace server-side authorisation.
 
+## Declaring an incident
+
+1. In the alert group, verify the team and current episode. Enter a title, select **Create draft**, then **Declare**. Check for **Declared**. Acknowledging the alert and declaring the incident are separate actions.
+2. Select **Mark mitigated** when impact decreases. After recovery select **Record recovery**, then **Close**. Check the original signal separately. Closing the incident does not resolve the alert.
+3. For automatic declaration, upgrade all workers first. Save `{"mode":"draft","step":1}` as the integration's `technical_service.incident_rule`. Verify a draft on a test episode. In a second save, add `declare_for_team_id` to that rule with the owning team's ID. Enabling both stages when creating the integration returns HTTP 400.
+4. On a fresh episode, wait for the first escalation step to run. Check for a single declared incident. If none appears, check for ACK, suppression, recovery and rule changes. Remove `declare_for_team_id` to return to drafts or set `incident_rule: null` to disable the rule. See the [API guide](API.md).
+
 ## Service map
+
+Select a configured technical service on the map. The dot shows the highest severity among open and acknowledged alert groups. The count includes all such groups, even before an incident exists. The panel lists up to 50 groups by severity, most recent first within each level. Choose `cluster`, `namespace`, `service` or `job` to group the displayed entries. Select an alert title to open its group.
 
 1. Configure two integrations in one test team with technical services named `Payments` and `PostgreSQL`. Add PostgreSQL to the dependencies of Payments. Names are case-sensitive.
 2. Create two separate incidents and attach the current episode of each service to its incident. For this test, start the episodes within one minute of each other in the same environment.

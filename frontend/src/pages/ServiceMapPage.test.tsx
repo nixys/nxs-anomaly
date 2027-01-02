@@ -17,7 +17,7 @@ vi.mock('../auth/AuthProvider', () => ({
   useOptionalAuth: () => ({ identity: { id: 'alice', kind: 'user', permissions: { read: true, respond } } }),
 }));
 
-function page(status = 'suggested') {
+function page(status = 'suggested', standalone = false) {
   const snapshot = {
     nodes: [
       { id: 'cart', name: 'cart', incidents: ['one'], integrations: ['int1'] },
@@ -31,6 +31,16 @@ function page(status = 'suggested') {
     clusters: [['one', 'two']],
     relations: [{ from: 'one', to: 'two', status, token: 'revision-token', score: 61, seconds: 37, basis: ['direct', 'time'], upstream: 'two' }],
   };
+  if (standalone) {
+    const group = { id: 'group1', title: 'Probe failed', status: 'open', severity: 'critical',
+      cluster: 'prod', namespace: 'ops', service: 'web', job: 'http' };
+    Object.assign(snapshot, {
+      nodes: [{ id: 'pool', name: 'TeamX-Pool', incidents: [], integrations: ['int1'],
+        active: { count: 2, groups: [group, { ...group, id: 'group2', title: 'Slow probe',
+          severity: 'warning', status: 'acknowledged', job: '' }] } }],
+      incidents: [], edges: [], relations: [], clusters: [],
+    });
+  }
   get.mockImplementation(async (path: string) => {
     if (path === '/api/v1/incidents') return snapshot;
     if (path === '/api/v1/integrations') return { items: [{ id: 'int1', name: 'Shop integration' }] };
@@ -83,4 +93,18 @@ it('shows correlations to read-only team members without edit actions', async ()
   expect(await screen.findByText('Direct dependency')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Link incidents' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Reject' })).toBeNull();
+});
+
+it('shows active alert groups without incidents and can regroup by job', async () => {
+  page('suggested', true);
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole('button', { name: /TeamX-Pool.*Groups · 2 · critical/ }));
+  expect(screen.getByText('Active alert groups · 2')).toBeVisible();
+  expect(screen.getByText('prod · 2')).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Probe failed' })).toHaveAttribute('href', '/alert-groups/group1');
+  expect(screen.getByText('acknowledged')).toBeVisible();
+  await user.click(screen.getByRole('combobox', { name: 'Group by label' }));
+  await user.click(await screen.findByRole('option', { name: 'job' }));
+  expect(screen.getByText('http · 1')).toBeVisible();
+  expect(screen.getByText('Missing label · 1')).toBeVisible();
 });

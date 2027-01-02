@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Alert, Anchor, Badge, Button, Divider, Grid, Group, Modal, Pagination, Paper, ScrollArea,
+  Alert, Anchor, Badge, Button, Divider, Grid, Group, Modal, Pagination, Paper, ScrollArea, Select,
   SegmentedControl, Stack, Text, TextInput, Title,
 } from '@mantine/core';
 import { IconRefresh } from '@tabler/icons-react';
@@ -11,7 +11,7 @@ import { useList, useReferences } from '../api/hooks';
 import type { components } from '../api/schema';
 import { useOptionalAuth } from '../auth/AuthProvider';
 import { useTeamPermission } from '../auth/permissions';
-import { EmptyState, PageHeader, QueryState } from '../components/common';
+import { EmptyState, PageHeader, QueryState, SeverityBadge, StatusBadge } from '../components/common';
 import { ReferenceSelect } from '../components/ReferenceSelect';
 import { useI18n } from '../i18n/I18nProvider';
 import { useVisibleInterval } from '../ui/useVisibleInterval';
@@ -71,6 +71,53 @@ export default function ServiceMapPage() {
         </QueryState>
       )}
     </>
+  );
+}
+
+type Service = Snapshot['nodes'][number];
+const dimensions = ['cluster', 'namespace', 'service', 'job'] as const;
+
+function ActiveGroups({ active, integrations }: { active: NonNullable<Service['active']>; integrations: string[] }) {
+  const { t } = useI18n();
+  const [dimension, setDimension] = useState<typeof dimensions[number]>('cluster');
+  const buckets = new Map<string, typeof active.groups>();
+  for (const group of active.groups) {
+    const key = group[dimension];
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key)!.push(group);
+  }
+  return (
+    <Stack gap="xs">
+      <Text size="sm" fw={600}>{t('map.active')} · {active.count}</Text>
+      {active.count > 0 && (
+        <Select size="xs" label={t('map.groupBy')} data={[...dimensions]} allowDeselect={false}
+          value={dimension} onChange={(value) => setDimension(dimensions.find((key) => key === value) ?? 'cluster')} />
+      )}
+      {active.count > active.groups.length && <>
+        <Text size="xs" c="dimmed">{t('map.limited', { count: active.groups.length })}</Text>
+        {integrations.map((id) => (
+          <Anchor key={id} component={Link} to={'/alert-groups?integration=' + encodeURIComponent(id)} size="xs">
+            {t('nav.alertGroups')} · {id}
+          </Anchor>
+        ))}
+      </>}
+      {[...buckets].map(([value, groups]) => (
+        <Stack key={value} gap={6}>
+          <Text size="xs" fw={600} c="dimmed">{value || t('map.missingLabel')} · {groups.length}</Text>
+          {groups.map((group) => (
+            <Stack key={group.id} gap={2}>
+              <Group gap={4}>
+                <SeverityBadge severity={group.severity} />
+                <StatusBadge status={group.status} />
+              </Group>
+              <Anchor component={Link} size="sm" to={'/alert-groups/' + encodeURIComponent(group.id)}>{group.title}</Anchor>
+              <Text size="xs" c="dimmed">{dimensions.filter((key) => key !== dimension && group[key])
+                .map((key) => key + '=' + group[key]).join(' · ')}</Text>
+            </Stack>
+          ))}
+        </Stack>
+      ))}
+    </Stack>
   );
 }
 
@@ -154,6 +201,7 @@ function MapBoard({ team, data }: { team: string; data: Snapshot }) {
                     <Divider />
                     <Text size="sm" fw={600}>{t('map.incidents')} · {selected.incidents.length}</Text>
                     {selected.incidents.map(incidentLink)}
+                    {selected.active && <ActiveGroups active={selected.active} integrations={selected.integrations} />}
                     {!!selected.integrations.length && <>
                       <Text size="sm" fw={600}>{t('nav.integrations')}</Text>
                       {selected.integrations.map((id) => (
